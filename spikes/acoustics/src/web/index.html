@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Spike B: 叩き音の反響デモ</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, "Hiragino Sans", sans-serif; }
+    body { margin: 0; background: #111; color: #e8e8e8; }
+    main { max-width: 960px; margin: 0 auto; padding: 16px 20px 60px; }
+    h1 { font-size: 20px; } section { border: 1px solid #333; border-radius: 8px; padding: 12px 16px; margin: 12px 0; background: #181818; }
+    button, select { font: inherit; padding: 5px 12px; border-radius: 6px; border: 1px solid #556; background: #243; color: #fff; cursor: pointer; }
+    button:disabled { opacity: .4; } canvas { background: #0b0b0b; border: 1px solid #333; width: 100%; max-width: 900px; }
+    small, .dim { color: #888; } .stat { font-variant-numeric: tabular-nums; } kbd { background: #333; border-radius: 3px; padding: 0 5px; }
+    label { margin-right: 12px; } td, th { padding: 2px 10px; text-align: left; font-size: 13px; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Spike B: 叩き音の反響デモ（ヘッドホン必須）</h1>
+  <small>2D の壁と素材から、聞き手の位置で叩き音の反響（2ch インパルス応答）をその場で合成する。HRTF ではなく ITD+ILD の簡易定位なので、前後の区別はつかない。</small>
+
+  <section id="explore">
+    <p>
+      <button id="btn-audio">音を有効にする</button>
+      部屋 <select id="room"></select>
+      <label><input type="checkbox" id="steps" checked> 足音</label>
+      <button id="btn-blind">聴き分けテスト（盲検）を始める</button>
+    </p>
+    <p><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 移動　<kbd>←</kbd><kbd>→</kbd> / <kbd>Q</kbd><kbd>E</kbd> 回転　<kbd>Space</kbd> 杖で叩く</p>
+    <canvas id="map" width="900" height="560"></canvas>
+    <p class="stat" id="hud"></p>
+  </section>
+
+  <section id="blind" hidden>
+    <h2 style="font-size:15px">聴き分けテスト</h2>
+    <p>見えない部屋に立っています。<kbd>←</kbd><kbd>→</kbd>で向きを変え、<kbd>Space</kbd>で何度でも叩いて、広さと素材を答えてください。</p>
+    <p id="blind-progress" class="dim"></p>
+    <p>広さ:
+      <label><input type="radio" name="size" value="small"> 狭い</label>
+      <label><input type="radio" name="size" value="medium"> 中くらい</label>
+      <label><input type="radio" name="size" value="large"> 広い</label>
+      <label><input type="radio" name="size" value="corridor"> 細長い</label>
+    </p>
+    <p>素材:
+      <label><input type="radio" name="mat" value="wood"> 木</label>
+      <label><input type="radio" name="mat" value="ruinStone"> 石</label>
+      <label><input type="radio" name="mat" value="rock"> 岩</label>
+    </p>
+    <p><button id="btn-answer">回答して次へ</button> <button id="btn-blind-stop">中止</button></p>
+    <div id="blind-result"></div>
+  </section>
+</main>
+<script type="module" src="./main.ts"></script>
+</body>
+</html>

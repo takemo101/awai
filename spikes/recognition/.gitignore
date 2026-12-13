@@ -1,0 +1,10 @@
+node_modules
+dist
+web/public/models/*.tar.gz
+.venv
+tmp
+eval/clips
+eval/cand
+eval/real
+web/public/sherpa
+web/public/clips

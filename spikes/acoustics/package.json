@@ -1,0 +1,17 @@
+{
+  "name": "spike-acoustics",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5174",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "render": "bun tools/render_wavs.ts",
+    "report": "bun tools/report.ts"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  }
+}

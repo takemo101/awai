@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Spike A: 声コマンド認識ハーネス</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, "Hiragino Sans", sans-serif; }
+    body { margin: 0; background: #111; color: #e8e8e8; }
+    main { max-width: 920px; margin: 0 auto; padding: 16px 20px 80px; }
+    h1 { font-size: 20px; } h2 { font-size: 15px; margin: 24px 0 8px; color: #9ab; }
+    section { border: 1px solid #333; border-radius: 8px; padding: 12px 16px; margin: 12px 0; background: #181818; }
+    label { margin-right: 14px; white-space: nowrap; } select, button, input { font: inherit; }
+    button { padding: 6px 14px; border-radius: 6px; border: 1px solid #556; background: #243; color: #fff; cursor: pointer; }
+    button:disabled { opacity: .4; cursor: default; }
+    button.danger { background: #422; }
+    #stage { text-align: center; padding: 28px 12px; }
+    #prompt { font-size: 40px; font-weight: 700; min-height: 56px; }
+    #scene { color: #9ab; } #options { color: #888; margin-top: 6px; }
+    #state { margin-top: 10px; font-size: 18px; } #meter { width: 100%; max-width: 420px; height: 10px; background: #222; margin: 12px auto; border-radius: 5px; overflow: hidden; }
+    #meter > div { height: 100%; width: 0; background: #4c8; }
+    table { border-collapse: collapse; width: 100%; font-size: 13px; } th, td { border-bottom: 1px solid #2a2a2a; padding: 4px 8px; text-align: left; }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .ok { color: #6d6; } .ng { color: #f77; } .warn { color: #fc6; } .dim { color: #777; }
+    pre { background: #0b0b0b; padding: 8px; overflow: auto; max-height: 220px; font-size: 12px; }
+    small { color: #888; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Spike A: 声コマンド認識ハーネス</h1>
+  <small>閉じた語彙（場面ごとの選択肢）の日本語音声コマンド認識を、実声で測る。音声は端末内で処理され、どこにも送信されない（Web Speech を除く）。</small>
+
+  <section id="setup">
+    <h2>1. 準備</h2>
+    <p>
+      <label><input type="checkbox" id="eng-vosk" checked> Vosk（グラマー）</label>
+      <label><input type="checkbox" id="eng-sherpa"> sherpa-onnx（SenseVoice、約240MB）</label>
+      <label><input type="checkbox" id="eng-whisper"> Whisper（transformers.js）
+        <select id="whisper-model"><option value="onnx-community/whisper-tiny">tiny</option><option value="onnx-community/whisper-base" selected>base</option><option value="onnx-community/whisper-small">small</option></select>
+        <select id="whisper-device"><option value="wasm">wasm</option><option value="webgpu">webgpu</option></select></label>
+      <label><input type="checkbox" id="eng-webspeech"> Web Speech API（多くのブラウザでクラウド送信）</label>
+    </p>
+    <p>
+      マイク <select id="mic"></select>
+      <label><input type="checkbox" id="ec"> echoCancellation</label>
+      <label><input type="checkbox" id="ns"> noiseSuppression</label>
+      <label><input type="checkbox" id="agc" checked> autoGainControl</label>
+    </p>
+    <p>
+      1コマンドあたりの回数 <input type="number" id="reps" value="5" min="1" max="20" style="width:4em">
+      <button id="btn-load">エンジンを読み込む</button>
+      <button id="btn-mic" disabled>マイク開始 + 無音キャリブレーション</button>
+      <span id="setup-status" class="dim"></span>
+    </p>
+    <pre id="log"></pre>
+  </section>
+
+  <section id="stage">
+    <h2>2. 試行</h2>
+    <div id="scene" class="dim">（未開始）</div>
+    <div id="prompt">—</div>
+    <div id="options"></div>
+    <div id="meter"><div></div></div>
+    <div id="state" class="dim"></div>
+    <p>
+      <button id="btn-start" disabled>ガイド付き試行を開始</button>
+      <button id="btn-skip" disabled>この試行をやり直す</button>
+      <button id="btn-stop" class="danger" disabled>中止</button>
+      <button id="btn-selftest" disabled>合成音クリップで自己診断</button>
+    </p>
+    <small id="progress"></small>
+  </section>
+
+  <section id="results">
+    <h2>3. 結果</h2>
+    <p><button id="btn-export" disabled>結果 JSON（音声クリップ込み）を保存</button> <small>保存した JSON は <code>python eval/import_real.py</code> でオフライン再評価できる</small></p>
+    <div id="summary"></div>
+    <div id="percmd"></div>
+    <div id="trials"></div>
+  </section>
+</main>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
