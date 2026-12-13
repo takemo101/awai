@@ -1,0 +1,11 @@
+{
+  "entities": {
+    "invariant.seeded_determinism": {
+      "verifier_files": {
+        "packages/acoustics/test/determinism.test.ts": {
+          "content_hash": "6a3657777d0329e30559280b6f83e1d64c08284c687eb9eab33b9fec801ce7ab"
+        }
+      }
+    }
+  }
+}

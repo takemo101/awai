@@ -112,23 +112,6 @@ describe("定位（左右）", () => {
 });
 
 describe("再現性と部屋の識別", () => {
-  test("同じシードで、到来列も IR も、すべて同一（N8）。別シードでは変わる", () => {
-    const w = rooms[2]!.world;
-    const a = trace(w, 5, 7, NORTH, { seed: 3 }),
-      b = trace(w, 5, 7, NORTH, { seed: 3 });
-    expect(b.n).toBe(a.n);
-    for (const k of ["t", "e0", "e1", "e2", "az", "specular"] as const) {
-      expect(Array.from(b[k].subarray(0, b.n))).toEqual(Array.from(a[k].subarray(0, a.n)));
-    }
-    const irA = renderIR(a, 2, 7),
-      irB = renderIR(b, 2, 7);
-    expect(irB.L).toEqual(irA.L);
-    expect(irB.R).toEqual(irA.R);
-    // 拡散到来の符号はシードで決まる：別のシードの IR は、一致しない
-    const irC = renderIR(a, 2, 8);
-    expect(irC.L).not.toEqual(irA.L);
-  });
-
   test("別シードでも残響はほぼ同じ（統計的な安定。±10%）", () => {
     const w = rooms[2]!.world;
     const rt = (seed: number) => {

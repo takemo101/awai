@@ -13,7 +13,8 @@
     "typecheck": "pnpm -r --if-present typecheck",
     "lint": "biome check .",
     "format": "biome check --write .",
-    "bench": "vitest run -c vitest.bench.config.ts"
+    "bench": "vitest run -c vitest.bench.config.ts",
+    "ael": "ael check --strict"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",
