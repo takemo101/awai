@@ -76,6 +76,7 @@
 | 型検査 | `pnpm typecheck`（パッケージごとに `tsc --noEmit`） |
 | Lint・整形 | `pnpm lint`／`pnpm format`（Biome。対象は `packages/`・`apps/`・`tools/`・ルートの設定。`spikes/`・文書は対象外） |
 | IR 生成時間の計測 | `pnpm bench`（合否に使わない。中央値を出す。測った値は検証記録に環境つきで残す） |
+| 設計の境界の検査（試用） | `pnpm ael`（`ael check --strict`。`.ael/` の範囲だけ） |
 
 スパイク（ワークスペースの外）：
 
@@ -159,6 +160,12 @@ scenarios/<name>/
 - **薄く**：パッケージの所有（`owns`）・禁じる依存（`forbids`）・コードに結びつく判断（`Decision`、却下した案つき）・重要な検証との結びつき（`verified_by`）だけ。最初の候補：`acoustics` と `story` は、DOM・Web Audio・UI に依存しない。どのパッケージも、`apps/` に依存しない。`packages/` は、`spikes/` に依存しない。`recognition` の契約は、エンジンの実装に依存しない。
 - **文書との分担（二重に書かない）**：コードに結びつく境界・不変条件・その理由は `.ael/` を正本とし、[構成説明](architecture.md) は構造の概観と `ael map` への参照だけを持つ。製品要件・状態・検証・工程・利用者の決定は、この文書群のまま。
 - **運用**：編集の前に `ael contract <ファイル>`、編集の後に `ael check`。フック（`ael hook install`）と CI（`ael check --strict`）は、リポジトリの設定に合わせて足す。**AI が `ael check --yes` を付けない。`.ael/` を直す依頼は、利用者が `AEL_ARCHITECT=1` で起こしたセッション、または `git -c ael.architect=true commit` で受け入れる**（フックが `model/readonly-spec` で止めたら、止まって、利用者に頼む）。`.ael/` の変更は、必ず、利用者がレビューする。
+
+### 導入の状況
+
+- 2026-12-14：`packages/acoustics` だけを入れた（`acoustics`・`browser_stack`・`dom_free_core`・`seeded_determinism`）。`pnpm ael` が、`ael check --strict`。**フックと CI は、まだ入れていない**。`.ael/ael.lock` は、コミットする。詳細は [検証記録](verification.md#ael-の試用の記録)。
+- **検証ファイルを `verified_by` に結ぶときは、頻繁に編集しないファイルにする**（内容のハッシュで固定され、変えると `ael lock` の受け入れが要る）。決定性のように、契約が変わるときだけ直すテストは、専用のファイルに分ける（`determinism.test.ts`）。
+- 次のパッケージ（`recognition` など）ができたら、同じ薄さで足すかを、そのとき決める。
 
 ### 効果の見方（記録の基準）
 

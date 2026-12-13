@@ -49,6 +49,8 @@ spikes/            使い捨ての検証（acoustics・recognition）。packages
 docs/
 ```
 
+コードに結びつく境界（禁じる依存・不変条件・設計の判断）は、[`.ael/system.k`](../.ael/system.k)（`ael map`・`ael contract <ファイル>`）。ここには、構造の概観だけを書く（[開発手順](development.md#ael-コードに結びつく設計の仕様)）。
+
 ## いまある構成
 
 | 場所 | 内容 |

@@ -50,7 +50,7 @@
 
 - `spikes/` の成果を `packages/recognition` へ、テストつきで移す（[開発手順](development.md#マイルストーン)の M0。`packages/acoustics` は移植済み）。
 - 実声の試行と盲検テスト（[人間の確認待ち](verification.md#人間の確認待ち)）を、縦切り（M1）のあとにまとめて行う。
-- `.ael/` の採用（SPEC §7 #15）。
+- ael の試用の範囲（いまは `packages/acoustics` だけ）を、G1 で、継続・拡大・縮小・撤去から決める。
 
 ## 決定済み・未実装
 

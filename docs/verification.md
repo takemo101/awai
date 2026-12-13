@@ -119,7 +119,18 @@
 
 [開発手順](development.md#効果の見方記録の基準) の基準で、試用の出来事を、日付つきで**追記**する（追記専用）。導入前の試用（一時のコピー）は、上の「ael の試用」。
 
-（まだ記録はない。`.ael/` は、M0 のパッケージができたときに作る。）
+#### 2026-12-14 導入（SAD-005）：`packages/acoustics` だけ
+
+環境：ael 0.2.0（macOS、Apple Silicon）。`ael init --name sound-adv --ignore 'spikes/**' --ignore vitest.config.ts --ignore vitest.bench.config.ts` → `.ael/system.k` を書いた。**4 つのエンティティ**：コンポーネント `acoustics`（`packages/acoustics/src/**` を所有。`browser_stack` を `forbids`）・外部コンポーネント `browser_stack`（`svelte`・`three`・`xstate`・`vosk-browser`・`sherpa-onnx`）・`Decision` `dom_free_core`（却下した案 4 件は、[ADR-0002](decisions/0002-own-geometric-acoustics.md) の表から。作っていない）・`Invariant` `seeded_determinism`（`verified_by`＝`test/determinism.test.ts`）。`ael lock` のあと `ael check --strict`：エラー 0・警告 0・公開シンボル 25/25 を、所有で網羅。`pnpm ael`（`ael check --strict`）を、ルートの入口に足した。フック（`ael hook install`）と CI は、**入れていない**（CI は、まだない）。
+
+- **検出の実験**（`packages/acoustics/src/index.ts` に 1 行を足して、結果を見て、元に戻した）：
+  - `import "svelte"`：`ael check` は `arch/forbidden-dep` で止め、**理由・`Decision`・却下した案**を出した。`pnpm typecheck` も、`TS2882`（モジュールが見つからない）で落ちた。**検出は、tsc と重なる**（`acoustics` の `package.json` に `svelte` がなく、pnpm が見せないため）。ael だけが、**なぜ禁じるか**を、違反の場所で伝える。
+  - `import "node:fs"`：`ael check` は**通した**（`browser_stack` に宣言していないため）。`pnpm typecheck` は `TS2882` で落ちた。**Node の組み込みの禁止は、tsc だけが担う**。
+  - `document` の参照：ael は、import ではないので、検出しない。tsc が `TS2584` で落とす（上の記録）。
+- **摩擦**：`seeded_determinism` の検証ファイルを、最初は `acoustics.test.ts` にした。**そのファイルに 1 行足すだけで、`drift/verifier-modified`（エラー。免除できない）**。検証ファイルは、内容のハッシュで `ael.lock` に固定され、変えると、利用者が `ael lock` で受け入れるまで通らない。普段、テストは足す・直すものなので、**頻繁に編集するファイルを検証に結ぶと、毎回、止まる**。対策：決定性のテストを `determinism.test.ts` に分け、そこだけを結んだ（`ael lock` をやり直した）。この分離は、`ael` のために、テストの構成を変えたこと。
+- **文書との重複**：`dom_free_core` の却下した案は、ADR-0002 の「採らなかった案」と**同じ内容**（要約して英語にしたもの）。分担の規則（コードに結びつく理由は `.ael/` を正本）に沿うと、ADR 側と二重になる。**未解決の重複**として記録する。
+- **`ael contract packages/acoustics/src/trace.ts`**：所有者・禁じる依存（理由つき）・不変条件・検証ファイル・`Decision` を、1 画面で出した。内容は、いまの `.ael/system.k` を読み直したもの。編集の判断に役立つかは、まだ使っていないので、評価できない。
+- **まだ見ていないもの**：フックによる AI の編集の制限（`model/readonly-spec`）・CI・`ael diff`・`Change` の免除・複数のパッケージ・仕様の保守の継続。
 
 ## 人間の確認待ち
 

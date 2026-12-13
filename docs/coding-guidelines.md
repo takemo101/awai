@@ -5,7 +5,7 @@
 ## 構成と依存
 
 - **言語は TypeScript（strict・`noUncheckedIndexedAccess`）**（`pnpm typecheck`。`tsconfig.base.json` は `lib: ES2024`・`types: []`：DOM・Node の型を持たない。必要なパッケージだけ足す）。`any`・`as any`・`@ts-ignore`・`@ts-expect-error` を使わない。外から来る値は `unknown` で受けて、境界で検査する。型の主張（`as`）は、理由を 1 行で書いたものだけ。
-- **依存は一方向**（[構成説明](architecture.md#全体)）。`packages/` は、`apps/`・`spikes/` を import しない。`acoustics`・`story` は、DOM・Web Audio・UI を import しない。`visuals` は、`audio` の**型だけ**を import する。`.ael/` を採用したら、これを `ael check` で検査する。
+- **依存は一方向**（[構成説明](architecture.md#全体)）。`packages/` は、`apps/`・`spikes/` を import しない。`acoustics`・`story` は、DOM・Web Audio・UI を import しない。`visuals` は、`audio` の**型だけ**を import する。**`packages/acoustics` については、`pnpm ael`（`ael check --strict`。試用）で、DOM・UI 系の依存を禁じている**。ほかのパッケージは、これから。
 - 置き場所は、**変わる理由**で決める。「util」「helper」に、無関係なものを集めない。
 - **状態は、モジュールの変数に置かない**：資源・設定・乱数は、引数・作成関数（`createX(deps)`）で渡す（DI）。テストが、互いに干渉せず、ブラウザなしで試せる。
 - 新しい依存は、**保守状況・ライセンス・大きさ**を確かめてから足す（[AGENTS.md](../AGENTS.md#進め方)）。バンドルに入るものは、ライセンスの表示を、ビルドの成果物に含める。
