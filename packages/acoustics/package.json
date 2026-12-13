@@ -1,0 +1,13 @@
+{
+  "name": "@sound-adv/acoustics",
+  "version": "0.0.0",
+  "private": true,
+  "description": "2D の壁と素材から、叩き音・足音の到来列と 2ch のインパルス応答を作る（DOM 非依存）",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json"
+  }
+}
