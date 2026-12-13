@@ -24,7 +24,7 @@ export interface TraceOptions {
   listenerWidth: number;
 }
 
-export const tapQuality: TraceOptions = {
+export const tapQuality: Readonly<TraceOptions> = Object.freeze({
   rays: 2000,
   maxBounces: 500,
   maxTime: 4,
@@ -32,9 +32,9 @@ export const tapQuality: TraceOptions = {
   seed: 1,
   air: true,
   listenerWidth: 1,
-};
+});
 /** 足音など連続再生向けの軽量設定 */
-export const stepQuality: TraceOptions = {
+export const stepQuality: Readonly<TraceOptions> = Object.freeze({
   rays: 400,
   maxBounces: 200,
   maxTime: 1.5,
@@ -42,7 +42,7 @@ export const stepQuality: TraceOptions = {
   seed: 1,
   air: true,
   listenerWidth: 1,
-};
+});
 
 /** 到来のリスト（構造体配列）。e* は帯域エネルギー、az は右が正のラジアン（0=正面）。 */
 export class Arrivals {

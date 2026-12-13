@@ -12,6 +12,9 @@ function rt60Of(world: World, x: number, y: number, extra = {}) {
   return metrics(ir, arr).rt60;
 }
 
+/** 残響時間の弁別閾の目安（約 5%。ISO 3382-1 附属書 A）。これを超えて理論からずれるものは、聞いて分かる誤差 */
+const JND = 0.05;
+
 /** 2D 拡散場の理論残響時間: 反射頻度 cP/(πA) × 反射あたり損失 -ln(1-α) */
 const rt2d = (w: number, h: number, alpha: number) =>
   13.8155 / (((C * (2 * (w + h))) / (Math.PI * w * h)) * -Math.log(1 - alpha));
@@ -45,28 +48,28 @@ describe("鏡像法（初期反射）", () => {
 });
 
 describe("残響（レイ + 拡散雨）", () => {
-  test("2D 理論値（拡散場）に ±10% で一致する", () => {
+  test("2D 理論値（拡散場）に弁別閾（±5%）以内で一致する", () => {
     const alpha = 0.2;
     const world = { walls: rect(0, 0, 12, 8, flat(alpha)) };
     const measured = rt60Of(world, 4.1, 3.3);
     const theory = rt2d(12, 8, alpha);
-    expect(measured / theory).toBeGreaterThan(0.9);
-    expect(measured / theory).toBeLessThan(1.1);
+    expect(measured / theory).toBeGreaterThan(1 - JND);
+    expect(measured / theory).toBeLessThan(1 + JND);
   });
 
   test("部屋を2倍にすると残響時間はほぼ2倍", () => {
     const small = rt60Of({ walls: rect(0, 0, 12, 8, flat(0.2)) }, 4.1, 3.3);
     const big = rt60Of({ walls: rect(0, 0, 24, 16, flat(0.2)) }, 8.2, 6.6);
-    expect(big / small).toBeGreaterThan(1.6);
-    expect(big / small).toBeLessThan(2.4);
+    expect(big / small).toBeGreaterThan(2 * (1 - JND));
+    expect(big / small).toBeLessThan(2 * (1 + JND));
   });
 
   test("吸収率を上げると理論比どおり残響が短くなる", () => {
     const soft = rt60Of({ walls: rect(0, 0, 12, 8, flat(0.15)) }, 4.1, 3.3);
     const hard = rt60Of({ walls: rect(0, 0, 12, 8, flat(0.05)) }, 4.1, 3.3);
     const expected = Math.log(1 - 0.15) / Math.log(1 - 0.05); // T ∝ 1/(-ln(1-α))
-    expect(hard / soft).toBeGreaterThan(expected * 0.9);
-    expect(hard / soft).toBeLessThan(expected * 1.1);
+    expect(hard / soft).toBeGreaterThan(expected * (1 - JND));
+    expect(hard / soft).toBeLessThan(expected * (1 + JND));
   });
 
   test("床・天井損失（vertical）は残響を短くする", () => {
@@ -109,24 +112,43 @@ describe("定位（左右）", () => {
 });
 
 describe("再現性と部屋の識別", () => {
-  test("同じシードで同一、別シードでも残響はほぼ同じ", () => {
+  test("同じシードで、到来列も IR も、すべて同一（N8）。別シードでは変わる", () => {
     const w = rooms[2]!.world;
     const a = trace(w, 5, 7, NORTH, { seed: 3 }),
-      b = trace(w, 5, 7, NORTH, { seed: 3 }),
-      c = trace(w, 5, 7, NORTH, { seed: 4 });
-    expect(a.n).toBe(b.n);
-    expect(Array.from(a.t.subarray(0, 50))).toEqual(Array.from(b.t.subarray(0, 50)));
-    const rt = (x: typeof a) => metrics(renderIR(x, 4), x).rt60;
-    expect(Math.abs(rt(a) / rt(c) - 1)).toBeLessThan(0.15);
+      b = trace(w, 5, 7, NORTH, { seed: 3 });
+    expect(b.n).toBe(a.n);
+    for (const k of ["t", "e0", "e1", "e2", "az", "specular"] as const) {
+      expect(Array.from(b[k].subarray(0, b.n))).toEqual(Array.from(a[k].subarray(0, a.n)));
+    }
+    const irA = renderIR(a, 2, 7),
+      irB = renderIR(b, 2, 7);
+    expect(irB.L).toEqual(irA.L);
+    expect(irB.R).toEqual(irA.R);
+    // 拡散到来の符号はシードで決まる：別のシードの IR は、一致しない
+    const irC = renderIR(a, 2, 8);
+    expect(irC.L).not.toEqual(irA.L);
   });
 
-  test("部屋が大きいほど最初のエコーは遅い（小部屋 < 石室 < 広間 < 大空洞）", () => {
-    const first = ["closet", "chamber", "hall", "cavern"].map((id) => {
+  test("別シードでも残響はほぼ同じ（統計的な安定。±10%）", () => {
+    const w = rooms[2]!.world;
+    const rt = (seed: number) => {
+      const x = trace(w, 5, 7, NORTH, { seed });
+      return metrics(renderIR(x, 4), x).rt60;
+    };
+    expect(Math.abs(rt(3) / rt(4) - 1)).toBeLessThan(0.1);
+  });
+
+  test("最初のエコーは、最も近い壁までの往復時間（2d/c）で、部屋が大きいほど遅い", () => {
+    // 開始位置から最も近い壁までの距離 [m]。幾何で決まる（小部屋 1.5・石室 3・広間 5・大空洞 15）
+    const nearest: Record<string, number> = { closet: 1.5, chamber: 3, hall: 5, cavern: 15 };
+    const first = Object.keys(nearest).map((id) => {
       const r = rooms.find((x) => x.id === id)!;
       const arr = trace(r.world, r.start.x, r.start.y, r.start.facing, { rays: 200 });
       return metrics(renderIR(arr, 0.2), arr).firstEchoMs;
     });
-    for (let i = 1; i < first.length; i++) expect(first[i]! / first[i - 1]!).toBeGreaterThan(1.3);
+    Object.values(nearest).forEach((d, i) => {
+      expect(first[i]!).toBeCloseTo(((2 * d) / C) * 1000, 3);
+    });
   });
 
   test("岩（高域吸収大）の大空洞は石の広間より、高域の残響が低域に比べて短い（暗い響き）", () => {

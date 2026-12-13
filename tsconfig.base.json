@@ -3,6 +3,8 @@
     "target": "ES2022",
     "module": "ESNext",
     "moduleResolution": "bundler",
+    "lib": ["ES2024"],
+    "types": [],
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "isolatedModules": true,

@@ -89,11 +89,11 @@ export function rtBands(arr: Arrivals): [number, number, number] {
   let tmax = 0;
   for (let i = 0; i < arr.n; i++) tmax = Math.max(tmax, arr.t[i]!);
   const len = Math.ceil(tmax * binSr) + 1;
-  const es = [arr.e0, arr.e1, arr.e2];
-  return es.map((e) => {
+  const band = (e: Float32Array): number => {
     const h = new Float32Array(len);
     for (let i = 0; i < arr.n; i++) h[Math.floor(arr.t[i]! * binSr)]! += e[i]!;
     // schroeder() は振幅を受けるので √ を渡す
     return slopeTime(schroeder(h.map(Math.sqrt)), binSr, -5, -25);
-  }) as [number, number, number];
+  };
+  return [band(arr.e0), band(arr.e1), band(arr.e2)];
 }

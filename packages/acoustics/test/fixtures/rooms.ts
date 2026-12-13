@@ -69,3 +69,21 @@ export function hallWithCorridor(): Room {
     truth: { size: "large", material: "ruinStone" },
   };
 }
+
+/** 性能計測用: 広間に 12 本の柱（0.8m 角）を置いた 52 壁のマップ */
+export function pillarHall(): Room {
+  const m = materials.ruinStone;
+  const walls = rect(0, 0, 16, 20, m);
+  for (let i = 0; i < 12; i++) {
+    const cx = 3 + (i % 4) * 3.4,
+      cy = 4 + Math.floor(i / 4) * 5.5;
+    walls.push(...rect(cx - 0.4, cy - 0.4, cx + 0.4, cy + 0.4, m));
+  }
+  return {
+    id: "pillarHall",
+    title: "柱の広間 16×20m",
+    world: { walls, vertical: { height: 5, alpha: [0.04, 0.06, 0.09] } },
+    start: { x: 1.5, y: 2, facing: N },
+    truth: { size: "large", material: "ruinStone" },
+  };
+}

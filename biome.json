@@ -38,7 +38,7 @@
   },
   "overrides": [
     {
-      "includes": ["packages/acoustics/src/**", "packages/*/test/**"],
+      "includes": ["packages/acoustics/src/**", "packages/acoustics/test/**", "packages/acoustics/bench/**"],
       "linter": {
         "rules": {
           "style": {
