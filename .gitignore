@@ -1,0 +1,7 @@
+.DS_Store
+node_modules/
+dist/
+# 利用者の録音・取得したモデル・生成物は、git に入れない（各スパイクの .gitignore も参照）
+**/eval/real/
+**/tmp/
+*.log

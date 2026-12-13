@@ -1,0 +1,117 @@
+# 構成説明
+
+ファイルとパッケージの責務・状態の所有・時間と並行・信頼の境界・失敗の扱い。**選択した境界と、その理由**を書く。要件は [SPEC.md](../SPEC.md)、確認の結果は [検証記録](verification.md)。
+
+**表示の約束**：**（計画）**＝まだコードがない設計。**（スパイク）**＝`spikes/` に、使い捨てのコードがある（移す先を示す）。何も付けないもの＝いま動いている（いまは、ほぼない）。**計画を、実装済みのように書かない**。
+
+## 全体
+
+**ゲームエンジンは使わない**（[ADR-0004](decisions/0004-no-game-engine.md)）。役割ごとに、小さなパッケージを分け、**UI 以外を、画面ライブラリに依存させない**（[ADR-0003](decisions/0003-typescript-only.md)）。
+
+```mermaid
+flowchart TD
+  web["apps/web<br/>Svelte 5・画面・設定・アクセシビリティ"] --> runtime
+  web --> visuals["packages/visuals<br/>Three.js の演出"]
+  runtime["packages/runtime<br/>XState：セッションの統括"] --> audio["packages/audio<br/>Web Audio・ミキサー・マイク入力"]
+  runtime --> recognition["packages/recognition<br/>CommandRecognizer・VAD"]
+  runtime --> story["packages/story<br/>ink の実行"]
+  audio --> acoustics["packages/acoustics<br/>2D 幾何音響（DOM 非依存）"]
+  visuals -. 型だけ .-> audio
+  tools["tools/<br/>シナリオ検査・TTS・マップ検査"] --> story
+  tools --> acoustics
+  scenarios["scenarios/<名前>/<br/>ink・マップ・語彙・音声マニフェスト"] -. データ .-> runtime
+```
+
+**依存は一方向**：矢印の向きだけに `import` できる。逆向き・循環をさせない。`visuals` は、`audio` が公開する**信号の型**だけを import する（実装に依存しない）。`packages/` は、`apps/`・`spikes/` に依存しない。
+
+## パッケージの責務（計画）
+
+| パッケージ | 責務 | 持たないもの | 移す元（スパイク） |
+|---|---|---|---|
+| `packages/acoustics` | 2D の壁・素材から、叩き音・足音の到来列と 2ch の IR を作る。残響などの指標。決定的（シード指定） | DOM・Web Audio・UI・ワーカーの配線 | `spikes/acoustics/src/core/`（`geometry`・`materials`・`trace`・`render`・`metrics`・`rooms`・`tap`・`rng`） |
+| `packages/recognition` | `CommandRecognizer` の契約・照合（`matchOption`）・各実装（Vosk・sherpa-onnx）・VAD・適合確認の道具 | ゲームの進行・UI | `spikes/recognition/web/src/engines/`・`match.ts`・`audio.ts`（VAD・リサンプル） |
+| `packages/audio` | `AudioContext` の寿命・ミキサー（バス・ダッキング・リミッター）・ナレーションの再生・IR の畳み込みと先読みのキャッシュ・マイク入力・演出に渡す読み取り専用の信号 | 物語・選択の判断 | `spikes/acoustics/src/web/`（再生・先読み）・`spikes/recognition/web/src/audio.ts`（マイク） |
+| `packages/story` | ink の読み込み・実行・タグ・変数・保存データの形の検査 | 音・時間・UI | （なし） |
+| `packages/runtime` | セッション全体の流れ（XState）：導入 → 探索 → 窓 → 認識 → 確認 → 場面の遷移。`audio`・`recognition`・`story` を束ねる。唯一の「時間の調停役」 | 描画・DOM | （なし） |
+| `packages/visuals` | 信号を受けて描く（`mount(canvas, signals)`）。ゲームの状態を読まない（N3） | ゲームの判断・DOM の操作 UI | （なし） |
+| `apps/web` | 画面（Svelte 5）：導入・設定・状態の表示・読み上げ領域。`runtime` の状態を購読して描く | 音声・認識・物語の処理 | （なし） |
+| `scenarios/<名前>/` | 物語（ink）・マップ・語彙・音声マニフェスト（データ） | コード | （なし） |
+| `tools/` | シナリオの検査・音声の生成・マップの検査（Node/Bun のスクリプト） | 実行時の処理 | `spikes/acoustics/tools/`（WAV の書き出しの考え方） |
+
+### リポジトリの配置（計画）
+
+```text
+packages/{acoustics,recognition,audio,story,runtime,visuals}/
+apps/web/
+scenarios/explorer/
+tools/
+spikes/            使い捨ての検証（acoustics・recognition）。packages・apps から参照しない
+docs/
+```
+
+## いまある構成（スパイク）
+
+| 場所 | 内容 |
+|---|---|
+| `spikes/recognition/` | `commands.json`（語彙。Python とブラウザで共有）・`eval/`（Python の評価）・`web/`（Vite + TypeScript。`engines/`〔Vosk・sherpa・Whisper・Web Speech〕・`audio.ts`・`match.ts`・`stats.ts`・`main.ts`）。依存の重いファイル（モデル・wasm）は `.gitignore`（取得手順は同 README） |
+| `spikes/acoustics/` | `src/core/`（DOM 非依存の音響）・`src/web/`（デモ・ワーカー・盲検テスト）・`test/`（12 件）・`tools/`（指標・WAV） |
+
+## 状態の所有（計画）
+
+**状態の所有者は 1 か所**。ほかは、読み取りか、問い合わせで使う。
+
+| 状態 | 所有者 | 備考 |
+|---|---|---|
+| セッションの段階（導入・探索・窓・認識中・確認・結末） | `runtime`（XState のアクター） | 画面は購読して表示する。画面が段階を書き換えない |
+| `AudioContext`・`MediaStream`・音声ノード | `audio`（作る・閉じるが対） | `runtime` が、開始・停止を指示する。画面の部品が作らない |
+| IR の先読みキャッシュ（姿勢 → IR） | `audio`（ワーカーの結果を保持） | 姿勢が変わったら、古い結果を捨てる。要求に ID を付ける |
+| 物語の変数・現在の節 | `story`（ink の状態） | 保存・復元は `story` の API だけ |
+| 語彙（場面ごとの選択肢） | `scenarios/<名前>/vocabulary.json`（データ） | 読み込みの境界で、一度だけ検査する |
+| 演出に渡す信号 | `audio`（読み取り専用で公開） | `visuals` は、受けるだけ。逆向きの書き込みがない |
+| 画面の状態（開閉・設定の入力） | `apps/web`（Svelte の `$state`） | 設定の永続は、`localStorage` の限られた項目だけ（音量・演出のオフ・遅延補正など。録音は、持たない） |
+
+## 時間と並行（計画）
+
+- **スレッド**：音声処理（`AudioWorklet`・ブラウザの音声スレッド）・**ワーカー**（IR 生成〔`acoustics`〕・認識〔`recognition`〕）・メイン（画面・`runtime`）。**メインスレッドで、重い処理をしない**（目標：50ms 以上塞がない。N6）。
+- **スパイクで見えた注意**：sherpa-onnx の wasm は、公式のバンドルのままだと、**メインスレッドで認識する**（認識に約 0.3 秒）。製品では、ワーカーに出す。Vosk（`vosk-browser`）は、内部でワーカーを使っている。
+- **時刻の基準は `AudioContext` の時間**（`currentTime`・`getOutputTimestamp()`）。`requestAnimationFrame` の時刻と混ぜるときは、出力の時刻に変換する（演出の同期。Bluetooth の遅延は、補正の設定値を持つ）。
+- **非同期の結果は、世代で捨てる**：ワーカーへの要求に ID を付け、姿勢が変わったら、古い結果を使わない。認識の結果も、窓の世代と一致するものだけを使う。
+- **音声処理の内側では、確保・ログをしない**。パラメータの変更は、`setTargetAtTime`・ランプで、クリックノイズを避ける。
+- 認識は、**窓の間だけ**走らせる（常時リスニングをしない。F1）。
+
+## 信頼の境界（計画）
+
+| 入口 | 信頼 | 扱い |
+|---|---|---|
+| マイクの音声 | 非信頼（かつ私的）な入力 | **端末の外へ出さない**（N1）。メモリ上でだけ使い、保存しない。計測の書き出しは、利用者が押したときだけ |
+| 認識の出力（テキスト） | 非信頼 | **場面の選択肢の ID に照合**して、それ以外は棄却。HTML・`eval`・URL に使わない |
+| シナリオ（ink のコンパイル結果・マニフェスト・マップ・語彙） | 自分のデータ（ビルドで検査済み） | 読み込みの境界で、形を一度だけ検査。内側で再検査しない |
+| モデル・wasm | 同梱した固定の資産 | ハッシュつきのファイル名・ライセンス同梱。実行時に外部から取らない |
+| 保存データ（`localStorage`・進行） | 利用者の環境 | 形の版を持つ。読めない・古い形は、捨てるか移行して、**壊れたまま続けない** |
+| 外部への通信 | 禁止 | 静的な資産の取得だけ。解析・計測・フォントの CDN などを足さない |
+
+Web Speech API は、既定でクラウドに音声を送りうるので、**ゲームの経路に入れない**（計測ハーネスの比較用だけ）。
+
+## 失敗の扱い（計画）
+
+| 失敗 | 扱い |
+|---|---|
+| 認識が、選択肢に当てはまらない | **棄却＝聞き返し**。物語の中の言い回しで（F3）。続くときは、キー・タップを案内（F6） |
+| 発声がない（窓の時間切れ） | 認識失敗とは別の状態（F5）。シナリオが指定した分岐 |
+| マイクの許可の拒否・マイクなし・途中で切れた | 代替入力で続ける（F20）。行き止まりにしない |
+| `AudioContext` が止まっている（自動再生の制限・スリープ） | 開始の操作を促す。再開のあとに、窓の状態を整える |
+| IR の生成が間に合わない | 乾いた叩き音だけを鳴らし、遅れて反響を出す。古い IR を、別の位置で使わない |
+| ワーカー・モデルの読み込みの失敗 | 何が失敗したか・どうすればよいかを、画面と音で知らせる。声が使えなくても遊べる |
+| シナリオのデータの不整合 | **ビルドで落とす**（実行時に、握り潰さない） |
+
+**別の選択肢への誤確定は、棄却より悪い**ので、迷ったら棄却する。失敗を、成功に見える代用品に置き換えない。
+
+## 既知の構造上の負債・リスク
+
+- `vosk-browser`（0.0.8）は、2022 年以降、ほぼ更新がない。**固定して同梱する**前提で使う。モデルの学習データの出所は未確認（法務の確認は、利用者の判断で保留）。移行先の候補は sherpa-onnx（[ADR-0001](decisions/0001-command-recognizer.md)）。
+- 発声検出は、スパイクでは**単純なエネルギー判定**。咳・息・環境音への誤反応、語頭の欠けは、未検証。Silero VAD などへ置き換える（計画）。
+- 定位は ITD+ILD の簡易モデルで、**前後を区別できない**。
+- 認識は、発声終了後に**バッチで**投入している。ストリーミングにすると、遅延を縮められる見込みだが、未検証。
+- 実マイクの経路は、テストダブルでしか動かしていない。
+- 音響は、2D の平面図だけ（壁を挟んだ遮蔽・動く音源・水面は、扱っていない）。
+- 素材の差（石と岩）が小さい。
