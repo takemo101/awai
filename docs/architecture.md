@@ -28,7 +28,7 @@ flowchart TD
 
 | パッケージ | 責務 | 持たないもの | 移す元（スパイク） |
 |---|---|---|---|
-| `packages/acoustics` | 2D の壁・素材から、叩き音・足音の到来列と 2ch の IR を作る。残響などの指標。決定的（シード指定） | DOM・Web Audio・UI・ワーカーの配線 | `spikes/acoustics/src/core/`（`geometry`・`materials`・`trace`・`render`・`metrics`・`rooms`・`tap`・`rng`） |
+| `packages/acoustics` | 2D の壁・素材から、叩き音・足音の到来列と 2ch の IR を作る。残響などの指標。決定的（シード指定） | DOM・Web Audio・UI・ワーカーの配線 | **移植済み**（M0：SAD-002）：`geometry`〔`rect` を含む〕・`materials`・`trace`・`render`・`metrics`・`tap`・`rng`。テスト用の部屋は `test/fixtures/rooms.ts`。`spikes/acoustics/src/core/` が元 |
 | `packages/recognition` | `CommandRecognizer` の契約・照合（`matchOption`）・各実装（Vosk・sherpa-onnx）・VAD・適合確認の道具 | ゲームの進行・UI | `spikes/recognition/web/src/engines/`・`match.ts`・`audio.ts`（VAD・リサンプル） |
 | `packages/audio` | `AudioContext` の寿命・ミキサー（バス・ダッキング・リミッター）・ナレーションの再生・IR の畳み込みと先読みのキャッシュ・マイク入力・演出に渡す読み取り専用の信号 | 物語・選択の判断 | `spikes/acoustics/src/web/`（再生・先読み）・`spikes/recognition/web/src/audio.ts`（マイク） |
 | `packages/story` | ink の読み込み・実行・タグ・変数・保存データの形の検査 | 音・時間・UI | （なし） |
@@ -49,10 +49,11 @@ spikes/            使い捨ての検証（acoustics・recognition）。packages
 docs/
 ```
 
-## いまある構成（スパイク）
+## いまある構成
 
 | 場所 | 内容 |
 |---|---|
+| `packages/acoustics/` | **実装済み**（M0）。DOM・Node の型を持たない（`tsconfig.base.json`：`lib: ES2024`・`types: []`）。`src/`・`test/`（Vitest。17 件）・`bench/`（`pnpm bench`。合否に使わない） |
 | `spikes/recognition/` | `commands.json`（語彙。Python とブラウザで共有）・`eval/`（Python の評価）・`web/`（Vite + TypeScript。`engines/`〔Vosk・sherpa・Whisper・Web Speech〕・`audio.ts`・`match.ts`・`stats.ts`・`main.ts`）。依存の重いファイル（モデル・wasm）は `.gitignore`（取得手順は同 README） |
 | `spikes/acoustics/` | `src/core/`（DOM 非依存の音響）・`src/web/`（デモ・ワーカー・盲検テスト）・`test/`（12 件）・`tools/`（指標・WAV） |
 

@@ -52,7 +52,7 @@
 
 | M | 成果 | 完了の基準（観測） | ゲート（人間の確認） |
 |---|---|---|---|
-| M0 基盤（計画） | ワークスペースが動き、スパイクの成果が、テストつきのパッケージになる | `pnpm test`・`typecheck`・`lint` が通る。`packages/acoustics` が、スパイクの自動テスト 12 件に相当するテストを通る。`packages/recognition` が、`CommandRecognizer` の契約と、共通の適合確認（Vosk・sherpa）を通る。`apps/web` が、空の導入画面を表示する | なし |
+| M0 基盤（進行中） | ワークスペースが動き、スパイクの成果が、テストつきのパッケージになる | `pnpm test`・`typecheck`・`lint` が通る（**済**）。`packages/acoustics` が、スパイクの自動テスト 12 件から、処理時間の 1 件（CPU 負荷で揺れる）を `pnpm bench` に移した 11 件と、追加のテストを通る（**済**：SAD-002）。`packages/recognition` が、`CommandRecognizer` の契約と、共通の適合確認（Vosk・sherpa）を通る（SAD-003）。`apps/web` が、空の導入画面を表示する（SAD-004） | なし |
 | M1 縦切り（約 3 分）（計画） | 導入 → 1 部屋の探索（叩く）→ 声の分岐 2 回 → 結末 1 つが、通しで遊べる。ink・TTS のナレーション・最小の演出（暗い画面と波紋）を含む | キーだけで最後まで進められる（e2e）。声のコマンドの結果が、実装の契約どおりに、シナリオに届く。シナリオの検査が通る。計測の書き出しが動く | **G1**：実声の認識（#1）・聞き分け（#2）・実マイク（#3）・Bluetooth（#4）・回り込み（#5）・体験（#10）。結果で、認識エンジンの既定・HRTF・素材の誇張を決める |
 | M2 探検家（約 15 分）（計画） | 探検家シナリオが、最初から最後まで遊べる（複数の結末） | 所要 15 分前後。全結末に到達できる。音声・マップの検査が通る。モデルのキャッシュが動く。アクセシビリティの自動検査が通る | **G2**：視覚障害のある人の試用（#8）・スクリーンリーダー（#9）・複数端末（#6・#7） |
 | M3 ブラウザ公開（計画） | 演出の仕上げ・性能・対応環境の整理・公開の準備 | 性能の目標（N6）を、対象の端末で満たす。対応環境の表が、実測と一致する | **G3**：公開前の通し |
@@ -62,12 +62,22 @@
 
 ## 環境
 
-- Node.js **22.12 以上**（確認は 24.15.0）。**パッケージマネージャは pnpm**（計画。ロックファイルをコミットする）。スパイクは、`spikes/acoustics/`・`spikes/recognition/web/` が Bun・npm で、それぞれ独立している。
-- TypeScript 7（strict）・Vite 8・Svelte 5・Vitest 5・Playwright・Biome（計画。`packages/`・`apps/` ができるときに決め、`package.json` に固定する）。
+- Node.js **22.12 以上**（`engines` は `^22.12.0 || ^24.0.0 || >=26.0.0`。Vitest 5 に合わせた。確認は 24.15.0）。**パッケージマネージャは pnpm 12**（`pnpm-lock.yaml` をコミットする）。スパイクは、`spikes/acoustics/`・`spikes/recognition/web/` が Bun・npm で、それぞれ独立している（ワークスペースの外）。
+- **使っている**：TypeScript 7（strict・`noUncheckedIndexedAccess`）・Vitest 5・Biome 2.6（版は、ルートの `package.json` の範囲指定と `pnpm-lock.yaml`。**固定しているのはロックファイル**）。**まだない（計画）**：Vite 8・Svelte 5・Playwright（SAD-004 など）。
+- **`tsconfig.base.json` は、`lib: ["ES2024"]`・`types: []`**（DOM・Node の型を持たない）。DOM や Node が要るパッケージ・設定が、自分で足す。`packages/acoustics` の `src`・`test` は、これで、DOM・Node のグローバルを使うとコンパイルで落ちる（DOM 非依存の担保。[ADR-0002](decisions/0002-own-geometric-acoustics.md)）。
 - ブラウザ：Chromium 系で確認する。Safari・Firefox・モバイルは未確認（SPEC N7）。
 - OS：macOS で確認した。ほかは未確認。
 
-### いま動く入口（スパイク）
+### いま動く入口
+
+| 目的 | コマンド（ルートで） |
+|---|---|
+| 単体テスト | `pnpm test`（Vitest。`packages/**/test`・`apps/**/test`） |
+| 型検査 | `pnpm typecheck`（パッケージごとに `tsc --noEmit`） |
+| Lint・整形 | `pnpm lint`／`pnpm format`（Biome。対象は `packages/`・`apps/`・`tools/`・ルートの設定。`spikes/`・文書は対象外） |
+| IR 生成時間の計測 | `pnpm bench`（合否に使わない。中央値を出す。測った値は検証記録に環境つきで残す） |
+
+スパイク（ワークスペースの外）：
 
 | 目的 | コマンド |
 |---|---|
@@ -75,13 +85,11 @@
 | 認識の合成音の評価（Python） | `cd spikes/recognition && python eval/eval_vosk.py`（セットアップは同ディレクトリの README） |
 | 認識のブラウザ計測 | `cd spikes/recognition/web && bun run dev`（5173） |
 
-### 標準の入口（計画。M0 で作る）
+### これから作る入口（計画）
 
 | コマンド（ルートで） | 内容 |
 |---|---|
-| `pnpm test` | Vitest（単体・契約）。ブラウザが要るテストは、Vitest のブラウザモード（Playwright の Chromium） |
-| `pnpm typecheck` | `tsc --noEmit`（パッケージごと） |
-| `pnpm lint` | Biome（`pnpm format` で直す） |
+| `pnpm test`（拡張） | ブラウザが要るテストは、Vitest のブラウザモード（Playwright の Chromium）で。未設定 |
 | `pnpm build` | 本番ビルド（アプリ・シナリオのコンパイル・音声マニフェストの検査） |
 | `pnpm test:e2e` | Playwright。キーだけで通すシナリオ・テストダブルのマイク |
 | `pnpm scenario:check` | シナリオの検査（語彙・分岐・音声・マップ） |

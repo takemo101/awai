@@ -104,6 +104,17 @@
 - `ael doc languages`：解析できる言語は、Rust・C・TypeScript・Go・Python。**`.svelte`・`.ink` は、含まれない**。
 - 限界：実際の `packages/` ではない。`ael lock`・フック・CI の `ael check --strict`・`ael diff`・`.ael/` の変更の受け入れの手順は、試していない。保守の継続性は、確認できない。
 
+### packages/acoustics の移植（SAD-002）
+
+2026-12-14。`spikes/acoustics/src/core` を `packages/acoustics` へ移した（DOM 非依存。`rect` は `geometry.ts` へ、テスト用の部屋は `test/fixtures/rooms.ts` へ）。環境：Node 24.15.0・Vitest 5.1.2・TypeScript 7.0.2・Biome 2.6.11（macOS、Apple Silicon）。
+
+- **自動**：`pnpm test` 17 件成功（スパイクの 12 件から、処理時間の 1 件を `pnpm bench` に移し、11 件。独立レビューの指摘で、6 件を追加：`Arrivals` の容量拡張・畳み込み・叩き音・`tapThroughIR`・C50 の符号・別シードの残響の安定。あわせて、`renderIR` の再現性は、既存のテストを強めた）。`pnpm typecheck`・`pnpm lint`（警告 0）。
+- **DOM 非依存の担保**：`tsconfig.base.json`（`lib: ES2024`・`types: []`）で、`src` に `document` を足すと、`TS2584` でコンパイルが落ちた（元に戻した）。独立レビューでも、`window`・`console`・`performance`・`setTimeout`・`process`・`fetch`・`AudioContext`・`node:fs` の import などが、すべてコンパイルエラーになることを確認した。
+- **テストが壊れた実装を捕まえること**（実装を壊して、落ちることを確認。元に戻した）：吸収率を無効にする → 残響の 3 件が落ちた。`renderIR` の符号を `Math.random` にする → 再現性のテストが落ちた。`Arrivals.grow` が `e2` を複写しない → 容量拡張のテストが落ちた。C50 の early／late を入れ替える → C50 のテストが落ちた。
+- **独立レビュー**（別のエージェント。読み取り専用）：本番コードに、意図しない振る舞いの変更はない（`diff -w` と、`grow`・`metrics` の書き換えの読解）。指摘は、中 3（文書の未更新・`renderIR` の再現性が未検査・`grow` の網の抜け）・低 7。**対応した**：文書の更新・再現性と容量拡張のテスト・閾値を弁別閾 ±5% にして根拠を書く・最初のエコーを `2d/c` の厳密値に・`tap`／`convolve`／C50 のテスト・`as` の除去・`tapQuality`／`stepQuality` の凍結・`tsconfig` を単一にして `types: []`・`engines` を Vitest に合わせる・Biome の `noNonNullAssertion` オフの範囲を `packages/acoustics` に絞る・処理時間の計測を `pnpm bench`（合否に使わない）に移す。**対応していない**：`materials` の凍結（配列を含むため。必要になったとき）・エディタのプロジェクト参照（推測。未確認）・テスト用の部屋の未使用の欄（今後のテストで使う）・`gitbutler/target` と `main` の食い違い（リモートがないため。リモートができたとき確認）。
+- **IR 生成時間**（`pnpm bench`、7 回の中央値）：広間（4 壁）叩き 70ms・足音 11ms／柱の広間（52 壁）叩き 103ms・足音 12ms。
+- **限界**：自動の確認だけ。聞き分け（F10・F11）は、人間の確認待ち。ブラウザ・ワーカーでの動作は、スパイクの記録（上）のまま。
+
 ### ael の試用の記録
 
 [開発手順](development.md#効果の見方記録の基準) の基準で、試用の出来事を、日付つきで**追記**する（追記専用）。導入前の試用（一時のコピー）は、上の「ael の試用」。
