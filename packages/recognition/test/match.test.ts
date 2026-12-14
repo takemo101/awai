@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { matchOption, normalize, type Option, sceneOptions, surfaceForms } from "../src/index";
+import { matchOption, normalize, type Option, sceneOptions } from "../src/index";
 import { commands } from "./fixtures/commands";
 
 const opt = (id: string, spoken: string, aliases: string[] = []): Option => ({
@@ -41,6 +41,18 @@ describe("matchOption", () => {
     expect(matchOption("今日はいい天気ですね", options).choice).toBeNull();
   });
 
+  test("挿入・削除の 1 文字違いも、置換と同じく、受理する", () => {
+    expect(matchOption("かくる", options).choice).toBe("hide"); // かくれる から 1 文字少ない
+    expect(matchOption("かくれれる", options).choice).toBe("hide"); // 1 文字多い
+  });
+
+  test("近い表記が 2 つの選択肢に、僅差で当たるときは、棄却する（0.80 対 0.75）", () => {
+    const branch = commands.scenes.find((s) => s.id === "branch");
+    if (!branch) throw new Error("fixture: branch がない");
+    // 「かいろへ」は、回廊へ（かいろう…）に 0.8、水路へ（すいろへ）に 0.75。差が 0.05 以内なので、聞き返す
+    expect(matchOption("かいろへ", sceneOptions(commands, branch))).toEqual({ choice: null, score: 0.8 });
+  });
+
   test("複数の選択肢が同点なら、曖昧として棄却する（誤選択より棄却）", () => {
     const ambiguous = [opt("a", "あお"), opt("b", "あおい")];
     expect(matchOption("あおい", ambiguous).choice).toBeNull();
@@ -54,7 +66,8 @@ describe("語彙の安全性（スパイク A の語彙で、全場面）", () =
   test("どの選択肢の、どの表記も、その場面で、自分自身に照合される", () => {
     for (const { s, options } of sceneList) {
       for (const o of options) {
-        for (const form of surfaceForms(o)) {
+        // surfaceForms を通さない、定義そのままの表記（正規化は matchOption の中）
+        for (const form of [o.spoken, ...o.vosk, ...o.aliases]) {
           expect(matchOption(form, options).choice, `${s.id}/${o.id}/${form}`).toBe(o.id);
         }
       }

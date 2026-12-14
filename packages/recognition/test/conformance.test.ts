@@ -40,6 +40,9 @@ function scripted(
   };
 }
 
+/** 書き換える実装に渡す、先頭のケースの複製（共有のクリップを汚さない） */
+const firstCaseCopy = (): ConformanceCase[] => cases.slice(0, 1).map((c) => ({ ...c, pcm: c.pcm.slice() }));
+
 const say = (choice: string | null, ms = 10): Recognition => ({ text: choice ?? "", choice, ms });
 
 describe("runConformance", () => {
@@ -98,17 +101,30 @@ describe("runConformance", () => {
         pcm[1] = 0;
         return say(c.expected);
       }),
-      cases.slice(0, 1),
+      firstCaseCopy(),
     );
     expect(results[0]?.violations).toEqual(["input-mutated"]);
   });
 
-  test("所要時間が負・非数なら、契約違反", async () => {
+  test("所要時間が負・非数なら、契約違反。分位点には入れない", async () => {
+    const ms: Record<string, number> = { tap: Number.NaN, listen: -5, hide: 100, cancel: 300, ood1: 200, ood2: 400 };
     const { summary } = await runConformance(
-      scripted((c, _pcm) => say(c.expected, Number.NaN)),
-      cases.slice(0, 1),
+      scripted((c) => say(c.expected, ms[c.id])),
+      cases,
     );
-    expect(summary.violations).toBe(1);
+    expect(summary.violations).toBe(2);
+    expect([summary.p50, summary.p95]).toEqual([300, 400]); // 有効な 100・200・300・400 の 4 件：floor(0.5×4)=2 → 300
+  });
+
+  test("例外になった件でも、入力の書き換えは、契約違反として数える", async () => {
+    const { results } = await runConformance(
+      scripted((_c, pcm) => {
+        pcm[1] = 0;
+        throw new Error("boom");
+      }),
+      firstCaseCopy(),
+    );
+    expect(results[0]).toMatchObject({ outcome: "error", violations: ["input-mutated"] });
   });
 
   test("例外は、その件の error になり、集計の正解・誤選択には入らない。ほかの件は続く", async () => {

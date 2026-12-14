@@ -28,7 +28,10 @@ export interface CaseResult {
 
 export interface Summary {
   engine: string;
-  /** 選択肢を言った試行の数と、その内訳 */
+  /**
+   * 選択肢を言った試行の数と、その内訳。**例外（`errors`）の件は、含まない**：
+   * 正解率（`correct / inN`）は、`errors` が 0 のときだけ、実装どうしを比べられる。
+   */
   inN: number;
   correct: number;
   /** 誤選択（別の選択肢に確定）。最も有害 */
@@ -51,7 +54,7 @@ export interface ConformanceReport {
   summary: Summary;
 }
 
-/** 最近順位法の分位点。空なら NaN。 */
+/** `floor(q·n)` 番目の値（偶数件の中央値は上側）。空なら NaN。 */
 export function quantile(xs: readonly number[], q: number): number {
   if (xs.length === 0) return Number.NaN;
   const sorted = [...xs].sort((a, b) => a - b);
@@ -64,10 +67,13 @@ function classify(expected: string | null, choice: string | null): Outcome {
   return choice === null ? "reject" : "wrong";
 }
 
+const inputMutated = (pcm: Float32Array, before: Float32Array): boolean =>
+  pcm.length !== before.length || pcm.some((v, i) => v !== before[i]);
+
 function checkContract(c: ConformanceCase, before: Float32Array, r: Recognition): ContractViolation[] {
   const violations: ContractViolation[] = [];
   if (r.choice !== null && !c.options.some((o) => o.id === r.choice)) violations.push("choice-not-in-options");
-  if (c.pcm.length !== before.length || c.pcm.some((v, i) => v !== before[i])) violations.push("input-mutated");
+  if (inputMutated(c.pcm, before)) violations.push("input-mutated");
   if (!Number.isFinite(r.ms) || r.ms < 0) violations.push("invalid-ms");
   return violations;
 }
@@ -101,7 +107,7 @@ export async function runConformance(
         expected: c.expected,
         outcome: "error",
         error: e instanceof Error ? e.message : String(e),
-        violations: [],
+        violations: inputMutated(c.pcm, before) ? ["input-mutated"] : [],
       });
     }
   }
@@ -138,7 +144,8 @@ export function summarize(engine: string, results: readonly CaseResult[]): Summa
       else if (r.outcome === "wrong") s.wrong++;
       else s.reject++;
     }
-    if (r.recognition) ms.push(r.recognition.ms);
+    // 契約違反の所要時間は、分位点に入れない
+    if (r.recognition && !r.violations.includes("invalid-ms")) ms.push(r.recognition.ms);
   }
   s.p50 = quantile(ms, 0.5);
   s.p95 = quantile(ms, 0.95);

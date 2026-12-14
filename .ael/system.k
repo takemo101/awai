@@ -2,7 +2,7 @@ import ael
 import ael.impl
 import ael.ref
 
-# 試用（SAD-005）。範囲は packages/acoustics だけ。評価の基準：docs/development.md の ael の節。
+# 試用（SAD-005）。範囲は packages/acoustics・packages/recognition。評価の基準：docs/development.md の ael の節。
 # 文書側（docs/architecture.md）には、全体像だけを書き、コードに結びつく境界は、ここに書く。
 
 ael.Component("acoustics") {
@@ -33,7 +33,7 @@ ael.Component("recognition") {
 ael.Component("browser_stack") {
     external = True
     title = "Browser stack"
-    statement = "UI, visuals, session runtime and recognizer libraries that live in apps and other packages, never in the acoustics core."
+    statement = "UI, visuals, session runtime and recognizer libraries that live in apps and other packages, never in the pure cores (acoustics, recognition)."
 }
 
 ael.Decision("dom_free_core") {
