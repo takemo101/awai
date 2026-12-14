@@ -18,6 +18,17 @@ ael.Component("acoustics") {
     preserves = [ref.invariant("seeded_determinism")]
 }
 
+ael.Component("recognition") {
+    runtime = "in_process_typescript_library"
+    title = "Recognition contract"
+    statement = "Defines the CommandRecognizer contract, option matching and the conformance harness that every recognizer engine must pass, independent of any engine library."
+    forbids = [
+        ael.Forbid(ref.component("browser_stack")) {
+            reason = "Engines (Vosk, sherpa-onnx, Whisper) live in a separate package behind the contract, so the contract and the game never depend on one engine library."
+        }
+    ]
+}
+
 # 外部：コアが import してはならない、ブラウザ側の依存（packages/acoustics の package.json にも、これらはない）
 ael.Component("browser_stack") {
     external = True
@@ -49,8 +60,12 @@ impl.Bind(ref.component("acoustics")) {
     owns = [impl.glob("packages/acoustics/src/**")]
 }
 
+impl.Bind(ref.component("recognition")) {
+    owns = [impl.glob("packages/recognition/src/**")]
+}
+
 impl.Bind(ref.component("browser_stack")) {
-    packages = ["svelte", "three", "xstate", "vosk-browser", "sherpa-onnx"]
+    packages = ["svelte", "three", "xstate", "vosk-browser", "sherpa-onnx", "@huggingface/transformers"]
 }
 
 impl.Bind(ref.invariant("seeded_determinism")) {

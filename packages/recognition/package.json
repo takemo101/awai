@@ -1,0 +1,13 @@
+{
+  "name": "@sound-adv/recognition",
+  "version": "0.0.0",
+  "private": true,
+  "description": "声のコマンド認識の契約・照合・適合確認（DOM 非依存。エンジンの実装は、別の層）",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  }
+}
