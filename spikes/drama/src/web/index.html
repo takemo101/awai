@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>スパイク C：合成音声のドラマ</title>
+    <style>
+      :root { color-scheme: dark; font-family: system-ui, "Hiragino Sans", sans-serif; line-height: 1.7; }
+      body { margin: 0; background: #0b0d12; color: #ecebe6; }
+      main { max-width: 38rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+      h1 { font-size: 1.2rem; }
+      button { font: inherit; color: inherit; background: transparent; border: 2px solid #ecebe6; border-radius: .5rem; padding: .5rem 1rem; cursor: pointer; margin: .25rem .5rem .25rem 0; }
+      button:focus-visible { outline: 3px solid #ffd479; outline-offset: 3px; }
+      .role { display: inline-block; min-width: 6em; font-size: .8rem; color: #0b0d12; background: #ffd479; border-radius: 999px; padding: 0 .7rem; margin-right: .5rem; }
+      .role.inner { background: #9ec5ff; } .role.radio { background: #b9e8a0; } .role.stranger { background: #f4a8c8; }
+      #log { min-height: 14rem; margin: 1rem 0; }
+      #log p { margin: .4rem 0; }
+      .muted { color: #b3b1a8; font-size: .9rem; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>スパイク C：合成音声のドラマ（ヘッドホンで）</h1>
+      <p class="muted">役ごとに聞こえ方が違います（ナレーター＝正面・心の声＝頭の中・無線＝帯域制限とノイズ・見知らぬ声＝方向と反響）。選択は <kbd>1</kbd> <kbd>2</kbd> キー。</p>
+      <button id="start" type="button">はじめる（音が鳴ります）</button>
+      <div id="log" role="log" aria-live="polite"></div>
+      <div id="choices"></div>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
