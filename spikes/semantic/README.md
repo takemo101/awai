@@ -26,4 +26,4 @@ bun tools/report.ts    # out/results.json を集計
 - 発話は、AI が書いた文字列。**実際の認識結果（Vosk・sherpa の出力の誤り方）ではない**。実声・実マイクは、未確認。
 - 評価 141 件（選択肢を言った 95・その他 46）は少ない。差は、ばらつきの範囲かもしれない。
 - 測ったのは、Apple の GPU（Metal）の Chromium（headless）だけ。WebGPU の使えない環境・低性能な GPU・Safari・Firefox は、未確認。
-- Jev・bekko・Tiny-Jev・NLI は、比べていない（SAD-011）。
+- Jev・bekko・Tiny-Jev・NLI は、比べていない。**比べない**（利用者の判断：2026-12-14。Jev は採用しない。MediaPipe に絞る）。
