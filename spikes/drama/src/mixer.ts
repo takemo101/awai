@@ -242,6 +242,27 @@ export class Mixer {
       case "radio":
         this.radio(src, c);
         break;
+      case "choice": {
+        // 選択肢の声：心の声と同じ声を、左右に置く（近い・乾いている）。左が 1 つ目、右が最後
+        const hp = ctx.createBiquadFilter();
+        hp.type = "highpass";
+        hp.frequency.value = 150;
+        const lp = ctx.createBiquadFilter();
+        lp.type = "lowpass";
+        lp.frequency.value = 6500;
+        const p = ctx.createPanner();
+        p.panningModel = "HRTF";
+        p.distanceModel = "inverse";
+        p.refDistance = 1.2;
+        const az = (c.pos * Math.PI) / 180;
+        p.positionX.value = Math.sin(az) * 1.2;
+        p.positionY.value = 0;
+        p.positionZ.value = -Math.cos(az) * 1.2;
+        const g = ctx.createGain();
+        g.gain.value = 0.9;
+        src.connect(hp).connect(lp).connect(p).connect(g).connect(this.voiceBus);
+        break;
+      }
       case "stranger": {
         // 部屋の中の誰か：方向があり（HRTF）、部屋の反響が乗る
         const p = ctx.createPanner();

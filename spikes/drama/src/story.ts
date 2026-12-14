@@ -1,4 +1,5 @@
 import { Compiler, Story } from "inkjs/full";
+import { validateChoicePrompt } from "./choices";
 import { isRole, type Role } from "./roles";
 
 /** ink の 1 行（台詞）。タグは、読み込みの境界で、一度だけ検査して、この形にする。 */
@@ -92,7 +93,9 @@ export function readBlock(story: Story): Block {
     const text = (story.Continue() ?? "").trim();
     if (text !== "") lines.push(parseLine(text, story.currentTags ?? []));
   }
-  return { lines, choices: story.currentChoices.map((c) => c.text) };
+  const choices = story.currentChoices.map((c) => c.text);
+  if (choices.length > 0) validateChoicePrompt(lines, choices);
+  return { lines, choices };
 }
 
 export interface StoryPath {

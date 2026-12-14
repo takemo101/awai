@@ -16,9 +16,9 @@ describe("台本（ink）", () => {
     expect(new Set(paths.map((p) => p.choices.join("/"))).size).toBe(8);
   });
 
-  test("4 つの役すべてが、どれかの経路で話す（ドラマの層が揃う）", () => {
+  test("5 つの役すべてが、どれかの経路で話す（ドラマの層が揃う）", () => {
     const roles = new Set(paths.flatMap((p) => p.lines.map((l) => l.role)));
-    expect(roles).toEqual(new Set(["narrator", "inner", "radio", "stranger"]));
+    expect(roles).toEqual(new Set(["narrator", "inner", "radio", "stranger", "choice"]));
   });
 
   test("状態が分岐を決める：水路なら、無線が途切れ、回廊なら、見知らぬ声が出る", () => {

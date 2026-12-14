@@ -1,6 +1,7 @@
 // 台本の台詞を、macOS の `say` で合成して、public/voices/ に置く（生成物。git に入れない）。
 // 同じ役・同じ台詞は、同じ id（clipId）なので、変わっていないものは作り直さない。
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { allPrompts } from "../src/prompts";
 import { clipId, roleVoice } from "../src/roles";
 import { compileInk, enumeratePaths } from "../src/story";
 import { durationOf, readWav } from "../src/wav";
@@ -12,6 +13,7 @@ mkdirSync(dir, { recursive: true });
 const paths = enumeratePaths(compileInk(readFileSync(`${root}script/episode.ink`, "utf8")));
 const unique = new Map<string, { role: keyof typeof roleVoice; text: string }>();
 for (const p of paths) for (const l of p.lines) unique.set(clipId(l.role, l.text), { role: l.role, text: l.text });
+for (const l of allPrompts) unique.set(clipId(l.role, l.text), { role: l.role, text: l.text }); // 台本の外の、固定の聞き返し
 
 const manifest: Record<string, { role: string; text: string; dur: number }> = {};
 let made = 0;

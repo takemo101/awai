@@ -1,7 +1,9 @@
+import { choiceTail } from "../choices";
 import { Mixer, defaultMixerOptions } from "../mixer";
-import { compileInk, newStory, readBlock } from "../story";
-import { buildTimeline } from "../timeline";
+import { NUDGE_SECONDS, nudges } from "../prompts";
 import type { Role } from "../roles";
+import { compileInk, newStory, readBlock, type StoryLine } from "../story";
+import { buildTimeline } from "../timeline";
 import { loadAssets, loadManifest } from "./assets";
 import { renderAll } from "./render";
 import source from "../../script/episode.ink?raw";
@@ -12,7 +14,7 @@ const $ = <T extends HTMLElement>(id: string): T => {
   return el as T;
 };
 
-const ROLE_LABEL: Record<Role, string> = { narrator: "ナレーター", inner: "心の声", radio: "無線（ハル）", stranger: "見知らぬ声" };
+const ROLE_LABEL: Record<Role, string> = { narrator: "ナレーター", inner: "心の声", radio: "無線（ハル）", stranger: "見知らぬ声", choice: "選択肢" };
 const log = (html: string) => {
   $("log").insertAdjacentHTML("beforeend", html);
 };
@@ -39,23 +41,49 @@ async function play(): Promise<void> {
     }
   }, 2000);
 
+  /** 台詞を、いまから（または t0 から）続けて鳴らし、字幕を出す。終わる時刻を返す */
+  let voiceEnd = 0; // 鳴らした声が、終わる時刻（選んだあとも、鳴っている声に、次の場面を重ねない）
+  const speak = async (lines: readonly StoryLine[], start: number, quiet = false): Promise<number> => {
+    const tl = buildTimeline(lines, (id) => manifest[id]?.dur ?? 0, { t0: start });
+    mixer.schedule(tl.cues);
+    voiceEnd = Math.max(voiceEnd, tl.end);
+    if (!quiet) {
+      for (const c of tl.cues) {
+        void sleep(Math.max(0, (c.start - ctx.currentTime) * 1000)).then(() =>
+          log(`<p><span class="role ${c.role}">${ROLE_LABEL[c.role]}</span>${esc(c.text)}</p>`),
+        );
+      }
+    }
+    await sleep(Math.max(0, (tl.end - ctx.currentTime) * 1000) + 200);
+    return tl.end;
+  };
+
   for (;;) {
     const block = readBlock(story);
-    const tl = buildTimeline(block.lines, (id) => manifest[id]?.dur ?? 0, { t0 });
-    mixer.schedule(tl.cues);
-    for (const c of tl.cues) {
-      const wait = (c.start - ctx.currentTime) * 1000;
-      void sleep(Math.max(0, wait)).then(() =>
-        log(`<p><span class="role ${c.role}">${ROLE_LABEL[c.role]}</span>${esc(c.text)}</p>`),
-      );
-    }
-    await sleep(Math.max(0, (tl.end - ctx.currentTime) * 1000) + 300);
-    t0 = Math.max(t0, tl.end);
+    t0 = Math.max(t0, await speak(block.lines, t0));
     if (block.choices.length === 0) break;
-    mixer.chime(ctx.currentTime + 0.05);
-    const picked = await choose(block.choices);
+    const options = choiceTail(block.lines);
+    mixer.chime(ctx.currentTime + 0.05); // 声の窓が開く合図
+    const picked = await choose(block.choices, {
+      reread: async (alive) => {
+        log(`<p class="muted">（もう一度）</p>`);
+        await speak(options, ctx.currentTime + 0.2, true);
+        if (alive()) mixer.chime(ctx.currentTime + 0.05);
+      },
+      nudge: async (level, alive) => {
+        // 無言が続いたとき：段階的に、声をかけ、選択肢をもう一度読む（level 0・1）
+        const prompt = nudges[Math.min(level, nudges.length - 1)];
+        if (prompt) {
+          const lines: StoryLine[] = [{ role: prompt.role, text: prompt.text, gapMs: 0, pos: 0, sig: 1, amb: null, sfx: null, end: null }];
+          await speak(lines, ctx.currentTime + 0.2);
+        }
+        if (!alive()) return;
+        await speak(options, ctx.currentTime + 0.3, true);
+        if (alive()) mixer.chime(ctx.currentTime + 0.05);
+      },
+    });
     story.ChooseChoiceIndex(picked);
-    t0 = ctx.currentTime + 0.6;
+    t0 = Math.max(ctx.currentTime + 0.6, voiceEnd + 0.4);
   }
   clearInterval(dripTimer);
   log(`<p class="muted">（おわり）</p>`);
@@ -63,18 +91,64 @@ async function play(): Promise<void> {
   ($("start") as HTMLButtonElement).disabled = false;
 }
 
-function choose(labels: string[]): Promise<number> {
+interface ChooseHooks {
+  /** 「もう一度」：選択肢を読み直す */
+  reread: (alive: () => boolean) => Promise<void>;
+  /** 無言が続いたとき（0 回目・1 回目…）：声をかけて、選択肢を読み直す */
+  nudge: (level: number, alive: () => boolean) => Promise<void>;
+}
+
+/**
+ * 選択肢を選ぶ。キー：数字（1・2・3）・左右の矢印（先頭・末尾）・R か Space（もう一度）。
+ * 無言が続くと、段階的に聞き返す（NUDGE_SECONDS）。声の認識は、まだ（スパイク A）。
+ */
+function choose(labels: string[], hooks: ChooseHooks): Promise<number> {
   const { promise, resolve } = Promise.withResolvers<number>();
   const box = $("choices");
   box.replaceChildren();
+  let level = 0;
+  const timers: ReturnType<typeof setTimeout>[] = [];
+  let busy = false;
+  let finished = false; // 選び終えたあとに、聞き返しの続きが走らないように
+  const alive = () => !finished;
+  const arm = () => {
+    for (const t of timers) clearTimeout(t);
+    timers.length = 0;
+    const sec = NUDGE_SECONDS[level];
+    if (sec === undefined || finished) return;
+    timers.push(
+      setTimeout(async () => {
+        busy = true;
+        await hooks.nudge(level, alive);
+        busy = false;
+        if (finished) return;
+        level++;
+        arm();
+      }, sec * 1000),
+    );
+  };
   const done = (i: number) => {
+    finished = true;
+    for (const t of timers) clearTimeout(t);
     removeEventListener("keydown", onKey);
     box.replaceChildren();
     log(`<p class="muted">▶ ${esc(labels[i] ?? "")}</p>`);
     resolve(i);
   };
   const onKey = (e: KeyboardEvent) => {
-    const i = Number(e.key) - 1;
+    if (e.isComposing) return; // 日本語の変換中のキーは、処理しない
+    if (e.key === "r" || e.key === " ") {
+      e.preventDefault();
+      if (!busy) {
+        busy = true;
+        void hooks.reread(alive).then(() => {
+          busy = false;
+          arm();
+        });
+      }
+      return;
+    }
+    const i = e.key === "ArrowLeft" ? 0 : e.key === "ArrowRight" ? labels.length - 1 : Number(e.key) - 1;
     if (Number.isInteger(i) && i >= 0 && i < labels.length) done(i);
   };
   addEventListener("keydown", onKey);
@@ -86,6 +160,7 @@ function choose(labels: string[]): Promise<number> {
     box.append(b);
   });
   box.querySelector("button")?.focus();
+  arm();
   return promise;
 }
 

@@ -69,7 +69,7 @@ for (let c = 0; c < v1.channels.length; c++) {
 check("同じ入力の 2 回の描画の最大差", diff, "≤ 1 LSB（3.1e-5）", diff <= 1 / 32768 + 1e-9, "");
 
 // 3. 役ごとの経路：同じ音声を 4 つの経路に通した 'cal-*' を比べる
-const cal = Object.fromEntries((["narrator", "inner", "radio", "stranger"] as const).map((r) => [r, load(`cal-${r}`).wav])) as Record<Role, Wav>;
+const cal = Object.fromEntries((["narrator", "inner", "radio", "stranger", "choice"] as const).map((r) => [r, load(`cal-${r}`).wav])) as Record<Role, Wav>;
 const speechOf = (w: Wav) => gather(mono(w), sr, speech);
 // 帯域：中域（500〜2000Hz）に対する、低域（60〜200Hz）と高域（3.4〜8kHz）の割合。ノイズを抜いた無線（cal-radio-clean）で見る
 const clean = load("cal-radio-clean").wav;
@@ -92,6 +92,7 @@ const tail = (r: Role) => tailRatioDb(mono(cal[r]), sr, speech);
 const tailCount = speech.filter((_, i) => { const n = speech[i + 1]; const c = speech[i]; return !n || !c || n.start >= c.end + 0.1 + 0.3 + 0.05; }).length;
 check(`残響の尾（見知らぬ声。尾の窓が空いた台詞 ${tailCount} 件）`, tail("stranger"), "≥ -35 dB（部屋の反響が乗る）", tail("stranger") >= -35);
 check("残響の尾（心の声）", tail("inner"), "≤ -60 dB（反響なし。無音の下限は -120）", tail("inner") <= -60);
+check("残響の尾（選択肢の声）", tail("choice"), "≤ -60 dB（乾いている）", tail("choice") <= -60);
 check("残響の尾（ナレーター）", tail("narrator"), "≤ -60 dB（反響なし）", tail("narrator") <= -60);
 
 // 見知らぬ声の定位：pos<0（左）なら左が大きく・左が先に届く／pos=0 なら左右同じ。基準は、弁別閾（レベル差 約 1dB・時間差 約 0.02ms）の数倍
@@ -101,17 +102,34 @@ const bothEars = (c: Cue) => {
 };
 const ild = (c: Cue) => levelDiffDb(...bothEars(c));
 const itd = (c: Cue) => itdMs(...bothEars(c), sr);
-const leftCues = cues.filter((c) => c.pos < 0);
+const leftCues = cues.filter((c) => c.role === "stranger" && c.pos < 0);
 const centerCues = cues.filter((c) => c.pos === 0);
 check("定位：左の声（pos<0）のレベル差（左−右）の最小", Math.min(...leftCues.map(ild)), "≥ +1.5 dB", leftCues.length > 0 && Math.min(...leftCues.map(ild)) >= 1.5);
 check("定位：左の声（pos<0）の時間差（左が先）の最小", Math.min(...leftCues.map(itd)), "≥ +0.2 ms", leftCues.length > 0 && Math.min(...leftCues.map(itd)) >= 0.2, "ms");
 check("定位：正面の声のレベル差の絶対値の最大", Math.max(...centerCues.map((c) => Math.abs(ild(c)))), "≤ 1.5 dB", Math.max(...centerCues.map((c) => Math.abs(ild(c)))) <= 1.5);
 
+// 選択肢の声：先頭が左・末尾が右に聞こえる（音だけで、1 つ目・2 つ目が分かる）
+const choiceEars = (c: Cue) => {
+  const s = span(c);
+  return [gather(left(cal.choice), sr, [s]), gather(right(cal.choice), sr, [s])] as const;
+};
+const choiceLeft = cues.filter((c) => c.role === "choice" && c.pos < 0);
+const choiceRight = cues.filter((c) => c.role === "choice" && c.pos > 0);
+const minLeftIld = Math.min(...choiceLeft.map((c) => levelDiffDb(...choiceEars(c))));
+const minRightIld = Math.min(...choiceRight.map((c) => -levelDiffDb(...choiceEars(c))));
+const minLeftItd = Math.min(...choiceLeft.map((c) => itdMs(...choiceEars(c), sr)));
+const minRightItd = Math.min(...choiceRight.map((c) => -itdMs(...choiceEars(c), sr)));
+const nChoice = `左 ${choiceLeft.length}・右 ${choiceRight.length} 件`;
+check(`選択肢の声：左のレベル差（左−右）の最小（${nChoice}）`, minLeftIld, "≥ +1.5 dB", choiceLeft.length > 0 && minLeftIld >= 1.5);
+check("選択肢の声：右のレベル差（右−左）の最小", minRightIld, "≥ +1.5 dB", choiceRight.length > 0 && minRightIld >= 1.5);
+check("選択肢の声：左の時間差（左が先）の最小", minLeftItd, "≥ +0.2 ms", choiceLeft.length > 0 && minLeftItd >= 0.2, "ms");
+check("選択肢の声：右の時間差（右が先）の最小", minRightItd, "≥ +0.2 ms", choiceRight.length > 0 && minRightItd >= 0.2, "ms");
+
 // 4. ダッキング（環境音だけの描画を、下げない描画と、同じ区間で比べる）
 const amb = load("amb").wav;
 const free = load("amb-free").wav;
 const duckDb = (c: Cue) => db((rms(gather(mono(amb), sr, [span(c, 0.2)])) / rms(gather(mono(free), sr, [span(c, 0.2)]))) ** 2);
-for (const [role, limit] of [["narrator", -6], ["radio", -6], ["stranger", -6], ["inner", -12]] as const) {
+for (const [role, limit] of [["narrator", -6], ["radio", -6], ["stranger", -6], ["inner", -12], ["choice", -12]] as const) {
   const cs = cuesOf(cues, role);
   if (cs.length === 0) continue;
   const worst = Math.max(...cs.map(duckDb));
@@ -130,7 +148,7 @@ check("こもり：ナレーターの間は、高域を削らない（比）", d
 // 5. 聞き取り（声 / 環境音）：ダッキングあり・なし
 const voices = load("voices").wav;
 const snr = (c: Cue, ambient: Wav) => db((rms(gather(mono(voices), sr, [span(c)])) / rms(gather(mono(ambient), sr, [span(c)]))) ** 2);
-for (const role of ["narrator", "inner", "radio", "stranger"] as const) {
+for (const role of ["narrator", "inner", "radio", "stranger", "choice"] as const) {
   const cs = cuesOf(cues, role);
   if (cs.length === 0) continue;
   const withDuck = cs.map((c) => snr(c, amb));
