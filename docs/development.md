@@ -52,7 +52,7 @@
 
 | M | 成果 | 完了の基準（観測） | ゲート（人間の確認） |
 |---|---|---|---|
-| M0 基盤（進行中） | ワークスペースが動き、スパイクの成果が、テストつきのパッケージになる | `pnpm test`・`typecheck`・`lint` が通る（**済**）。`packages/acoustics` が、スパイクの自動テスト 12 件から、処理時間の 1 件（CPU 負荷で揺れる）を `pnpm bench` に移した 11 件と、追加のテストを通る（**済**：SAD-002）。`packages/recognition` が、`CommandRecognizer` の契約・照合・適合確認の道具のテストを通る（**済**：SAD-003）。`packages/recognition-engines` が、Vosk・sherpa を、その適合確認に通す（SAD-006）。`apps/web` が、空の導入画面を表示する（SAD-004） | なし |
+| M0 基盤（進行中） | ワークスペースが動き、スパイクの成果が、テストつきのパッケージになる | `pnpm test`・`typecheck`・`lint` が通る（**済**）。`packages/acoustics` が、スパイクの自動テスト 12 件から、処理時間の 1 件（CPU 負荷で揺れる）を `pnpm bench` に移した 11 件と、追加のテストを通る（**済**：SAD-002）。`packages/recognition` が、`CommandRecognizer` の契約・照合・適合確認の道具のテストを通る（**済**：SAD-003）。`packages/recognition-engines` が、Vosk・sherpa を、その適合確認に通す（**済**：SAD-006。合成音）。`apps/web` が、空の導入画面を表示する（SAD-004） | なし |
 | M1 縦切り（約 3 分）（計画） | 導入 → 1 部屋の探索（叩く）→ 声の分岐 2 回 → 結末 1 つが、通しで遊べる。ink・TTS のナレーション・最小の演出（暗い画面と波紋）を含む | キーだけで最後まで進められる（e2e）。声のコマンドの結果が、実装の契約どおりに、シナリオに届く。シナリオの検査が通る。計測の書き出しが動く | **G1**：実声の認識（#1）・聞き分け（#2）・実マイク（#3）・Bluetooth（#4）・回り込み（#5）・体験（#10）。結果で、認識エンジンの既定・HRTF・素材の誇張を決める |
 | M2 探検家（約 15 分）（計画） | 探検家シナリオが、最初から最後まで遊べる（複数の結末） | 所要 15 分前後。全結末に到達できる。音声・マップの検査が通る。モデルのキャッシュが動く。アクセシビリティの自動検査が通る | **G2**：視覚障害のある人の試用（#8）・スクリーンリーダー（#9）・複数端末（#6・#7） |
 | M3 ブラウザ公開（計画） | 演出の仕上げ・性能・対応環境の整理・公開の準備 | 性能の目標（N6）を、対象の端末で満たす。対応環境の表が、実測と一致する | **G3**：公開前の通し |
@@ -85,6 +85,8 @@
 | 音響のテスト・指標・WAV・デモ | `cd spikes/acoustics && bun test`／`bun tools/report.ts`／`bun tools/render_wavs.ts`／`bun run dev`（5174） |
 | 認識の合成音の評価（Python） | `cd spikes/recognition && python eval/eval_vosk.py`（セットアップは同ディレクトリの README） |
 | 認識のブラウザ計測 | `cd spikes/recognition/web && bun run dev`（5173） |
+| 認識エンジンの適合確認（合成クリップ） | `packages/recognition-engines/harness/setup.sh`（モデル・wasm・クリップを、スパイク A の置き場から、`harness/assets/` へリンク）→ `pnpm --filter @sound-adv/recognition-engines harness`（5177）→ `/?engines=vosk,sherpa` を、ブラウザで開く（タイトルが DONE になるまで。結果は `harness/out/conformance.json`） |
+| 声の操作（ドラマ） | `cd spikes/drama && ./tools/setup_voice.sh`（モデル・試験用の音）→ `bun run dev` → `/?engine=vosk`（マイクの許可が要る）。試験用：`?fakemic=a.wav+b.wav,c.wav`（マイクの代わり）・`?voice=0`（声を使わない） |
 | 選択肢の意味判定の評価 | `cd spikes/semantic && bun run dev`（5176。WebGPU のあるブラウザで開く）→ `bun tools/report.ts`（手順は同ディレクトリの README） |
 | 合成音声のドラマ（声の生成・テスト・デモ・客観指標） | `cd spikes/drama && bun run voices`／`bun test`／`bun run dev`（5175）／`?render=1` のページで描画 → `bun run measure`（手順は同ディレクトリの README） |
 
@@ -119,11 +121,11 @@
 3. SPEC（要件。状態は [status.md](status.md)）・構成説明・検証記録・README に影響するなら、同じ変更で更新する（[AGENTS.md](../AGENTS.md#文書とツールの保守)）。
 4. コードに結びつく境界を変えたら、`.ael/` も同じ変更で更新する（採用した場合）。
 
-### 認識エンジンを足す・変える（計画）
+### 認識エンジンを足す・変える
 
 1. `packages/recognition-engines/src/` に、`CommandRecognizer` を実装する（自由文を書き起こすエンジンは、`Transcriber` を作り、`fromTranscriber` で包む）。**契約**：入力は 16kHz mono・`options` 以外を選ばない・迷ったら棄却（[F7](features/voice.md#f7-認識エンジンを差し替えられる)）。
 2. `createRecognizer`（`packages/recognition-engines/src/index.ts`）に足す。呼び出し側は変えない。
-3. 共通の適合確認（`packages/recognition` の `runConformance`。同じクリップ・同じ判定）を通し、結果を [検証記録](verification.md) に足す。契約違反が 0 であること。
+3. 共通の適合確認（`packages/recognition` の `runConformance`。同じクリップ・同じ判定。ブラウザで流す入口は `packages/recognition-engines/harness/`：上の表）を通し、結果を [検証記録](verification.md) に足す。契約違反が 0 であること。
 4. 採用・不採用の理由を、[ADR-0001](decisions/0001-command-recognizer.md)（または新しい ADR）に残す。モデル・ライブラリは、**固定して同梱**し、ライセンスを添える。
 
 ### シナリオを足す・直す（計画）
@@ -169,6 +171,7 @@ scenarios/<name>/
 - **検証ファイルを `verified_by` に結ぶときは、頻繁に編集しないファイルにする**（内容のハッシュで固定され、変えると `ael lock` の受け入れが要る）。決定性のように、契約が変わるときだけ直すテストは、専用のファイルに分ける（`determinism.test.ts`）。
 - 2026-12-14：`apps/web` は、`.svelte` を解析できず、画面の層で、守りたい境界が（いまは）ないので、`[ael] ignore` に `apps/**` を足した（試用の範囲の外）。
 - 2026-12-14：`packages/recognition` ができたので、`recognition` を足した（所有と `browser_stack` の禁止だけ）。パッケージを足すたびに、所有の宣言が要る（足さないと `bind/unowned-file`）。
+- 2026-12-14：`packages/recognition-engines` ができたので、`recognition_engines`（所有だけ）を足し、`harness/**` を `[ael] ignore` に足した。
 - **`.ael/` を編集した作業ツリーでは、コミットするまで `ael check` が `model/readonly-spec` で落ちる**（基準は HEAD）。`but commit` は、`git -c ael.architect=true` の受け入れの印を付けないため、コミットが、そのまま受け入れになる。`.ael/` の変更は、利用者が、コミットの差分を見て確かめる。
 
 ### 効果の見方（記録の基準）

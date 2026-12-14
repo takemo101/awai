@@ -12,12 +12,12 @@
 | --- | --- | --- |
 | F1 | スパイクのみ | 計測ハーネスのガイド付き試行（チャイム → 発声検出 → 認識）が、`getUserMedia` のテストダブルで動いた（[記録](verification.md#スパイクaブラウザ内の確認headless-chromium)）。窓の長さ・条件は未決（SPEC §7 #2）。実マイクは未確認 |
 | F2 | スパイクのみ | 10 コマンドの語彙（`spikes/recognition/commands.json`）。3 モーラ以上の語に替えると、合成音の正解が 81.4% → 96.8%（[記録](verification.md#スパイクa声コマンド認識合成音)）。**語彙の自動検査は未実装**。実声は未確認 |
-| F3 | スパイクのみ | 合成音（8 声 × 3 速度）で、誤選択 0%・独り言の誤受理 0%・正解 96.8%（Vosk グラマー）。失敗は棄却に出る。**実声は未確認**。聞き返しの演出は未実装 |
-| F4 | 未実装 | 確認音・取り消しとも、スパイクにない |
+| F3 | 実装済み・一部確認 | 合成音（8 声 × 3 速度）で、誤選択 0%・独り言の誤受理 0%・正解 96.8%（Vosk グラマー）。失敗は棄却に出る。**実声は未確認**。聞き返しの演出は未実装。**契約（選択肢の id か棄却）と適合確認は `packages/recognition`・`packages/recognition-engines`** |
+| F4 | スパイクのみ | 確認音：スパイク C のデモで、発声が終わった時点（認識の結果を待たず）に鳴らす。**取り消し（`global.cancel`）は未実装**。確認音の遅延（200ms 未満）は未測定 |
 | F5 | 未実装 | ハーネスの試行に「無言」があり、VAD の誤検出を数えるが、シナリオ側の状態としては未実装。SPEC §7 #3 が未決 |
-| F6 | 未実装 | |
+| F6 | スパイクのみ | スパイク C のデモで、声（マイク）が使えない場合に、理由を出して、キー・ボタンで最後まで進められる（headless で、声と同じ結果になることを確認）。導入画面（`apps/web`）のキーだけの経路は、別に確認済み。マイクの拒否のときの、ゲーム本体での扱いは未実装 |
 | F28 | スパイクのみ | スパイク C：選択肢の声（左→右・乾いている）・台本の検査・「もう一度」・無言の段階的な促しを、デモで通した（[記録](verification.md#スパイクc続き音声だけで選択肢を伝える)）。声の認識・実際の聞き取りやすさは未確認 |
-| F7 | スパイクのみ | `CommandRecognizer` の契約と、Vosk・sherpa-onnx（SenseVoice）・Whisper の 3 実装。同じ合成クリップの自己診断を、Vosk と sherpa が通った（正解 28/30・24/30、誤選択 0）。**実声は未確認**。実装の切り替えを使うゲーム側のコードは未実装。**契約・照合・適合確認の道具は `packages/recognition` に移植済み**（**既知の弱点**：照合は部分一致なので、「叩くな」「水路へは行かない」のような**打ち消しも、その選択肢に確定する**。書き起こし方式（sherpa など）のみ。Vosk のグラマー方式は、語彙が閉じているので該当しない。SAD-007）（[記録](verification.md#packagesrecognition-の契約照合適合確認sad-003)）。各エンジンの移植（`packages/recognition-engines`）は未着手のため、状態は「スパイクのみ」のまま |
+| F7 | 実装済み・一部確認 | **`packages/recognition-engines`**（M0：SAD-006）：Vosk（グラマー）・sherpa-onnx（SenseVoice）が、`CommandRecognizer` を実装し、`createRecognizer(kind, assets)` で選ばれる。同じ合成クリップ 45 件の適合確認で、**契約違反 0・例外 0**（Vosk：正解 28/30・誤選択 0・独り言の誤受理 0/15／sherpa：24/30・0・0/15）。スパイク C のデモは、`createRecognizer` だけを見て、エンジンを切り替えられる（`?engine=`）。**実声・実マイクは未確認**。**既知の弱点**：照合は部分一致なので、打ち消しも、その選択肢に確定する（書き起こし方式のみ。SAD-007）（[記録](verification.md#packagesrecognition-engines-の移植sad-006)） |
 | F8 | 確認済み | **`packages/acoustics`**（M0。[記録](verification.md#packagesacoustics-の移植sad-002)）：自動テスト 17 件（最初のエコーが 2d/c に一致・2D 理論残響と弁別閾 ±5%・部屋 2 倍・吸収率比・床天井損失・シード固定の再現性・容量拡張・畳み込み・C50 ほか）。受け入れ条件は、すべて客観指標。**聞き分けは、F10・F11 の人間の確認待ち** |
 | F9 | 実装済み・未確認 | `packages/acoustics` に、足音の設定（`stepQuality`）がある。IR 生成は `pnpm bench` で 11〜12ms（Node 24）。連続再生の聞こえ方・メインスレッドを塞がないことは、未確認（再生側はスパイクのみ） |
 | F10 | 実装済み・一部確認 | 開口あり・なしで、奥壁の正面エコーが出入りすること、左右の時間差・レベル差を、`packages/acoustics` の自動テストで確認。**前後は区別できない。聞き分けは未確認** |
@@ -49,9 +49,8 @@
 
 ## 提案（未実施）
 
-- `spikes/` の成果のうち、認識エンジン（Vosk・sherpa）を `packages/recognition-engines` へ移し、`packages/recognition` の `runConformance` を通す（[開発手順](development.md#マイルストーン)の M0。`packages/acoustics`・`packages/recognition` は移植済み）。
 - 実声の試行と盲検テスト（[人間の確認待ち](verification.md#人間の確認待ち)）を、縦切り（M1）のあとにまとめて行う。
-- ael の試用の範囲（いまは `packages/acoustics`・`packages/recognition`）を、G1 で、継続・拡大・縮小・撤去から決める。
+- ael の試用の範囲（いまは `packages/acoustics`・`packages/recognition`・`packages/recognition-engines`）を、G1 で、継続・拡大・縮小・撤去から決める。
 
 ## 決定済み・未実装
 
