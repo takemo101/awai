@@ -14,7 +14,7 @@
 
 | 書くもの | 書く場所 |
 |---|---|
-| 新しい機能の要件・要件の変更 | 属するグループの `docs/features/<group>.md` に、`### F<次の番号> <題>` の見出しで足す（いまの最後は F27。**F-ID は付け替えず、再利用しない**）。SPEC.md の機能一覧（§3）に、**1 行**足す |
+| 新しい機能の要件・要件の変更 | 属するグループの `docs/features/<group>.md` に、`### F<次の番号> <題>` の見出しで足す（いまの最後は F28。**F-ID は付け替えず、再利用しない**）。SPEC.md の機能一覧（§3）に、**1 行**足す |
 | 非機能要件・用語・対象外・未決事項 | SPEC.md の該当の節（N 番号は §4・用語は §2・対象外は §5・未決事項は §7）。未決が決まったら、その行は [docs/decisions/user-decisions.md](docs/decisions/user-decisions.md) へ移す |
 | 実装の状態（確認済み・未確認・確認した範囲） | [docs/status.md](docs/status.md) の表の「状態」列に書く（**書くのはここ**。SPEC.md の機能一覧の「状態」は、その列の語を写したものなので、同じ変更で合わせる） |
 | 利用者の決定（依頼・指摘・選択） | [docs/decisions/user-decisions.md](docs/decisions/user-decisions.md) の表の末尾に、日付つきの行で |
