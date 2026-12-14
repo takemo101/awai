@@ -1,0 +1,446 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ボード（画面イメージ）</title>
+<style>
+  :root {
+    --bg: #14161b; --panel: #1b1e25; --panel2: #222630; --line: #2e3340; --fg: #e6e8ee; --muted: #8b92a3;
+    --scene: #5b9cf5; --cond: #f0b04a; --end: #58c08a; --endbad: #e0707a; --ai: #b48cf0; --warn: #f0b04a;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--fg); font: 13px/1.5 system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif; display: grid; grid-template-rows: 48px 1fr 28px; }
+  button { font: inherit; color: inherit; background: var(--panel2); border: 1px solid var(--line); border-radius: 7px; padding: 4px 10px; cursor: pointer; }
+  button:hover { border-color: #4a5266; }
+  button.primary { background: #3a6fd6; border-color: #4f84ee; color: #fff; font-weight: 600; }
+  button.primary:disabled { opacity: .45; cursor: default; }
+  button.ghost { background: transparent; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: 99px; background: var(--panel2); border: 1px solid var(--line); color: var(--muted); font-size: 11px; white-space: nowrap; }
+  .chip.on { color: var(--fg); border-color: #4a5266; }
+
+  /* 上のバー */
+  header { display: flex; align-items: center; gap: 10px; padding: 0 14px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  header .title { font-weight: 700; font-size: 14px; }
+  header .sep { width: 1px; height: 22px; background: var(--line); margin: 0 4px; }
+  header .grow { flex: 1; }
+  .turn { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 99px; font-size: 12px; font-weight: 600; }
+  .turn.you { background: #1f3358; color: #9cc2ff; }
+  .turn.ai { background: #33284f; color: #cdb2ff; }
+  .turn .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .turn.ai .dot { animation: pulse 1s infinite; }
+  @keyframes pulse { 50% { opacity: .25; } }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; background: transparent; padding: 3px 10px; }
+  .seg button.on { background: #2b3244; color: #fff; }
+
+  /* 本体の 3 列 */
+  main { display: grid; grid-template-columns: 220px 1fr 340px; min-height: 0; }
+  aside { background: var(--panel); overflow: auto; min-height: 0; }
+  #left { border-right: 1px solid var(--line); padding: 12px; }
+  #right { border-left: 1px solid var(--line); display: flex; flex-direction: column; }
+  h3 { margin: 14px 0 6px; font-size: 11px; letter-spacing: .08em; color: var(--muted); font-weight: 600; text-transform: none; }
+  h3:first-child { margin-top: 0; }
+  .palette button { display: flex; width: 100%; align-items: center; gap: 8px; margin-bottom: 6px; text-align: left; }
+  .sw { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+  .list-item { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 6px; cursor: pointer; }
+  .list-item:hover, .list-item.sel { background: var(--panel2); }
+  .list-item .t { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .badge { min-width: 18px; padding: 0 5px; height: 18px; border-radius: 99px; background: #3a6fd6; color: #fff; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; }
+  .badge.ai { background: #7a56c4; }
+  .stat { display: flex; justify-content: space-between; padding: 2px 0; color: var(--muted); }
+  .stat b { color: var(--fg); font-weight: 600; }
+  .stat b.ok { color: var(--end); }
+
+  /* キャンバス */
+  #viewport { overflow: auto; position: relative; background:
+    radial-gradient(circle, #262a35 1px, transparent 1px) 0 0 / 22px 22px, var(--bg); }
+  #sizer { position: relative; }
+  #world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  svg#edges { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+  svg#edges path { fill: none; stroke: #4b5367; stroke-width: 2; }
+  svg#edges path.ai { stroke: var(--ai); stroke-dasharray: 6 5; }
+  svg#edges path.hot { stroke: #9cc2ff; stroke-width: 2.6; }
+  .pill { position: absolute; transform: translate(-50%, -50%); background: var(--panel2); border: 1px solid #3a4152; border-radius: 99px; padding: 1px 9px; font-size: 11px; color: #cfd4e1; cursor: pointer; white-space: nowrap; display: flex; gap: 5px; align-items: center; }
+  .pill:hover, .pill.sel { border-color: #9cc2ff; color: #fff; }
+  .pill.cond { color: var(--cond); border-color: #6a5320; font-family: ui-monospace, "SF Mono", monospace; }
+  .pill.ai { border-style: dashed; border-color: var(--ai); color: #d7c4ff; }
+  .pill .n { background: #3a6fd6; color: #fff; border-radius: 99px; padding: 0 5px; font-size: 10px; }
+
+  .card { position: absolute; width: 224px; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--c, var(--scene)); border-radius: var(--radius); box-shadow: 0 2px 10px #0006; user-select: none; touch-action: none; }
+  .card.cond { width: 190px; --c: var(--cond); border-radius: 22px 10px 22px 10px; }
+  .card.end { --c: var(--end); }
+  .card.end.bad { --c: var(--endbad); }
+  .card.scene { --c: var(--scene); }
+  .card.sel { outline: 2px solid #9cc2ff; outline-offset: 2px; }
+  .card.ai { border-style: dashed; border-color: var(--ai); border-left: 4px dashed var(--ai); background: #1f1b2b; }
+  .card.changed::after { content: "変更"; position: absolute; top: -9px; right: 10px; background: #1f6b46; color: #bff0d6; font-size: 10px; padding: 0 7px; border-radius: 99px; }
+  .card.ai::after { content: "AI の提案"; position: absolute; top: -9px; right: 10px; background: #5b3f9c; color: #e6d8ff; font-size: 10px; padding: 0 7px; border-radius: 99px; }
+  .card .hd { display: flex; align-items: center; gap: 6px; padding: 7px 10px 0; cursor: grab; }
+  .card .hd:active { cursor: grabbing; }
+  .card .kind { font-size: 10px; letter-spacing: .06em; color: var(--c); font-weight: 700; }
+  .card .id { margin-left: auto; font: 10px ui-monospace, monospace; color: var(--muted); }
+  .card .ttl { padding: 1px 10px 0; font-weight: 700; font-size: 14px; }
+  .card .sum { padding: 2px 10px 6px; color: #b4bacb; font-size: 12px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .card .ft { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; padding: 0 10px 8px; }
+  .card .note-badge { margin-left: auto; display: inline-flex; align-items: center; gap: 3px; font-size: 11px; color: #9cc2ff; }
+  .card .note-badge.pending { color: var(--warn); }
+  .card .note-badge.ai { color: #cdb2ff; }
+  #minimap { position: absolute; right: 12px; bottom: 12px; width: 150px; height: 82px; background: #0d0f13cc; border: 1px solid var(--line); border-radius: 8px; pointer-events: none; }
+  .hint { position: absolute; left: 12px; bottom: 10px; color: var(--muted); font-size: 11px; background: #0d0f13aa; padding: 3px 8px; border-radius: 6px; pointer-events: none; }
+
+  /* 右のパネル */
+  #right .top { padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  #right .top .row { display: flex; align-items: center; gap: 8px; }
+  #right input.name { width: 100%; background: transparent; border: 0; color: var(--fg); font: 700 16px/1.3 inherit; padding: 2px 0; outline: none; border-bottom: 1px dashed transparent; }
+  #right input.name:focus, #right textarea.sumbox:focus { border-bottom-color: #4a5266; }
+  #right textarea.sumbox { width: 100%; background: transparent; border: 0; color: #c4c9d8; font: inherit; resize: none; outline: none; height: 52px; padding: 2px 0; border-bottom: 1px dashed transparent; }
+  #right .body { flex: 1; overflow: auto; padding: 12px 14px; }
+  .kv { display: grid; grid-template-columns: 70px 1fr; gap: 4px 8px; margin: 0 0 8px; }
+  .kv dt { color: var(--muted); }
+  .kv dd { margin: 0; display: flex; gap: 4px; flex-wrap: wrap; }
+  code { font: 11px ui-monospace, "SF Mono", monospace; color: var(--cond); background: #2a2417; padding: 1px 5px; border-radius: 4px; }
+  .note { border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; margin-bottom: 8px; background: var(--panel2); }
+  .note.ai { background: #241f35; border-color: #4a3b78; }
+  .note .meta { display: flex; align-items: center; gap: 6px; margin-bottom: 3px; font-size: 11px; color: var(--muted); }
+  .note .kind { font-weight: 700; }
+  .note.k-指示 .kind { color: #ff9f7a; }
+  .note.k-メモ .kind { color: #9cc2ff; }
+  .note.k-質問 .kind { color: #f0d56a; }
+  .note.ai .kind { color: #cdb2ff; }
+  .note .st { margin-left: auto; }
+  .st.s-未送信 { color: var(--warn); }
+  .st.s-送信済 { color: #9cc2ff; }
+  .st.s-対応済 { color: var(--end); }
+  .proposal { border: 1px dashed var(--ai); border-radius: 9px; padding: 8px 10px; margin: 6px 0 10px; background: #1f1b2b; }
+  .proposal .row { display: flex; gap: 6px; margin-top: 8px; }
+  .diff { font: 11.5px/1.6 ui-monospace, "SF Mono", monospace; margin: 6px 0 0; }
+  .diff .add { color: #7fdca9; background: #12301f; display: block; padding: 0 6px; }
+  .diff .del { color: #f0a0a6; background: #351a1d; display: block; padding: 0 6px; text-decoration: line-through; }
+  #right .compose { border-top: 1px solid var(--line); padding: 10px 14px; background: var(--panel); }
+  #right .compose textarea { width: 100%; height: 66px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; color: var(--fg); font: inherit; padding: 7px 9px; resize: none; outline: none; }
+  #right .compose textarea:focus { border-color: #4f84ee; }
+  #right .compose .row { display: flex; gap: 6px; margin-top: 7px; align-items: center; }
+  .empty { color: var(--muted); padding: 24px 6px; text-align: center; }
+
+  footer { display: flex; align-items: center; gap: 16px; padding: 0 14px; background: var(--panel); border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+  footer b { color: var(--fg); font-weight: 600; }
+  footer .grow { flex: 1; }
+  #toast { position: fixed; left: 50%; bottom: 44px; transform: translateX(-50%); background: #2b3244; border: 1px solid #4a5266; padding: 8px 14px; border-radius: 9px; opacity: 0; transition: opacity .25s; pointer-events: none; }
+  #toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<header>
+  <span class="title">探検家シナリオ</span>
+  <span class="chip on">v3</span>
+  <span class="chip">v2 との差分</span>
+  <div class="seg" id="diffseg"><button data-m="normal" class="on">通常</button><button data-m="diff">変更を重ねる</button></div>
+  <span class="grow"></span>
+  <span class="turn you" id="turn"><span class="dot"></span><span id="turntext">あなたの番</span></span>
+  <span class="sep"></span>
+  <button class="ghost" id="zoomout" title="縮小">−</button>
+  <span id="zoomv" class="chip">100%</span>
+  <button class="ghost" id="zoomin" title="拡大">＋</button>
+  <span class="sep"></span>
+  <button class="ghost" id="export" title="ink の骨組みを書き出す">ink に書き出す</button>
+  <button class="primary" id="send">AI に送る <span class="badge" id="pending">0</span></button>
+</header>
+
+<main>
+  <aside id="left">
+    <h3>カードを足す</h3>
+    <div class="palette">
+      <button data-add="scene"><span class="sw" style="background:var(--scene)"></span>場面</button>
+      <button data-add="cond"><span class="sw" style="background:var(--cond)"></span>条件分岐</button>
+      <button data-add="end"><span class="sw" style="background:var(--end)"></span>結末</button>
+    </div>
+    <h3>カード一覧</h3>
+    <div id="list"></div>
+    <h3>確認（自動）</h3>
+    <div class="stat"><span>経路</span><b>8 本</b></div>
+    <div class="stat"><span>結末</span><b>4 つ</b></div>
+    <div class="stat"><span>到達できない場面</span><b class="ok">0</b></div>
+    <div class="stat"><span>最長の経路（見積もり）</span><b>約 3:10</b></div>
+    <div class="stat"><span>選択肢の言葉を読み上げ</span><b class="ok">すべて</b></div>
+  </aside>
+
+  <div id="viewport">
+    <div id="sizer"><div id="world"><svg id="edges"></svg></div></div>
+    <div class="hint">カードの上の帯をドラッグで移動 ・ カードや線のラベルを押すと、右でメモを書けます</div>
+  </div>
+
+  <aside id="right">
+    <div id="panel" style="display:flex;flex-direction:column;min-height:0;flex:1"></div>
+  </aside>
+</main>
+
+<footer>
+  <span>カード <b id="fcards"></b></span>
+  <span>未送信のメモ <b id="fpend"></b></span>
+  <span>AI の提案 <b id="fprop"></b></span>
+  <span class="grow"></span>
+  <span>これは見た目の見本です（数字・メモは作り物。台本の骨組みは spikes/drama の ink から）</span>
+</footer>
+<div id="toast"></div>
+
+<script>
+"use strict";
+// ---- 見本のデータ -------------------------------------------------------------
+const KIND = { scene: "場面", cond: "条件分岐", end: "結末" };
+let uid = 100;
+const cards = [
+  { id: "wake", type: "scene", x: 40, y: 220, title: "目覚め", sum: "暗闇。無線のハルが呼びかける。声で答える。", roles: ["語り", "心の声", "無線"], amb: "洞窟" },
+  { id: "fork", type: "scene", x: 410, y: 220, title: "分かれ道", sum: "左は水の音、右は風。どちらへ進むか。", roles: ["語り", "心の声"], amb: "風", changed: true },
+  { id: "water", type: "scene", x: 690, y: 70, title: "水路", sum: "膝まで水。無線が水音に呑まれて切れる。", roles: ["語り", "無線"], amb: "水", set: "contact = false" },
+  { id: "gallery", type: "scene", x: 690, y: 230, title: "回廊", sum: "足音が先まで返る。見知らぬ声がする。", roles: ["語り", "見知らぬ声"], amb: "風" },
+  { id: "rain", type: "scene", x: 690, y: 410, title: "雨宿りの小部屋", sum: "水路と回廊の間の静かな小部屋。無線が、一時、戻る。", roles: ["語り", "無線"], amb: "水", ai: true },
+  { id: "hall", type: "scene", x: 980, y: 230, title: "響く部屋", sum: "天井の高い部屋。声を出すか、息を殺すか。", roles: ["語り", "心の声", "無線"], amb: "広間", changed: true },
+  { id: "call", type: "scene", x: 1260, y: 110, title: "呼ぶ", sum: "声を張り上げる。反響が何度も返る。", roles: ["語り", "見知らぬ声", "無線"] },
+  { id: "silent", type: "scene", x: 1260, y: 380, title: "黙る", sum: "息を殺す。鼓動だけが部屋に響く。", roles: ["語り", "心の声"] },
+  { id: "c1", type: "cond", x: 1540, y: 120, title: "回廊を通った？", sum: "route の値で分ける", cond: 'route == "gallery"' },
+  { id: "c2", type: "cond", x: 1540, y: 390, title: "回廊を通った？", sum: "route の値で分ける", cond: 'route == "gallery"' },
+  { id: "together", type: "end", x: 1810, y: 30, title: "二人で外へ", sum: "並んで外へ歩き出す。", end: "together" },
+  { id: "thread", type: "end", x: 1810, y: 170, title: "ひとりで外へ", sum: "細い光を頼りに、ひとりで外へ。", end: "thread" },
+  { id: "alone", type: "end", x: 1810, y: 310, title: "静かに外へ", sum: "ハルの声だけを頼りに外へ。", end: "alone" },
+  { id: "lost", type: "end", x: 1810, y: 450, title: "闇の中", sum: "誰にも届かない。水の音だけが続く。", end: "lost", bad: true },
+];
+const edges = [
+  { id: "e1", from: "wake", to: "fork", label: "聞こえる ／ 応答して", note: "どちらを選んでも合流" },
+  { id: "e2", from: "fork", to: "water", label: "水路へ" },
+  { id: "e3", from: "fork", to: "gallery", label: "回廊へ" },
+  { id: "e4", from: "fork", to: "rain", label: "（新しい道）", ai: true },
+  { id: "e5", from: "water", to: "hall" }, { id: "e6", from: "gallery", to: "hall" },
+  { id: "e7", from: "rain", to: "hall", ai: true },
+  { id: "e8", from: "hall", to: "call", label: "呼ぶ" },
+  { id: "e9", from: "hall", to: "silent", label: "黙る" },
+  { id: "e10", from: "call", to: "c1" }, { id: "e11", from: "silent", to: "c2" },
+  { id: "e12", from: "c1", to: "together", label: "はい", cond: true },
+  { id: "e13", from: "c1", to: "thread", label: "いいえ", cond: true },
+  { id: "e14", from: "c2", to: "alone", label: "はい", cond: true },
+  { id: "e15", from: "c2", to: "lost", label: "いいえ", cond: true },
+];
+// メモ：key は「card:<id>」か「edge:<id>」。kind は 指示・メモ・質問・AI。state は 未送信・送信済・対応済
+const notes = {
+  "card:hall": [
+    { id: "n1", kind: "指示", text: "水路を通った人にだけ、ハルの声が途切れた理由を、もう一度、聞かせたい。", state: "未送信" },
+  ],
+  "card:fork": [
+    { id: "n2", kind: "メモ", text: "左右の定位が、音だけで分かりやすいか、聞き比べたい。", state: "対応済" },
+    { id: "n3", kind: "AI", text: "選択肢の声は、左→右の順で読む設計です。順を入れ替えた 2 版を用意できます。", state: "" },
+  ],
+  "card:lost": [
+    { id: "n4", kind: "指示", text: "後味を少し優しく。完全に孤立する描写は、減らす。", state: "未送信" },
+  ],
+  "card:rain": [
+    { id: "n5", kind: "AI", text: "水路と回廊の間に、静かな小部屋を足す案です。無線がここで一時つながり、もう一度「応答して」と言わせます。声の窓が 1 回増えます。", state: "" },
+  ],
+  "edge:e1": [
+    { id: "n6", kind: "質問", text: "ここで、2 つの選択肢の違いを、物語に反映すべき？", state: "未送信" },
+  ],
+};
+const proposals = {
+  rain: { lines: [
+    { t: "add", s: "＋ 場面「雨宿りの小部屋」（水路と回廊の間）" },
+    { t: "add", s: "＋ 分かれ道 → 小部屋（新しい道）、小部屋 → 響く部屋" },
+    { t: "del", s: "－ 分かれ道の選択肢は 2 つ（→ 3 つに増える：音で覚えられる上限）" },
+  ] },
+};
+
+// ---- 状態・ユーティリティ ---------------------------------------------------------
+let sel = { type: "card", id: "hall" };
+let scale = 1;
+let diffMode = false;
+let waiting = false;
+const $ = (s) => document.querySelector(s);
+const world = $("#world"), svg = $("#edges"), sizer = $("#sizer");
+const byId = (id) => cards.find((c) => c.id === id);
+const key = (s) => `${s.type}:${s.id}`;
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const pendingCount = () => Object.values(notes).flat().filter((n) => n.state === "未送信").length;
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove("show"), 2200); }
+
+// ---- 描画：キャンバス --------------------------------------------------------------
+const els = new Map();
+function renderCards() {
+  for (const el of els.values()) el.remove();
+  els.clear();
+  for (const c of cards) {
+    const el = document.createElement("div");
+    const ns = notes[`card:${c.id}`] ?? [];
+    const pend = ns.filter((n) => n.state === "未送信").length;
+    const hasAi = ns.some((n) => n.kind === "AI");
+    el.className = `card ${c.type}${c.bad ? " bad" : ""}${c.ai ? " ai" : ""}${diffMode && c.changed ? " changed" : ""}${sel.type === "card" && sel.id === c.id ? " sel" : ""}`;
+    el.style.left = `${c.x}px`; el.style.top = `${c.y}px`;
+    const chips = [...(c.roles ?? []).map((r) => `<span class="chip">${esc(r)}</span>`), c.amb ? `<span class="chip on">環境音：${esc(c.amb)}</span>` : "", c.set ? `<code>${esc(c.set)}</code>` : "", c.cond ? `<code>${esc(c.cond)}</code>` : "", c.end ? `<code>end:${esc(c.end)}</code>` : ""].join("");
+    const nb = ns.length ? `<span class="note-badge ${pend ? "pending" : hasAi && !ns.some((n)=>n.kind!=="AI") ? "ai" : ""}">✎ ${ns.length}${pend ? "・未送信" : ""}</span>` : "";
+    el.innerHTML = `<div class="hd"><span class="kind">${KIND[c.type]}</span><span class="id">${esc(c.id)}</span></div><div class="ttl">${esc(c.title)}</div><div class="sum">${esc(c.sum)}</div><div class="ft">${chips}${nb}</div>`;
+    el.addEventListener("pointerdown", (e) => onCardDown(e, c, el));
+    world.appendChild(el);
+    els.set(c.id, el);
+  }
+}
+const pills = [];
+function renderEdges() {
+  svg.innerHTML = `<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#4b5367" stroke="none"/></marker><marker id="ahai" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#b48cf0" stroke="none"/></marker></defs>`;
+  while (pills.length) pills.pop().remove();
+  for (const e of edges) {
+    const a = els.get(e.from), b = els.get(e.to), ca = byId(e.from), cb = byId(e.to);
+    if (!a || !b) continue;
+    const sx = ca.x + a.offsetWidth, sy = ca.y + a.offsetHeight / 2, tx = cb.x, ty = cb.y + b.offsetHeight / 2;
+    const dx = Math.max(40, Math.abs(tx - sx) * 0.45);
+    const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    p.setAttribute("d", `M${sx} ${sy} C${sx + dx} ${sy} ${tx - dx} ${ty} ${tx - 3} ${ty}`);
+    const hot = sel.type === "edge" && sel.id === e.id;
+    p.setAttribute("class", `${e.ai ? "ai" : ""}${hot ? " hot" : ""}`);
+    p.setAttribute("marker-end", e.ai ? "url(#ahai)" : "url(#ah)");
+    svg.appendChild(p);
+    const ns = notes[`edge:${e.id}`] ?? [];
+    if (e.label || ns.length) {
+      const pill = document.createElement("div");
+      pill.className = `pill${e.cond ? " cond" : ""}${e.ai ? " ai" : ""}${hot ? " sel" : ""}`;
+      pill.style.left = `${(sx + tx) / 2}px`; pill.style.top = `${(sy + ty) / 2}px`;
+      pill.innerHTML = `${esc(e.label ?? "")}${ns.length ? `<span class="n">✎${ns.length}</span>` : ""}`;
+      pill.addEventListener("click", () => select({ type: "edge", id: e.id }));
+      world.appendChild(pill); pills.push(pill);
+    }
+  }
+}
+function layoutWorld() {
+  const W = Math.max(...cards.map((c) => c.x + 260)) + 80, H = Math.max(...cards.map((c) => c.y + 140)) + 80;
+  svg.setAttribute("width", W); svg.setAttribute("height", H);
+  world.style.width = `${W}px`; world.style.height = `${H}px`; world.style.transform = `scale(${scale})`;
+  sizer.style.width = `${W * scale}px`; sizer.style.height = `${H * scale}px`;
+  $("#zoomv").textContent = `${Math.round(scale * 100)}%`;
+}
+function renderCanvas() { renderCards(); layoutWorld(); renderEdges(); }
+
+// ---- 描画：左の一覧・上のバー・下のバー ------------------------------------------------
+function renderList() {
+  $("#list").innerHTML = cards.map((c) => {
+    const ns = notes[`card:${c.id}`] ?? [];
+    const col = c.type === "cond" ? "var(--cond)" : c.type === "end" ? (c.bad ? "var(--endbad)" : "var(--end)") : "var(--scene)";
+    return `<div class="list-item${sel.type === "card" && sel.id === c.id ? " sel" : ""}" data-id="${c.id}"><span class="sw" style="background:${c.ai ? "var(--ai)" : col}"></span><span class="t">${esc(c.title)}</span>${ns.length ? `<span class="badge${ns.some((n) => n.state === "未送信") ? "" : " ai"}">${ns.length}</span>` : ""}</div>`;
+  }).join("");
+  document.querySelectorAll("#list .list-item").forEach((el) => el.addEventListener("click", () => { select({ type: "card", id: el.dataset.id }); focusCard(el.dataset.id); }));
+}
+function renderBars() {
+  const n = pendingCount();
+  $("#pending").textContent = n; $("#send").disabled = n === 0 || waiting;
+  $("#fcards").textContent = cards.length; $("#fpend").textContent = n; $("#fprop").textContent = cards.filter((c) => c.ai).length;
+  const t = $("#turn");
+  t.className = `turn ${waiting ? "ai" : "you"}`;
+  $("#turntext").textContent = waiting ? "AI の返信待ち" : n ? `あなたの番（未送信 ${n}）` : "あなたの番";
+}
+
+// ---- 描画：右のパネル --------------------------------------------------------------
+function renderPanel() {
+  const p = $("#panel");
+  if (sel.type === "edge") {
+    const e = edges.find((x) => x.id === sel.id);
+    const a = byId(e.from), b = byId(e.to);
+    p.innerHTML = `<div class="top"><div class="row"><span class="chip">分岐（線）</span><span class="chip">${esc(a.title)} → ${esc(b.title)}</span></div>
+      <input class="name" id="edgelabel" value="${esc(e.label ?? "")}" placeholder="選択肢の言葉・条件" style="margin-top:6px"></div>
+      <div class="body"><dl class="kv"><dt>種類</dt><dd>${e.cond ? "条件（ink の if / else）" : e.label ? "声の選択（選択肢）" : "そのまま続く"}</dd>
+      <dt>音で言う</dt><dd>${e.label && !e.cond ? `<span class="chip on">選択肢の声：「${esc(e.label)}」（左→右の順）</span>` : `<span class="chip">—</span>`}</dd></dl>
+      ${e.note ? `<div class="note"><div class="meta"><span class="kind">補足</span></div>${esc(e.note)}</div>` : ""}
+      <h3>この分岐へのメモ</h3>${notesHtml(`edge:${e.id}`)}</div>${composeHtml()}`;
+    $("#edgelabel").addEventListener("input", (ev) => { e.label = ev.target.value; renderEdges(); });
+  } else {
+    const c = byId(sel.id);
+    if (!c) { p.innerHTML = `<div class="empty">カードを選んでください</div>`; return; }
+    const prop = c.ai ? proposals[c.id] : null;
+    p.innerHTML = `<div class="top"><div class="row"><span class="chip on" style="color:var(--${c.type === "cond" ? "cond" : c.type === "end" ? "end" : "scene"})">${KIND[c.type]}</span><span class="chip">${esc(c.id)}</span>${c.ai ? '<span class="chip" style="color:#cdb2ff">AI の提案</span>' : ""}</div>
+      <input class="name" id="ttl" value="${esc(c.title)}" style="margin-top:6px"><textarea class="sumbox" id="sum">${esc(c.sum)}</textarea></div>
+      <div class="body">
+      ${prop ? `<div class="proposal"><b style="color:#cdb2ff">この提案を採用しますか</b><div class="diff">${prop.lines.map((l) => `<span class="${l.t}">${esc(l.s)}</span>`).join("")}</div><div class="row"><button class="primary" id="accept">採用する</button><button id="reject">却下する</button></div></div>` : ""}
+      <dl class="kv">
+        ${c.roles ? `<dt>話す役</dt><dd>${c.roles.map((r) => `<span class="chip on">${esc(r)}</span>`).join("")}</dd>` : ""}
+        ${c.amb ? `<dt>環境音</dt><dd><span class="chip on">${esc(c.amb)}</span></dd>` : ""}
+        ${c.set ? `<dt>変数</dt><dd><code>${esc(c.set)}</code></dd>` : ""}
+        ${c.cond ? `<dt>条件</dt><dd><code>${esc(c.cond)}</code></dd>` : ""}
+        ${c.end ? `<dt>結末 id</dt><dd><code>${esc(c.end)}</code></dd>` : ""}
+        <dt>つながり</dt><dd>${edges.filter((e) => e.to === c.id).length} 本から ・ ${edges.filter((e) => e.from === c.id).length} 本へ</dd>
+      </dl>
+      <h3>メモ・指示</h3>${notesHtml(`card:${c.id}`)}</div>${composeHtml()}`;
+    $("#ttl").addEventListener("input", (ev) => { c.title = ev.target.value; renderCanvas(); renderList(); });
+    $("#sum").addEventListener("input", (ev) => { c.sum = ev.target.value; renderCanvas(); });
+    $("#accept")?.addEventListener("click", () => { c.ai = false; c.changed = true; delete notes[`card:${c.id}`]; edges.forEach((e) => { if (e.from === c.id || e.to === c.id) e.ai = false; }); renderAll(); toast("採用しました（次の版 v4 に入ります）"); });
+    $("#reject")?.addEventListener("click", () => { removeCard(c.id); toast("却下しました（カードと線を取り除きました）"); });
+  }
+  $("#add")?.addEventListener("click", addNote);
+  $("#text")?.addEventListener("keydown", (ev) => { if ((ev.metaKey || ev.ctrlKey) && ev.key === "Enter") addNote(); });
+  document.querySelectorAll("[data-del]").forEach((b) => b.addEventListener("click", () => { const k = key(sel); notes[k] = notes[k].filter((n) => n.id !== b.dataset.del); renderAll(); }));
+}
+function notesHtml(k) {
+  const ns = notes[k] ?? [];
+  if (!ns.length) return `<div class="empty" style="padding:10px 0">まだメモがありません。下の欄に、どうしたいかを書いてください。</div>`;
+  return ns.map((n) => `<div class="note k-${n.kind}${n.kind === "AI" ? " ai" : ""}"><div class="meta"><span class="kind">${n.kind === "AI" ? "AI の返信" : n.kind}</span>${n.state ? `<span class="st s-${n.state}">${n.state}</span>` : ""}${n.state === "未送信" ? `<button class="ghost" style="margin-left:auto;padding:0 6px" data-del="${n.id}" title="削除">×</button>` : ""}</div>${esc(n.text)}</div>`).join("");
+}
+function composeHtml() {
+  return `<div class="compose"><textarea id="text" placeholder="どうしたいか・直してほしい点・聞きたいことを書く（⌘/Ctrl + Enter で追加）"></textarea>
+    <div class="row"><div class="seg" id="kindseg"><button data-k="指示" class="on">指示</button><button data-k="メモ">メモ</button><button data-k="質問">質問</button></div><span style="flex:1"></span><button id="add">メモを追加</button></div></div>`;
+}
+function addNote() {
+  const ta = $("#text"); const text = ta.value.trim(); if (!text) return;
+  const kind = document.querySelector("#kindseg .on")?.dataset.k ?? "指示";
+  const k = key(sel); (notes[k] ??= []).push({ id: `n${++uid}`, kind, text, state: "未送信" });
+  renderAll(); $("#text")?.focus();
+}
+document.addEventListener("click", (e) => { const b = e.target.closest("#kindseg button"); if (b) { document.querySelectorAll("#kindseg button").forEach((x) => x.classList.toggle("on", x === b)); } });
+
+// ---- 選択・移動・追加・削除 ---------------------------------------------------------
+function select(s) { sel = s; renderAll(); }
+function focusCard(id) { const c = byId(id), v = $("#viewport"); v.scrollTo({ left: Math.max(0, c.x * scale - 160), top: Math.max(0, c.y * scale - 120), behavior: "smooth" }); }
+function removeCard(id) {
+  const i = cards.findIndex((c) => c.id === id); if (i >= 0) cards.splice(i, 1);
+  for (let j = edges.length - 1; j >= 0; j--) if (edges[j].from === id || edges[j].to === id) edges.splice(j, 1);
+  sel = { type: "card", id: cards[0].id }; renderAll();
+}
+function onCardDown(ev, c, el) {
+  if (ev.button !== 0) return;
+  const startX = ev.clientX, startY = ev.clientY, ox = c.x, oy = c.y; let moved = false;
+  const move = (e) => {
+    const dx = (e.clientX - startX) / scale, dy = (e.clientY - startY) / scale;
+    if (!moved && Math.hypot(dx, dy) < 4) return; moved = true;
+    c.x = Math.max(0, Math.round(ox + dx)); c.y = Math.max(0, Math.round(oy + dy));
+    el.style.left = `${c.x}px`; el.style.top = `${c.y}px`; renderEdges();
+  };
+  const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); if (!moved) select({ type: "card", id: c.id }); else { layoutWorld(); } };
+  window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+}
+document.querySelectorAll("[data-add]").forEach((b) => b.addEventListener("click", () => {
+  const type = b.dataset.add; const v = $("#viewport");
+  const c = { id: `new${++uid}`, type, x: Math.round((v.scrollLeft + 120) / scale), y: Math.round((v.scrollTop + 80) / scale), title: `新しい${KIND[type]}`, sum: "ここに、場面の内容を書く。", roles: type === "scene" ? ["語り"] : undefined, cond: type === "cond" ? "条件を書く" : undefined, end: type === "end" ? "new_end" : undefined };
+  cards.push(c); sel = { type: "card", id: c.id }; renderAll(); toast(`${KIND[type]}を足しました。線は、カードの右端からつなぎます（この見本では、まだつなげません）`);
+}));
+$("#zoomin").addEventListener("click", () => { scale = Math.min(1.5, +(scale + 0.1).toFixed(2)); renderCanvas(); });
+$("#zoomout").addEventListener("click", () => { scale = Math.max(0.4, +(scale - 0.1).toFixed(2)); renderCanvas(); });
+document.querySelectorAll("#diffseg button").forEach((b) => b.addEventListener("click", () => { diffMode = b.dataset.m === "diff"; document.querySelectorAll("#diffseg button").forEach((x) => x.classList.toggle("on", x === b)); renderCanvas(); }));
+$("#export").addEventListener("click", () => toast("ink の骨組みを書き出します（見本：場面 → knot、線 → 選択肢、条件 → if）"));
+
+// ---- AI に送る（見本の動き） -----------------------------------------------------------
+$("#send").addEventListener("click", () => {
+  const sent = [];
+  for (const [k, ns] of Object.entries(notes)) for (const n of ns) if (n.state === "未送信") { n.state = "送信済"; sent.push([k, n]); }
+  if (!sent.length) return;
+  waiting = true; renderAll(); toast(`${sent.length} 件を、AI に送りました`);
+  setTimeout(() => {
+    for (const [k, n] of sent) {
+      n.state = "対応済";
+      const reply = n.kind === "質問" ? "選択肢の違いは、合流の直後の 1 文に、軽く反映する案があります。場面「分かれ道」に、短い独白を足しますか。" : n.kind === "指示" ? "反映案を作りました。台詞の案は、カードの下書きに入れてあります（この見本では、中身は省略）。" : "メモとして、残しました。";
+      notes[k].push({ id: `n${++uid}`, kind: "AI", text: reply, state: "" });
+    }
+    waiting = false; renderAll(); toast("AI の返信が届きました");
+  }, 1800);
+});
+
+function renderAll() { renderCanvas(); renderList(); renderBars(); renderPanel(); }
+// 最初は、全体が見える大きさにする
+{ const W = Math.max(...cards.map((c) => c.x + 260)) + 80; scale = Math.max(0.55, Math.min(1, +(($("#viewport").clientWidth - 16) / W).toFixed(2))); }
+renderAll();
+</script>
+</body>
+</html>

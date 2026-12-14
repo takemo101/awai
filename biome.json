@@ -11,6 +11,7 @@
       "!**/dist",
       "!**/harness/assets",
       "!**/harness/out",
+      "!tools/board/mock.html",
       "!pnpm-lock.yaml",
       "!**/*.svelte"
     ]

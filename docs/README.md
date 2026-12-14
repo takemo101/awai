@@ -50,7 +50,9 @@ spikes/
   acoustics/           スパイクB：叩き音の反響（src/core・src/web・test・tools）
   drama/               スパイクC：合成音声のドラマ（script〔ink〕・src〔役ごとのミキサー〕・tools・test）
   semantic/            スパイクD：選択肢の意味判定（MediaPipe Decision Maker・WebGPU・data・tools）
-packages/ apps/ scenarios/ tools/   （計画。M0 で作る。[開発手順](development.md#マイルストーン)・[構成説明](architecture.md#リポジトリの配置計画)）
+tools/
+  board/               物語・画面の案を、カードのフローとメモで考えるボード（いまは、画面イメージの見本 mock.html）
+packages/ apps/ scenarios/   （計画。M0 で作る。[開発手順](development.md#マイルストーン)・[構成説明](architecture.md#リポジトリの配置計画)）
 ```
 
 `.mikan/`（Issue の作業状態。キー `SAD`。Git 対象外）がある。`.ael/`（ael の試用。いまは `packages/acoustics`・`packages/recognition`・`packages/recognition-engines`。`pnpm ael` で検査）もある（[開発手順](development.md#ael-コードに結びつく設計の仕様)）。**利用者のデータ（録音）・モデル・取得物は、git に入れない**（各 `.gitignore`）。
