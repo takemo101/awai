@@ -423,6 +423,19 @@ export class Mixer {
     }
   }
 
+  /** 短い 1 音（声を聞き取った確認音・聞き取れなかった合図）。 */
+  blip(t: number, freq: number): void {
+    const o = this.ctx.createOscillator();
+    o.frequency.value = freq;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.1, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0005, t + 0.16);
+    o.connect(g).connect(this.sfxBus);
+    o.start(t);
+    o.stop(t + 0.2);
+  }
+
   /** 声の窓が開く合図（デモ用）。 */
   chime(t: number): void {
     const ctx = this.ctx;

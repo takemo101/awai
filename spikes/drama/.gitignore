@@ -2,3 +2,6 @@ node_modules/
 dist/
 out/
 public/voices/
+public/models/
+public/sherpa
+public/clips/
