@@ -9,6 +9,8 @@
       "*.ts",
       "!**/node_modules",
       "!**/dist",
+      "!**/harness/assets",
+      "!**/harness/out",
       "!pnpm-lock.yaml",
       "!**/*.svelte"
     ]

@@ -1,0 +1,21 @@
+{
+  "name": "@sound-adv/recognition-engines",
+  "version": "0.0.0",
+  "private": true,
+  "description": "声のコマンド認識の実装（Vosk・sherpa-onnx）・発声の検出・16kHz へのリサンプル・createRecognizer。ブラウザ依存（モデル・wasm は git に入れない）",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "harness": "vite --config harness/vite.config.ts --host 127.0.0.1 --port 5177"
+  },
+  "dependencies": {
+    "@sound-adv/recognition": "workspace:*",
+    "vosk-browser": "0.0.8"
+  },
+  "devDependencies": {
+    "vite": "^8.4.2"
+  }
+}
