@@ -1,5 +1,6 @@
 // 同じ合成クリップ・同じ判定を、各エンジンに流して、契約違反と精度・遅延を測る。
 // 開く：http://127.0.0.1:5177/?engines=vosk,sherpa&voices=v0,v2,v6&rates=r200
+// 読み込みの失敗の確認：`voskModelUrl=`・`sherpaBaseUrl=` に、ない場所を渡す（ERROR になること）
 import {
   type CommandRecognizer,
   type ConformanceCase,
@@ -67,8 +68,8 @@ async function main() {
   const reports: Record<string, ConformanceReport & { loadMs: number }> = {};
   for (const kind of kinds) {
     const r: CommandRecognizer = createRecognizer(kind, {
-      voskModelUrl: "/models/vosk-model-small-ja-0.22.tar.gz",
-      sherpaBaseUrl: "/sherpa/",
+      voskModelUrl: q.get("voskModelUrl") ?? "/models/vosk-model-small-ja-0.22.tar.gz",
+      sherpaBaseUrl: q.get("sherpaBaseUrl") ?? "/sherpa/",
     });
     const t0 = performance.now();
     await r.load(log);

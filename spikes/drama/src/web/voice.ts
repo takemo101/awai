@@ -64,6 +64,11 @@ export class Voice {
     return new Voice(source, recognizer, noiseFloor);
   }
 
+  /** マイクの取り込みを止める（ブラウザのマイク使用中の表示が消える）。 */
+  stop(): Promise<void> {
+    return this.source.stop();
+  }
+
   get engine(): string {
     return this.recognizer.label;
   }

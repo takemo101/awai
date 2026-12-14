@@ -1,4 +1,5 @@
 import type { Transcriber } from "@sound-adv/recognition";
+import { withTimeout } from "./timeout";
 
 interface WasmStream {
   acceptWaveform(sampleRate: number, samples: Float32Array): void;
@@ -11,6 +12,8 @@ interface WasmRecognizer {
 }
 type WasmRecognizerCtor = new (config: unknown, module: unknown) => WasmRecognizer;
 interface EmscriptenModule {
+  /** 初期化・取得の失敗（Emscripten が呼ぶ） */
+  onAbort: (what: unknown) => void;
   locateFile: (path: string, dir?: string) => string;
   setStatus: (s: string) => void;
   onRuntimeInitialized: () => void;
@@ -21,6 +24,8 @@ interface SherpaGlobals {
   __sherpaRec?: WasmRecognizer;
   [key: symbol]: unknown;
 }
+
+const LOAD_TIMEOUT_MS = 300_000;
 
 function loadScript(src: string): Promise<void> {
   const { promise, resolve, reject } = Promise.withResolvers<void>();
@@ -53,7 +58,7 @@ export class SherpaSenseVoice implements Transcriber {
     }
     const t0 = performance.now();
     onStatus("sherpa-onnx wasm 読み込み中（約 240MB）…");
-    const { promise: ready, resolve } = Promise.withResolvers<void>();
+    const { promise: ready, resolve, reject } = Promise.withResolvers<void>();
     let lastPct = -1;
     w.Module = {
       locateFile: (path, dir = "") => (dir || this.baseUrl) + path,
@@ -68,11 +73,19 @@ export class SherpaSenseVoice implements Transcriber {
         onStatus(`sherpa-onnx: ダウンロード ${pct}%`);
       },
       onRuntimeInitialized: () => resolve(),
+      onAbort: (what) => reject(new Error(`sherpa-onnx: 初期化に失敗した（${String(what)}）`)),
     };
-    await loadScript(`${this.baseUrl}sherpa-onnx-online-stream.js`);
-    await loadScript(`${this.baseUrl}sherpa-onnx-asr.js`);
-    await loadScript(`${this.baseUrl}sherpa-onnx-wasm-main-vad-asr.js`);
-    await ready;
+    // 配布物がない（404 の HTML が返る）・取得が途中で止まると、初期化の完了の合図が来ない。時間で打ち切る
+    await withTimeout(
+      (async () => {
+        await loadScript(`${this.baseUrl}sherpa-onnx-online-stream.js`);
+        await loadScript(`${this.baseUrl}sherpa-onnx-asr.js`);
+        await loadScript(`${this.baseUrl}sherpa-onnx-wasm-main-vad-asr.js`);
+        await ready;
+      })(),
+      LOAD_TIMEOUT_MS,
+      "sherpa-onnx の読み込み",
+    );
     const Ctor = w[Symbol.for("sherpaOnnx.OfflineRecognizer")] as WasmRecognizerCtor | undefined;
     if (!Ctor) throw new Error("sherpa-onnx: OfflineRecognizer が登録されていない（配布物の版が違う可能性）");
     this.rec = w.__sherpaRec = new Ctor(

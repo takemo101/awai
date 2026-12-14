@@ -27,6 +27,7 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /** 選択のたびに、声の窓を開く道具（声が使えないときは null：キーだけで進む）。 */
 interface VoiceSetup {
+  stop(): Promise<void>;
   open(labels: readonly string[], onEvent: (e: VoiceEvent) => void): VoiceWindow;
 }
 
@@ -68,6 +69,7 @@ async function setupVoice(ctx: AudioContext): Promise<VoiceSetup | null> {
     let windowNo = 0;
     let clipNo = 0;
     return {
+      stop: () => voice.stop(),
       open(labels, onEvent) {
         const mine = fakeWindows[windowNo++]?.map(() => clipNo++) ?? [];
         const cue = () => {
@@ -165,6 +167,7 @@ async function play(): Promise<void> {
     t0 = Math.max(ctx.currentTime + 0.6, voiceEnd + 0.4);
   }
   clearInterval(dripTimer);
+  await voiceSetup?.stop();
   log(`<p class="muted">（おわり）</p>`);
   $("start").textContent = "もう一度";
   ($("start") as HTMLButtonElement).disabled = false;
@@ -215,6 +218,7 @@ function choose(labels: string[], voice: VoiceSetup | null, hooks: ChooseHooks):
     if (sec === undefined || finished) return;
     timers.push(
       setTimeout(async () => {
+        if (busy) return; // 読み直しの最中。終わると、読み直しの側が、もう一度、促しの時計を始める
         await speaking(() => hooks.nudge(level, alive));
         if (finished) return;
         level++;
@@ -269,6 +273,7 @@ function choose(labels: string[], voice: VoiceSetup | null, hooks: ChooseHooks):
   setTimeout(() => {
     if (finished || !voice) return;
     win = voice.open(labels, onVoice);
+    if (busy) win.pause(); // 窓が開く前に、読み直しが始まっていたら、聞かない
   }, RESUME_DELAY_MS);
   arm();
   return promise;
