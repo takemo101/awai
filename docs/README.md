@@ -51,7 +51,7 @@ spikes/
 packages/ apps/ scenarios/ tools/   （計画。M0 で作る。[開発手順](development.md#マイルストーン)・[構成説明](architecture.md#リポジトリの配置計画)）
 ```
 
-`.mikan/`（Issue の作業状態。キー `SAD`。Git 対象外）がある。`.ael/`（ael の試用。いまは `packages/acoustics` だけ。`pnpm ael` で検査）もある（[開発手順](development.md#ael-コードに結びつく設計の仕様)）。**利用者のデータ（録音）・モデル・取得物は、git に入れない**（各 `.gitignore`）。
+`.mikan/`（Issue の作業状態。キー `SAD`。Git 対象外）がある。`.ael/`（ael の試用。いまは `packages/acoustics`・`packages/recognition`。`pnpm ael` で検査）もある（[開発手順](development.md#ael-コードに結びつく設計の仕様)）。**利用者のデータ（録音）・モデル・取得物は、git に入れない**（各 `.gitignore`）。
 
 ## 更新時の扱い
 

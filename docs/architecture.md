@@ -31,8 +31,8 @@ flowchart TD
 | パッケージ | 責務 | 持たないもの | 移す元（スパイク） |
 |---|---|---|---|
 | `packages/acoustics` | 2D の壁・素材から、叩き音・足音の到来列と 2ch の IR を作る。残響などの指標。決定的（シード指定） | DOM・Web Audio・UI・ワーカーの配線 | **移植済み**（M0：SAD-002）：`geometry`〔`rect` を含む〕・`materials`・`trace`・`render`・`metrics`・`tap`・`rng`。テスト用の部屋は `test/fixtures/rooms.ts`。`spikes/acoustics/src/core/` が元 |
-| `packages/recognition` | `CommandRecognizer` の契約・照合（`matchOption`）・書き起こしエンジンの共通の包み（`fromTranscriber`）・適合確認の道具（`runConformance`）。DOM 非依存 | 各エンジンの実装・ライブラリ・ゲームの進行・UI | **移植済み**（M0：SAD-003）：`spikes/recognition/web/src/` の `engines/types.ts`・`match.ts`・`stats.ts`・`commands.ts` |
-| `packages/recognition-engines`（計画） | `CommandRecognizer` の各実装（Vosk・sherpa-onnx・Whisper）・VAD・リサンプル・`createRecognizer(kind)`。ブラウザ・ワーカーの API とエンジンのライブラリに依存する | ゲームの進行・UI・契約の定義 | `spikes/recognition/web/src/engines/`・`match.ts`・`audio.ts`（VAD・リサンプル） |
+| `packages/recognition` | `CommandRecognizer` の契約・照合（`matchOption`）・書き起こしエンジンの共通の包み（`fromTranscriber`）・適合確認の道具（`runConformance`）。DOM 非依存 | 各エンジンの実装・ライブラリ・ゲームの進行・UI | **移植済み**（M0：SAD-003）：`spikes/recognition/web/src/` の `engines/types.ts`・`match.ts`・`commands.ts`・`stats.ts`（集計の部分だけ。無言の誤検出〔VAD の確認〕と HTML の表は、移していない） |
+| `packages/recognition-engines`（計画） | `CommandRecognizer` の各実装（Vosk・sherpa-onnx・Whisper）・VAD・リサンプル・`createRecognizer(kind)`。ブラウザ・ワーカーの API とエンジンのライブラリに依存する | ゲームの進行・UI・契約の定義 | `spikes/recognition/web/src/engines/`（`types.ts` 以外）・`audio.ts`（VAD・リサンプル） |
 | `packages/audio` | `AudioContext` の寿命・ミキサー（バス・ダッキング・リミッター）・ナレーションの再生・IR の畳み込みと先読みのキャッシュ・マイク入力・演出に渡す読み取り専用の信号 | 物語・選択の判断 | `spikes/acoustics/src/web/`（再生・先読み）・`spikes/recognition/web/src/audio.ts`（マイク） |
 | `packages/story` | ink の読み込み・実行・タグ・変数・保存データの形の検査 | 音・時間・UI | （なし） |
 | `packages/runtime` | セッション全体の流れ（XState）：導入 → 探索 → 窓 → 認識 → 確認 → 場面の遷移。`audio`・`recognition`・`story` を束ねる。唯一の「時間の調停役」 | 描画・DOM | （なし） |
