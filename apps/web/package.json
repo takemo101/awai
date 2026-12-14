@@ -1,0 +1,22 @@
+{
+  "name": "@sound-adv/web",
+  "version": "0.0.0",
+  "private": true,
+  "description": "画面（Svelte 5）：導入・設定・状態の表示。音声・認識・物語の処理は持たない",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5180",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 5181",
+    "typecheck": "svelte-check --tsconfig ./tsconfig.json"
+  },
+  "dependencies": {
+    "svelte": "^5.60.2"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "svelte-check": "^4.8.0",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.2"
+  }
+}
