@@ -58,6 +58,7 @@ docs/
 
 | 場所 | 内容 |
 |---|---|
+| `apps/web/` | **導入画面の骨**（M0：SAD-004）。`src/intro.ts`（導入の状態遷移。純粋な関数）・`src/mic.ts`（マイクの許可の要求）・`src/App.svelte`（画面）。ヘッドホンの確認音・マイクの較正・ゲーム本編は、まだ |
 | `packages/acoustics/` | **実装済み**（M0）。DOM・Node の型を持たない（`tsconfig.base.json`：`lib: ES2024`・`types: []`）。`src/`・`test/`（Vitest。17 件）・`bench/`（`pnpm bench`。合否に使わない） |
 | `spikes/recognition/` | `commands.json`（語彙。Python とブラウザで共有）・`eval/`（Python の評価）・`web/`（Vite + TypeScript。`engines/`〔Vosk・sherpa・Whisper・Web Speech〕・`audio.ts`・`match.ts`・`stats.ts`・`main.ts`）。依存の重いファイル（モデル・wasm）は `.gitignore`（取得手順は同 README） |
 | `spikes/acoustics/` | `src/core/`（DOM 非依存の音響）・`src/web/`（デモ・ワーカー・盲検テスト）・`test/`（12 件）・`tools/`（指標・WAV） |

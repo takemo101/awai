@@ -63,7 +63,7 @@
 ## 環境
 
 - Node.js **22.12 以上**（`engines` は `^22.12.0 || ^24.0.0 || >=26.0.0`。Vitest 5 に合わせた。確認は 24.15.0）。**パッケージマネージャは pnpm 12**（`pnpm-lock.yaml` をコミットする）。スパイクは、`spikes/acoustics/`・`spikes/recognition/web/` が Bun・npm で、それぞれ独立している（ワークスペースの外）。
-- **使っている**：TypeScript 7（strict・`noUncheckedIndexedAccess`）・Vitest 5・Biome 2.6（版は、ルートの `package.json` の範囲指定と `pnpm-lock.yaml`。**固定しているのはロックファイル**）。**まだない（計画）**：Vite 8・Svelte 5・Playwright（SAD-004 など）。
+- **使っている**：TypeScript 7（strict・`noUncheckedIndexedAccess`）・Vitest 5・Biome 2.6（版は、ルートの `package.json` の範囲指定と `pnpm-lock.yaml`。**固定しているのはロックファイル**）。`apps/web`：Svelte 5・Vite 8（`pnpm --filter @sound-adv/web dev`〔5180〕・`build`・`preview`〔5181〕）。`svelte-check` が、TypeScript 7 をまだ扱えない（7.1 以降が要る）ので、`apps/web` だけ、`typescript@^6` を持つ（ルートの `tsc` は 7）。**Biome は `.svelte` を検査しない**（テンプレートの変数を未使用と誤る。`svelte-check` が型を見る）。**まだない（計画）**：Playwright。
 - **`tsconfig.base.json` は、`lib: ["ES2024"]`・`types: []`**（DOM・Node の型を持たない）。DOM や Node が要るパッケージ・設定が、自分で足す。`packages/acoustics` の `src`・`test` は、これで、DOM・Node のグローバルを使うとコンパイルで落ちる（DOM 非依存の担保。[ADR-0002](decisions/0002-own-geometric-acoustics.md)）。
 - ブラウザ：Chromium 系で確認する。Safari・Firefox・モバイルは未確認（SPEC N7）。
 - OS：macOS で確認した。ほかは未確認。
@@ -165,6 +165,7 @@ scenarios/<name>/
 
 - 2026-12-14：`packages/acoustics` だけを入れた（`acoustics`・`browser_stack`・`dom_free_core`・`seeded_determinism`）。`pnpm ael` が、`ael check --strict`。**フックと CI は、まだ入れていない**。`.ael/ael.lock` は、コミットする。詳細は [検証記録](verification.md#ael-の試用の記録)。
 - **検証ファイルを `verified_by` に結ぶときは、頻繁に編集しないファイルにする**（内容のハッシュで固定され、変えると `ael lock` の受け入れが要る）。決定性のように、契約が変わるときだけ直すテストは、専用のファイルに分ける（`determinism.test.ts`）。
+- 2026-12-14：`apps/web` は、`.svelte` を解析できず、画面の層で、守りたい境界が（いまは）ないので、`[ael] ignore` に `apps/**` を足した（試用の範囲の外）。
 - 2026-12-14：`packages/recognition` ができたので、`recognition` を足した（所有と `browser_stack` の禁止だけ）。パッケージを足すたびに、所有の宣言が要る（足さないと `bind/unowned-file`）。
 - **`.ael/` を編集した作業ツリーでは、コミットするまで `ael check` が `model/readonly-spec` で落ちる**（基準は HEAD）。`but commit` は、`git -c ael.architect=true` の受け入れの印を付けないため、コミットが、そのまま受け入れになる。`.ael/` の変更は、利用者が、コミットの差分を見て確かめる。
 

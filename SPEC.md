@@ -97,7 +97,7 @@
 | --- | --- | --- |
 | F18 | [ヘッドホンを確認する](docs/features/onboarding.md#f18-ヘッドホンを確認する) | 未実装 |
 | F19 | [マイクの許可と無音の較正](docs/features/onboarding.md#f19-マイクの許可と無音の較正) | スパイクのみ |
-| F20 | [マイクが使えないときの代替](docs/features/onboarding.md#f20-マイクが使えないときの代替) | 未実装 |
+| F20 | [マイクが使えないときの代替](docs/features/onboarding.md#f20-マイクが使えないときの代替) | 実装済み・一部確認 |
 | F21 | [初回のロードとキャッシュ](docs/features/onboarding.md#f21-初回のロードとキャッシュ) | 未実装 |
 
 ### 画面の演出
