@@ -85,6 +85,7 @@
 | 音響のテスト・指標・WAV・デモ | `cd spikes/acoustics && bun test`／`bun tools/report.ts`／`bun tools/render_wavs.ts`／`bun run dev`（5174） |
 | 認識の合成音の評価（Python） | `cd spikes/recognition && python eval/eval_vosk.py`（セットアップは同ディレクトリの README） |
 | 認識のブラウザ計測 | `cd spikes/recognition/web && bun run dev`（5173） |
+| 合成音声のドラマ（声の生成・テスト・デモ・客観指標） | `cd spikes/drama && bun run voices`／`bun test`／`bun run dev`（5175）／`?render=1` のページで描画 → `bun run measure`（手順は同ディレクトリの README） |
 
 ### これから作る入口（計画）
 
