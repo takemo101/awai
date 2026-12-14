@@ -8,4 +8,4 @@ ael = { path = ".gen/ael" }
 packs = { path = ".gen/packs" }
 
 [ael]
-ignore = ["spikes/**", "apps/**", "vitest.bench.config.ts", "vitest.config.ts"]
+ignore = ["spikes/**", "apps/**", "packages/recognition-engines/harness/**", "vitest.bench.config.ts", "vitest.config.ts"]

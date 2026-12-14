@@ -29,6 +29,12 @@ ael.Component("recognition") {
     ]
 }
 
+ael.Component("recognition_engines") {
+    runtime = "in_process_typescript_library"
+    title = "Recognition engines"
+    statement = "Implements CommandRecognizer for Vosk and sherpa-onnx and provides utterance detection and resampling; the only package that imports engine libraries, so the contract and the game stay engine-independent."
+}
+
 # 外部：コアが import してはならない、ブラウザ側の依存（packages/acoustics の package.json にも、これらはない）
 ael.Component("browser_stack") {
     external = True
@@ -62,6 +68,10 @@ impl.Bind(ref.component("acoustics")) {
 
 impl.Bind(ref.component("recognition")) {
     owns = [impl.glob("packages/recognition/src/**")]
+}
+
+impl.Bind(ref.component("recognition_engines")) {
+    owns = [impl.glob("packages/recognition-engines/src/**")]
 }
 
 impl.Bind(ref.component("browser_stack")) {
