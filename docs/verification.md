@@ -115,6 +115,16 @@
 - **IR 生成時間**（`pnpm bench`、7 回の中央値）：広間（4 壁）叩き 70ms・足音 11ms／柱の広間（52 壁）叩き 103ms・足音 12ms。
 - **限界**：自動の確認だけ。聞き分け（F10・F11）は、人間の確認待ち。ブラウザ・ワーカーでの動作は、スパイクの記録（上）のまま。
 
+### packages/recognition の契約・照合・適合確認（SAD-003）
+
+2026-12-14。`CommandRecognizer` の契約・`matchOption`（照合）・`fromTranscriber`・`runConformance`（適合確認の道具）を `packages/recognition`（DOM 非依存）に作った。語彙の fixture は、スパイク A の `commands.json`。環境：[acoustics の記録](#packagesacoustics-の移植sad-002)と同じ。エンジンの実装（Vosk・sherpa）は、`packages/recognition-engines`（未着手）に分ける：契約とゲームが、特定のエンジンのライブラリに依存しないため（`.ael/system.k` の `recognition` の `forbids` に、理由を書いた）。
+
+- **自動**：`pnpm test` 38 件成功（acoustics 17 + recognition 21）。`pnpm lint`・`pnpm typecheck`。
+  - 照合：正規化・含有・1 文字違い（類似度 0.75）の受理と 2 文字違いの棄却・他の場面の語を選ばない・同点は棄却。**スパイク A の語彙の全場面で、すべての表記が自分自身に照合され、独り言の例が、どの場面でも棄却される**（安全性の性質）。
+  - 適合確認：正しい実装・常に棄却・誤選択・独り言の誤受理・options 外の選択肢（契約違反）・入力の書き換え（契約違反）・不正な所要時間（契約違反）・例外（その件だけ error）・分位点・不正な入力の拒否。
+- **実装を壊して、落ちること**（元に戻した）：同点の棄却を外す／類似度の下限を 0.5 に下げる／options 外のチェックを外す／入力の書き換えのチェックを外す／`fromTranscriber` が所要時間を捨てる → いずれも 1 件が落ちた。
+- **限界**：テストの実装は、台本どおりに答える偽物。**実エンジン（Vosk・sherpa）を、この適合確認に流した結果は、まだない**（`packages/recognition-engines` ののち）。F3 の数値（正解 90% など）は、実声の確認待ち。
+
 ### ael の試用の記録
 
 [開発手順](development.md#効果の見方記録の基準) の基準で、試用の出来事を、日付つきで**追記**する（追記専用）。導入前の試用（一時のコピー）は、上の「ael の試用」。
@@ -130,6 +140,13 @@
 - **摩擦**：`seeded_determinism` の検証ファイルを、最初は `acoustics.test.ts` にした。**そのファイルに 1 行足すだけで、`drift/verifier-modified`（エラー。免除できない）**。検証ファイルは、内容のハッシュで `ael.lock` に固定され、変えると、利用者が `ael lock` で受け入れるまで通らない。普段、テストは足す・直すものなので、**頻繁に編集するファイルを検証に結ぶと、毎回、止まる**。対策：決定性のテストを `determinism.test.ts` に分け、そこだけを結んだ（`ael lock` をやり直した）。この分離は、`ael` のために、テストの構成を変えたこと。
 - **文書との重複**：`dom_free_core` の却下した案は、ADR-0002 の「採らなかった案」と**同じ内容**（要約して英語にしたもの）。分担の規則（コードに結びつく理由は `.ael/` を正本）に沿うと、ADR 側と二重になる。**未解決の重複**として記録する。
 - **`ael contract packages/acoustics/src/trace.ts`**：所有者・禁じる依存（理由つき）・不変条件・検証ファイル・`Decision` を、1 画面で出した。内容は、いまの `.ael/system.k` を読み直したもの。編集の判断に役立つかは、まだ使っていないので、評価できない。
+
+#### 2026-12-14 2 つ目のパッケージ（SAD-003）
+
+- `packages/recognition` を足したら、`ael check --strict` が **5 件の `bind/unowned-file` で落ちた**（新しい `src/*.ts` の所有の宣言がないため）。`system.k` に `recognition`（`owns`＋`browser_stack` の `forbids`）を足して、通った。**パッケージを足すたびに、仕様の編集が要る**（5 エンティティ・公開シンボル 45/45）。
+- 続けて、`.ael/system.k` を編集した（未コミット）状態で `pnpm ael` を実行すると、**`model/readonly-spec`（エラー）**。基準が HEAD の `.ael/` で、受け入れの手順（`ael check --yes`・`git -c ael.architect=true commit`・`AEL_ARCHITECT=1`）がある。このプロジェクトは `git commit` でなく `but commit` を使うので、受け入れの印がなく、**コミットが、そのまま受け入れになる**（ゲートが形だけになる）。`.ael/` の変更は、コミットの差分で、利用者が確かめる。
+- 感想（評価ではない）：宣言は、1 コンポーネント 10 行ほどで済んだ。ただし、**tsc だけでは出ない検出はまだ 1 件もない**。
+
 - **まだ見ていないもの**：フックによる AI の編集の制限（`model/readonly-spec`）・CI・`ael diff`・`Change` の免除・複数のパッケージ・仕様の保守の継続。
 
 ## 人間の確認待ち

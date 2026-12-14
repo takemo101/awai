@@ -119,9 +119,9 @@
 
 ### 認識エンジンを足す・変える（計画）
 
-1. `packages/recognition/src/engines/` に、`CommandRecognizer` を実装する。**契約**：入力は 16kHz mono・`options` 以外を選ばない・迷ったら棄却（[F7](features/voice.md#f7-認識エンジンを差し替えられる)）。
-2. `engines/index.ts` の `createRecognizer` に足す。呼び出し側は変えない。
-3. 共通の適合確認を通し、結果を [検証記録](verification.md) に足す。
+1. `packages/recognition-engines/src/` に、`CommandRecognizer` を実装する（自由文を書き起こすエンジンは、`Transcriber` を作り、`fromTranscriber` で包む）。**契約**：入力は 16kHz mono・`options` 以外を選ばない・迷ったら棄却（[F7](features/voice.md#f7-認識エンジンを差し替えられる)）。
+2. `createRecognizer`（`packages/recognition-engines/src/index.ts`）に足す。呼び出し側は変えない。
+3. 共通の適合確認（`packages/recognition` の `runConformance`。同じクリップ・同じ判定）を通し、結果を [検証記録](verification.md) に足す。契約違反が 0 であること。
 4. 採用・不採用の理由を、[ADR-0001](decisions/0001-command-recognizer.md)（または新しい ADR）に残す。モデル・ライブラリは、**固定して同梱**し、ライセンスを添える。
 
 ### シナリオを足す・直す（計画）
@@ -165,7 +165,8 @@ scenarios/<name>/
 
 - 2026-12-14：`packages/acoustics` だけを入れた（`acoustics`・`browser_stack`・`dom_free_core`・`seeded_determinism`）。`pnpm ael` が、`ael check --strict`。**フックと CI は、まだ入れていない**。`.ael/ael.lock` は、コミットする。詳細は [検証記録](verification.md#ael-の試用の記録)。
 - **検証ファイルを `verified_by` に結ぶときは、頻繁に編集しないファイルにする**（内容のハッシュで固定され、変えると `ael lock` の受け入れが要る）。決定性のように、契約が変わるときだけ直すテストは、専用のファイルに分ける（`determinism.test.ts`）。
-- 次のパッケージ（`recognition` など）ができたら、同じ薄さで足すかを、そのとき決める。
+- 2026-12-14：`packages/recognition` ができたので、`recognition` を足した（所有と `browser_stack` の禁止だけ）。パッケージを足すたびに、所有の宣言が要る（足さないと `bind/unowned-file`）。
+- **`.ael/` を編集した作業ツリーでは、コミットするまで `ael check` が `model/readonly-spec` で落ちる**（基準は HEAD）。`but commit` は、`git -c ael.architect=true` の受け入れの印を付けないため、コミットが、そのまま受け入れになる。`.ael/` の変更は、利用者が、コミットの差分を見て確かめる。
 
 ### 効果の見方（記録の基準）
 
