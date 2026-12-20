@@ -76,6 +76,7 @@
 | Svelte 5.61・React 19.3・Solid 2.0・Vue 3.5 | いずれも更新は活発。Svelte 5 を選ぶ（決定。理由：副作用の扱い・a11y の検査・小さな UI） | npm |
 | TypeScript 7.0・Vite 8.4・Vitest 5.1・Playwright 1.66・Biome 2.6・pnpm 12 | 最新（2026-12-13） | npm |
 | WebGPU | Chrome・Safari 26 は対応。Firefox は Windows と Apple Silicon の Mac。**Baseline ではない**。Three.js の `WebGPURenderer` は、WebGL2 に自動で戻れるが、実験的 | 検索の要約 |
+| chibi-tts・chibi-yomi（`chibi-runtime` 0.2.0。simulacra-inc） | ブラウザの wasm で動く日本語 TTS（int4 3.1MB）と、読み・アクセントの推定（6.8MB）。Apache-2.0（コード・重み）。公開は 2026-12-19（記事）・npm は 2026-12-20 更新。声は 2 つ（yamato・mio）で、落ち着いた読み上げだけ（感情・クローンは、別の irodori-cpu：未確認）。`base` で自前のサーバーから配れ、SHA-256 を照合する | 実測（スパイク E）・記事・npm。**irodori-cpu・Irodori-TTS のライセンスは未確認** |
 | `@ricky0123/vad-web`（Silero VAD） | 0.0.31。最終更新 2026-09 | npm・**未実測** |
 | ink + `inkjs` 2.4 | 最終更新 2026-02。コミュニティ保守で、公式の ink に遅れることがある | npm・検索の要約 |
 | XState 5.33 | 最終更新 2026-12 | npm |

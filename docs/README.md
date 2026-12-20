@@ -50,6 +50,7 @@ spikes/
   acoustics/           スパイクB：叩き音の反響（src/core・src/web・test・tools）
   drama/               スパイクC：合成音声のドラマ（script〔ink〕・src〔役ごとのミキサー〕・tools・test）
   semantic/            スパイクD：選択肢の意味判定（MediaPipe Decision Maker・WebGPU・data・tools）
+  tts/                 スパイクE：ブラウザ内の音声合成（chibi-tts・chibi-yomi。data・src/web・tools）
 tools/
   board/               物語・画面の案を、カードのフローとメモで考えるボード（いまは、画面イメージの見本 mock.html）
 packages/ apps/ scenarios/   （計画。M0 で作る。[開発手順](development.md#マイルストーン)・[構成説明](architecture.md#リポジトリの配置計画)）
