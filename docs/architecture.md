@@ -46,7 +46,7 @@ flowchart TD
 ```text
 packages/{acoustics,recognition,recognition-engines,audio,story,runtime,visuals}/
 apps/web/
-scenarios/explorer/
+scenarios/streamer/
 tools/
 spikes/            使い捨ての検証（acoustics・recognition）。packages・apps から参照しない
 docs/

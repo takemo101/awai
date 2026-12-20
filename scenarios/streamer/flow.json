@@ -1,0 +1,367 @@
+{
+  "direction": "TB",
+  "cards": [
+    {
+      "id": "begin",
+      "kind": "start",
+      "title": "三か月前。静止画で、始めた",
+      "summary": "昼の部屋。仕送り。顔のない絵で、声だけの配信を始める",
+      "tag": "過去",
+      "page": "begin"
+    },
+    {
+      "id": "open",
+      "kind": "step",
+      "title": "深夜の配信がはじまる",
+      "summary": "静止画のアバターだけ。コンビニの雑談で、彼女が楽しそうに話している",
+      "tag": "現在",
+      "page": "open"
+    },
+    {
+      "id": "comment",
+      "kind": "step",
+      "title": "コメント「この声、前に炎上で消えた人じゃね？」",
+      "summary": "匿名の一行が流れ、読み上げられる。部屋の空気が止まる",
+      "tag": "現在",
+      "page": "comment"
+    },
+    {
+      "id": "react",
+      "kind": "decision",
+      "title": "コメントに、どう答える？",
+      "summary": "「流す」「人違い」「認める」のどれかを、声で言う",
+      "tag": "選択 1",
+      "page": "react"
+    },
+    {
+      "id": "spread",
+      "kind": "step",
+      "title": "特定が広がる",
+      "summary": "答えがどれでも、社会は、それを攻撃の材料にする。翌朝には、見出しと、事務所の声明が出る",
+      "tag": "社会",
+      "page": "spread"
+    },
+    {
+      "id": "recall",
+      "kind": "decision",
+      "title": "声が出ない。心の声が問う",
+      "summary": "沈黙の間に、記憶が流れ込もうとする。「思い出す」か「休む」",
+      "tag": "選択 2",
+      "page": "recall"
+    },
+    {
+      "id": "flash-flame",
+      "kind": "step",
+      "title": "記憶：炎上の夜",
+      "summary": "容姿を言われ続け、疲れて漏らした一言が、切り取られた",
+      "tag": "記憶",
+      "page": "flash-flame"
+    },
+    {
+      "id": "flash-work",
+      "kind": "step",
+      "title": "記憶：職場の声",
+      "summary": "聞いても、聞かなくても、怒られる。みんな、と言われ続けた",
+      "tag": "記憶",
+      "page": "flash-work"
+    },
+    {
+      "id": "numb",
+      "kind": "step",
+      "title": "休む：コメントが、ただの音になる",
+      "summary": "読み上げの子音が崩れる。雑談を続け、記憶は聞かない",
+      "tag": "現在",
+      "page": "numb"
+    },
+    {
+      "id": "mother",
+      "kind": "step",
+      "title": "母からのメッセージ",
+      "summary": "「お米、まだある？」。支えてくれる母も、余裕はない",
+      "tag": "現実",
+      "page": "mother"
+    },
+    {
+      "id": "boss-voice",
+      "kind": "step",
+      "title": "聞き覚えのある匿名の声",
+      "summary": "「どうせ親に食わせてもらってるんでしょ」。あの上司の言い方に、似ている",
+      "tag": "過去の声",
+      "page": "boss-voice"
+    },
+    {
+      "id": "dm-offer",
+      "kind": "decision",
+      "title": "DM「炎上の裏側を話しませんか」",
+      "summary": "再生数を保証する、という誘い。「受ける」か「断る」",
+      "tag": "選択 3",
+      "page": "dm-offer"
+    },
+    {
+      "id": "night-wait",
+      "kind": "step",
+      "title": "断ったあとの夜。古い自分の声",
+      "summary": "炎上より前のアーカイブを開く。「声だけで、好きって言ってもらえたら」。願いは、叶った。こんな形で",
+      "tag": "現在",
+      "page": "night-wait"
+    },
+    {
+      "id": "main-fork",
+      "kind": "decision",
+      "title": "これから、どう配信する？",
+      "summary": "「話す」「演じる」「終了」のどれかを、声で言う",
+      "tag": "選択 4",
+      "page": "main-fork"
+    },
+    {
+      "id": "close-stream",
+      "kind": "decision",
+      "title": "配信を閉じた。通知が鳴り続けている",
+      "summary": "暗い部屋に、通知音だけ。「開く」か「無視」",
+      "tag": "選択 5",
+      "page": "close-stream"
+    },
+    {
+      "id": "fan-dm",
+      "kind": "decision",
+      "title": "古参ファンからの一通（一度きり）",
+      "summary": "「戻る」か「休む」。ファンの言葉を受け取ることと、人前に出ることは、別の決断",
+      "tag": "選択 6",
+      "tone": "info",
+      "page": "fan-dm"
+    },
+    {
+      "id": "persona",
+      "kind": "step",
+      "title": "別人を演じる（三日後）",
+      "summary": "同じ挨拶を、何度も録り直す。声色を作ると、コメントは好意的で、安全",
+      "tag": "現在",
+      "page": "persona"
+    },
+    {
+      "id": "mask-test",
+      "kind": "decision",
+      "title": "「その声、作ってるでしょ」",
+      "summary": "常連が気づく。「認める」か「押し通す」",
+      "tag": "選択 7",
+      "page": "mask-test"
+    },
+    {
+      "id": "confess",
+      "kind": "step",
+      "title": "自分の声で話す",
+      "summary": "それまでの選択で、話す言葉が変わる",
+      "tag": "現在",
+      "tone": "info",
+      "page": "confess"
+    },
+    {
+      "id": "chat-split",
+      "kind": "step",
+      "title": "優しい声と、叩く声が交互に流れる",
+      "summary": "同じ機械の声で、同じ速さ。間隔が詰まり、意味が追えなくなる",
+      "tag": "社会",
+      "page": "chat-split"
+    },
+    {
+      "id": "climax",
+      "kind": "decision",
+      "title": "元上司に似た声に、何と返す？",
+      "summary": "「反論」「伝える」「終了」。誰に向かって話すかが違う",
+      "tag": "選択 8",
+      "page": "climax"
+    },
+    {
+      "id": "end-voice",
+      "kind": "end",
+      "title": "結末：自分の声で",
+      "summary": "叩く声は残る。彼女は、自分の場所で、話したい話をする",
+      "tag": "結末",
+      "tone": "good",
+      "page": "end-voice"
+    },
+    {
+      "id": "end-mask",
+      "kind": "end",
+      "title": "結末：作った声",
+      "summary": "演じることをやめたくても、やめられない。配信のあとも、声が戻らない",
+      "tag": "結末",
+      "tone": "warn",
+      "page": "end-mask"
+    },
+    {
+      "id": "end-room",
+      "kind": "end",
+      "title": "結末：閉じた部屋",
+      "summary": "閉じた理由で、余韻が違う（閉じた／休んだ／言い切って切った）",
+      "tag": "結末",
+      "tone": "warn",
+      "page": "end-room"
+    },
+    {
+      "id": "end-consumed",
+      "kind": "end",
+      "title": "結末：消費される",
+      "summary": "差し出した場合も、奪われた場合も、傷は、再生数になる",
+      "tag": "結末",
+      "tone": "bad",
+      "page": "end-consumed"
+    }
+  ],
+  "edges": [
+    {
+      "from": "begin",
+      "to": "open"
+    },
+    {
+      "from": "open",
+      "to": "comment"
+    },
+    {
+      "from": "comment",
+      "to": "react"
+    },
+    {
+      "from": "react",
+      "to": "spread",
+      "label": "流す",
+      "condition": "firstResponse = ignore"
+    },
+    {
+      "id": "deny",
+      "from": "react",
+      "to": "spread",
+      "label": "人違い",
+      "condition": "firstResponse = deny"
+    },
+    {
+      "id": "admit",
+      "from": "react",
+      "to": "spread",
+      "label": "認める",
+      "condition": "firstResponse = admit"
+    },
+    {
+      "from": "spread",
+      "to": "recall"
+    },
+    {
+      "from": "recall",
+      "to": "flash-flame",
+      "label": "思い出す",
+      "condition": "recalled = true"
+    },
+    {
+      "from": "recall",
+      "to": "numb",
+      "label": "休む"
+    },
+    {
+      "from": "flash-flame",
+      "to": "flash-work"
+    },
+    {
+      "from": "flash-work",
+      "to": "mother"
+    },
+    {
+      "from": "numb",
+      "to": "mother"
+    },
+    {
+      "from": "mother",
+      "to": "boss-voice"
+    },
+    {
+      "from": "boss-voice",
+      "to": "dm-offer"
+    },
+    {
+      "from": "dm-offer",
+      "to": "end-consumed",
+      "label": "受ける"
+    },
+    {
+      "from": "dm-offer",
+      "to": "night-wait",
+      "label": "断る"
+    },
+    {
+      "from": "night-wait",
+      "to": "main-fork"
+    },
+    {
+      "from": "main-fork",
+      "to": "confess",
+      "label": "話す"
+    },
+    {
+      "from": "main-fork",
+      "to": "persona",
+      "label": "演じる"
+    },
+    {
+      "from": "main-fork",
+      "to": "close-stream",
+      "label": "終了"
+    },
+    {
+      "from": "close-stream",
+      "to": "fan-dm",
+      "label": "開く"
+    },
+    {
+      "from": "close-stream",
+      "to": "end-room",
+      "label": "無視"
+    },
+    {
+      "from": "fan-dm",
+      "to": "confess",
+      "label": "戻る"
+    },
+    {
+      "from": "fan-dm",
+      "to": "end-room",
+      "label": "休む"
+    },
+    {
+      "from": "persona",
+      "to": "mask-test"
+    },
+    {
+      "from": "mask-test",
+      "to": "confess",
+      "label": "認める",
+      "condition": "maskAdmitted = true"
+    },
+    {
+      "from": "mask-test",
+      "to": "end-mask",
+      "label": "押し通す"
+    },
+    {
+      "from": "confess",
+      "to": "chat-split"
+    },
+    {
+      "from": "chat-split",
+      "to": "climax"
+    },
+    {
+      "from": "climax",
+      "to": "end-consumed",
+      "label": "反論"
+    },
+    {
+      "from": "climax",
+      "to": "end-voice",
+      "label": "伝える"
+    },
+    {
+      "from": "climax",
+      "to": "end-room",
+      "label": "終了"
+    }
+  ]
+}

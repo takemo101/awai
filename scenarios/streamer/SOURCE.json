@@ -1,0 +1,33 @@
+{
+  "topic": "streamer-story",
+  "versions": {
+    "begin": 1,
+    "boss-voice": 4,
+    "chat-split": 4,
+    "climax": 4,
+    "close-stream": 3,
+    "comment": 3,
+    "confess": 3,
+    "design-notes": 5,
+    "dm-offer": 3,
+    "end-consumed": 3,
+    "end-mask": 3,
+    "end-room": 2,
+    "end-voice": 5,
+    "fan-dm": 2,
+    "flash-flame": 4,
+    "flash-work": 4,
+    "main-fork": 3,
+    "mask-test": 2,
+    "mother": 3,
+    "music-plan": 3,
+    "night-wait": 1,
+    "numb": 3,
+    "open": 3,
+    "persona": 3,
+    "react": 3,
+    "recall": 3,
+    "root": 5,
+    "spread": 3
+  }
+}
