@@ -1,12 +1,13 @@
 import { choiceTail } from "../choices";
 import { Mixer, defaultMixerOptions } from "../mixer";
-import { NUDGE_SECONDS, nudges } from "../prompts";
+import { endingTitles, NUDGE_SECONDS, nudges, systemMessages } from "../prompts";
 import type { Role } from "../roles";
 import { compileInk, newStory, readBlock, type StoryLine } from "../story";
 import { buildTimeline } from "../timeline";
 import { interpret, type VoiceAction, voiceOptions } from "../voice";
 import { loadAssets, loadManifest } from "./assets";
 import { type FrameSource, Mic, WavFrameSource } from "./mic";
+import { SystemVoice } from "./system";
 import { Voice, type VoiceEvent, type VoiceWindow } from "./voice";
 import { renderAll } from "./render";
 import source from "../../script/episode.ink?raw";
@@ -76,10 +77,8 @@ async function setupVoice(ctx: AudioContext): Promise<VoiceSetup | null> {
           const next = mine.shift();
           if (fake && next !== undefined) setTimeout(() => fake.play(next), 1800);
         };
-        const w = voice.openWindow(voiceOptions(labels), (e) => {
-          onEvent(e);
-          if (e.type === "result" && e.choice === null) cue(); // 棄却のあと：次の発声（試験用）
-        });
+        // 棄却のあとは、案内の声が鳴り、窓が止まる。再開（resume）で、次の発声（試験用）を出す
+        const w = voice.openWindow(voiceOptions(labels), onEvent);
         cue();
         return {
           pause: () => w.pause(),
@@ -106,7 +105,26 @@ async function play(): Promise<void> {
   const assets = await loadAssets(ctx, manifest);
   const mixer = new Mixer(ctx, assets, defaultMixerOptions);
   const story = newStory(compileInk(source));
+  // システム音声（案内）：実行時に、ブラウザ内で合成する。物語の声（録音）とは別の経路・別の合図の音
+  const system = await SystemVoice.start(ctx, mixer, new URLSearchParams(location.search).get("sys") !== "0");
+  log(
+    system.available
+      ? `<p class="muted">（システム音声：準備完了 ${Math.round(system.loadMs)}ms）</p>`
+      : `<p class="muted">（システム音声は使えません：${esc(system.error ?? "")}。案内は、文字だけで出ます）</p>`,
+  );
+  const announce = async (text: string): Promise<void> => {
+    log(`<p><span class="role system">システム</span>${esc(text)}</p>`);
+    try {
+      const r = await system.say(text);
+      if (r) log(`<p class="muted">（合成 ${r.synthMs > 0 ? `${Math.round(r.synthMs)}ms` : "済み"}・${r.sec.toFixed(1)}秒）</p>`);
+    } catch (e) {
+      log(`<p class="muted">（システム音声の合成に失敗：${esc(e instanceof Error ? e.message : String(e))}）</p>`);
+    }
+  };
+  await announce(systemMessages.intro);
+  if (new URLSearchParams(location.search).get("voice") !== "0") await announce(systemMessages.micAsk);
   const voiceSetup = await setupVoice(ctx);
+  await announce(voiceSetup ? systemMessages.voiceReady : systemMessages.voiceOff);
   let t0 = ctx.currentTime + 1.2;
   let dripsFrom = ctx.currentTime;
   const dripTimer = setInterval(() => {
@@ -134,10 +152,14 @@ async function play(): Promise<void> {
     return tl.end;
   };
 
+  let endId: string | null = null;
   for (;;) {
     const block = readBlock(story);
     t0 = Math.max(t0, await speak(block.lines, t0));
-    if (block.choices.length === 0) break;
+    if (block.choices.length === 0) {
+      endId = block.lines.at(-1)?.end ?? null;
+      break;
+    }
     const options = choiceTail(block.lines);
     mixer.chime(ctx.currentTime + 0.05); // 声の窓が開く合図
     const picked = await choose(block.choices, voiceSetup, {
@@ -147,16 +169,20 @@ async function play(): Promise<void> {
         if (alive()) mixer.chime(ctx.currentTime + 0.05);
       },
       heard: () => mixer.blip(ctx.currentTime + 0.02, 660),
-      rejected: (text) => {
+      rejected: async (text) => {
         mixer.blip(ctx.currentTime + 0.02, 330);
         log(`<p class="muted">（聞き取れませんでした：「${esc(text)}」）</p>`);
+        await sleep(300);
+        await announce(systemMessages.rejected);
       },
       nudge: async (level, alive) => {
-        // 無言が続いたとき：段階的に、声をかけ、選択肢をもう一度読む（level 0・1）
-        const prompt = nudges[Math.min(level, nudges.length - 1)];
+        // 無言が続いたとき：段階的に、声をかけ、選択肢をもう一度読む。1 回目は物語の中の声（録音）、2 回目は、システム音声（案内）
+        const prompt = nudges[level];
         if (prompt) {
           const lines: StoryLine[] = [{ role: prompt.role, text: prompt.text, gapMs: 0, pos: 0, sig: 1, amb: null, sfx: null, end: null }];
           await speak(lines, ctx.currentTime + 0.2);
+        } else {
+          await announce(systemMessages.keyHint);
         }
         if (!alive()) return;
         await speak(options, ctx.currentTime + 0.3, true);
@@ -169,6 +195,8 @@ async function play(): Promise<void> {
   clearInterval(dripTimer);
   await voiceSetup?.stop();
   log(`<p class="muted">（おわり）</p>`);
+  // 動的な案内：結末の題と数を、そのときの値で読む（録音では、結末ごとに録らないと言えない）
+  await announce(systemMessages.ending(endId ? (endingTitles[endId] ?? endId) : "不明", Object.keys(endingTitles).length));
   $("start").textContent = "もう一度";
   ($("start") as HTMLButtonElement).disabled = false;
 }
@@ -181,7 +209,7 @@ interface ChooseHooks {
   /** 発声が終わった（認識の結果を待たずに鳴らす確認音。F4） */
   heard: () => void;
   /** 聞き取れなかった（棄却）。`text` は、認識の生の文字 */
-  rejected: (text: string) => void;
+  rejected: (text: string) => Promise<void>;
 }
 
 /** 読み直し・促しのあと、声の窓を、自分の声が消えてから、再開する待ち（ms） */
@@ -248,7 +276,7 @@ function choose(labels: string[], voice: VoiceSetup | null, hooks: ChooseHooks):
     log(`<p class="muted">（声：「${esc(e.text)}」 ${Math.round(e.ms)}ms）</p>`);
     if (action.kind === "pick") done(action.index, "声");
     else if (action.kind === "again") reread();
-    else hooks.rejected(e.text);
+    else void speaking(() => hooks.rejected(e.text)).then(arm); // 声を出したので、無言の時計は、数え直す
   };
   const onKey = (e: KeyboardEvent) => {
     if (e.isComposing) return; // 日本語の変換中のキーは、処理しない

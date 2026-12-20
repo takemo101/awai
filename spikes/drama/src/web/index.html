@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>スパイク C：合成音声のドラマ</title>
+    <title>スパイク C：合成音声のドラマ（システム音声つき）</title>
     <style>
       :root { color-scheme: dark; font-family: system-ui, "Hiragino Sans", sans-serif; line-height: 1.7; }
       body { margin: 0; background: #0b0d12; color: #ecebe6; }
@@ -12,7 +12,7 @@
       button { font: inherit; color: inherit; background: transparent; border: 2px solid #ecebe6; border-radius: .5rem; padding: .5rem 1rem; cursor: pointer; margin: .25rem .5rem .25rem 0; }
       button:focus-visible { outline: 3px solid #ffd479; outline-offset: 3px; }
       .role { display: inline-block; min-width: 6em; font-size: .8rem; color: #0b0d12; background: #ffd479; border-radius: 999px; padding: 0 .7rem; margin-right: .5rem; }
-      .role.inner, .role.choice { background: #9ec5ff; } .role.radio { background: #b9e8a0; } .role.stranger { background: #f4a8c8; }
+      .role.system { background: #d9dde8; } .role.inner, .role.choice { background: #9ec5ff; } .role.radio { background: #b9e8a0; } .role.stranger { background: #f4a8c8; }
       #log { min-height: 14rem; margin: 1rem 0; }
       #log p { margin: .4rem 0; }
       .muted { color: #b3b1a8; font-size: .9rem; }
@@ -21,7 +21,7 @@
   <body>
     <main>
       <h1>スパイク C：合成音声のドラマ（ヘッドホンで）</h1>
-      <p class="muted">役ごとに聞こえ方が違います（ナレーター＝正面・心の声＝頭の中・無線＝帯域制限とノイズ・見知らぬ声＝方向と反響）。選択肢は音で読み上げられます（1 つ目が左・最後が右）。選択肢の言葉を、そのまま声で言います（マイクの許可が要ります。「もう一度」で、読み直し）。キー：<kbd>1</kbd> <kbd>2</kbd> か <kbd>←</kbd> <kbd>→</kbd>、もう一度聞くのは <kbd>R</kbd>。10 秒黙っていると、声をかけます。</p>
+      <p class="muted">役ごとに聞こえ方が違います（ナレーター＝正面・心の声＝頭の中・無線＝帯域制限とノイズ・見知らぬ声＝方向と反響）。選択肢は音で読み上げられます（1 つ目が左・最後が右）。選択肢の言葉を、そのまま声で言います（マイクの許可が要ります。「もう一度」で、読み直し）。キー：<kbd>1</kbd> <kbd>2</kbd> か <kbd>←</kbd> <kbd>→</kbd>、もう一度聞くのは <kbd>R</kbd>。10 秒黙っていると、声をかけます。<strong>案内（システム音声）は、ブラウザ内で、実行時に合成します（chibi-tts。灰色のラベル・始まりに 2 音）。物語の声は、録音（ここでは macOS の say で作った音声）です。</strong>試験用：<code>?sys=0</code>（案内は文字だけ）。</p>
       <button id="start" type="button">はじめる（音が鳴ります）</button>
       <div id="log" role="log" aria-live="polite"></div>
       <div id="choices"></div>

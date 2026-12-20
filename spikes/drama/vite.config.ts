@@ -33,6 +33,10 @@ export default defineConfig({
   root: "src/web",
   publicDir: resolve(root, "public"),
   plugins: [saveEndpoint()],
-  server: { fs: { allow: ["../.."] } },
+  // システム音声（spikes/tts の chibi-runtime）は、wasm を `new URL(.., import.meta.url)` で読む。事前の束ねから外す
+  optimizeDeps: { exclude: ["chibi-runtime"] },
+  worker: { format: "es" },
+  // リポジトリ全体を許可する（packages/・spikes/tts の chibi-runtime の wasm を読む）
+  server: { fs: { allow: [resolve(root, "../..")] } },
   build: { target: "es2022", outDir: "../../dist", emptyOutDir: true },
 });

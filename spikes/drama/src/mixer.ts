@@ -1,6 +1,6 @@
 import type { Role } from "./roles";
 import type { Ambience } from "./story";
-import { type Cue, duckWindows } from "./timeline";
+import { type Cue, type DuckWindow, duckWindows } from "./timeline";
 
 /** 決定的な乱数（mulberry32）。同じ種で、同じ並び。 */
 export function rng(seed: number): () => number {
@@ -61,6 +61,9 @@ const AMB: Record<Ambience, AmbPreset> = {
 
 const AMB_FILTER_OPEN = 18000;
 const AMB_FILTER_MUFFLED = 700;
+
+/** システム音声の、合図の音が鳴りおわるまで（秒）。声は、その後に始まる */
+const SYSTEM_EARCON_S = 0.3;
 
 const dbToGain = (db: number): number => 10 ** (db / 20);
 
@@ -189,20 +192,39 @@ export class Mixer {
     for (const c of cues) {
       if (c.amb) this.setAmb(c.amb, c.start);
     }
-    if (opts.ambience && opts.duck) {
-      for (const w of duckWindows(cues)) {
-        this.ambGain.gain.setTargetAtTime(dbToGain(w.db), w.start, 0.05);
-        this.ambGain.gain.setTargetAtTime(1, w.end, 0.4);
-        if (w.muffle) {
-          this.ambFilter.frequency.setTargetAtTime(AMB_FILTER_MUFFLED, w.start, 0.08);
-          this.ambFilter.frequency.setTargetAtTime(AMB_FILTER_OPEN, w.end, 0.3);
-        }
-      }
-    }
+    if (opts.ambience && opts.duck) for (const w of duckWindows(cues)) this.applyDuck(w);
     for (const c of cues) {
       if (opts.roles === null || opts.roles.has(c.role)) this.voice(c);
       if (opts.sfx && c.sfx) this.sfx(c.sfx, c.start);
     }
+  }
+
+  private applyDuck(w: DuckWindow): void {
+    this.ambGain.gain.setTargetAtTime(dbToGain(w.db), w.start, 0.05);
+    this.ambGain.gain.setTargetAtTime(1, w.end, 0.4);
+    if (w.muffle) {
+      this.ambFilter.frequency.setTargetAtTime(AMB_FILTER_MUFFLED, w.start, 0.08);
+      this.ambFilter.frequency.setTargetAtTime(AMB_FILTER_OPEN, w.end, 0.3);
+    }
+  }
+
+  /**
+   * システム音声（案内）を鳴らす：物語の役とは別の経路。正面・乾いている（反響なし）・合図の音（2 音）で始まる。
+   * 音声は、実行時に作った `AudioBuffer`（サンプルレートは問わない）。環境音を下げる。返す値は、終わる時刻（コンテキストの時間）。
+   */
+  system(buf: AudioBuffer, start: number): number {
+    const ctx = this.ctx;
+    const voiceStart = start + SYSTEM_EARCON_S;
+    const end = voiceStart + buf.duration;
+    if (this.opts.ambience && this.opts.duck) this.applyDuck({ start: start - 0.05, end: end + 0.35, db: -12, muffle: false });
+    for (const [f, dt] of [[523, 0], [392, 0.1]] as const) this.blip(start + dt, f);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const g = ctx.createGain();
+    g.gain.value = 0.95;
+    src.connect(g).connect(this.voiceBus);
+    src.start(voiceStart);
+    return end;
   }
 
   private voice(c: Cue): void {
