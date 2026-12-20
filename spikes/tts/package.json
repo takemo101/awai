@@ -1,0 +1,8 @@
+{
+  "name": "spike-tts",
+  "private": true,
+  "type": "module",
+  "scripts": { "dev": "vite --host 127.0.0.1 --port 5178", "typecheck": "tsc --noEmit" },
+  "dependencies": { "chibi-runtime": "0.2.0" },
+  "devDependencies": { "typescript": "^7.0.2", "vite": "^8.4.2", "@types/bun": "latest" }
+}

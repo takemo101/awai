@@ -1,0 +1,9 @@
+{
+  "compilerOptions": {
+    "target": "ES2022", "module": "ESNext", "moduleResolution": "bundler",
+    "lib": ["ES2024", "DOM", "DOM.Iterable"], "strict": true, "noUncheckedIndexedAccess": true,
+    "isolatedModules": true, "skipLibCheck": true, "noEmit": true, "types": ["bun", "vite/client"],
+    "paths": { "@sound-adv/recognition": ["../../packages/recognition/src/index.ts"] }
+  },
+  "include": ["src", "data", "test", "tools", "vite.config.ts"]
+}
