@@ -16,9 +16,15 @@
   #stage { position: relative; width: 100%; aspect-ratio: 16/9; border-radius: 12px; overflow: hidden; background:#000; border:1px solid var(--line); }
   #gl { position:absolute; inset:0; width:100%; height:100%; display:block; }
   #overlay { position:absolute; inset:0; pointer-events:none; overflow:hidden; }
-  .cm { position:absolute; white-space:nowrap; font-size: clamp(11px, 1.6vw, 16px); color: rgba(235,230,220,.62); will-change: transform; animation: drift linear forwards; }
-  .cm.hot { color: rgba(255,250,240,.95); }
-  @keyframes drift { from { transform: translateX(0); } to { transform: translateX(-140%); } }
+  .cm { position:absolute; white-space:nowrap; font-size: clamp(12px, 1.8vw, 18px); color: rgba(235,230,220,.78); opacity:0; will-change: opacity, filter, transform; animation: wash ease-in-out forwards; text-shadow: 0 0 12px rgba(255,235,200,.25); }
+  .cm.hot { color: rgba(255,250,240,.98); text-shadow: 0 0 16px rgba(255,235,200,.55); }
+  /* 心の中にふわっと入ってきて、ぼかされながら消える（横に流れない） */
+  @keyframes wash {
+    0%   { opacity:0;   filter: blur(14px); transform: translateY(4px) scale(1.06); }
+    28%  { opacity:1;   filter: blur(0);    transform: translateY(0) scale(1); }
+    68%  { opacity:1;   filter: blur(0);    transform: translateY(-2px) scale(1); }
+    100% { opacity:0;   filter: blur(12px); transform: translateY(-8px) scale(.98); }
+  }
   #words { position:absolute; left:0; right:0; bottom: 9%; display:flex; justify-content:space-around; padding: 0 12%; pointer-events:none; }
   #words span { font-size: clamp(14px, 2.2vw, 24px); color: rgba(235,230,220,.35); transition: color .4s, text-shadow .4s; }
   #words span.on { color: rgba(255,250,240,.98); text-shadow: 0 0 14px rgba(255,220,170,.8); }
@@ -258,7 +264,7 @@
 
   const SCENES = [
     { name:"配信（冒頭）", cap:"ここでは、息ができる", tech:"<b>輪：</b>SDF の円の半径を、角度ごとのノイズ（fbm）で揺らす。声が大きいほど、揺れと光が増える。<b>光：</b>距離の指数で、にじませる。<b>粒：</b>暖色の、細かい粒が、ゆっくり上へ。", comments:["ぜんぶ言ってて草","かわいい","声きくと落ち着く","えらい","おお","応援してます"], words:false },
-    { name:"特定が広がる", cap:"この声、前に炎上で消えた人じゃね？", tech:"<b>波紋：</b>同じ輪を、時間差で 4 枚、外へ広げて重ねる。<b>歪み：</b>波紋の位置で、背景のノイズを揺らす。励ましと中傷は、同じ色・同じ速さで流れる（見分けがつかない）。", comments:["働けよ","本人確定","まとめ出てるよ","顔だけで人気だったよね","応援してます","みんな働いてるんだよ","ずっと見てます","声がもう無理"], words:false },
+    { name:"特定が広がる", cap:"この声、前に炎上で消えた人じゃね？", tech:"<b>波紋：</b>同じ輪を、時間差で 4 枚、外へ広げて重ねる。<b>歪み：</b>波紋の位置で、背景のノイズを揺らす。コメントは、横に流さず、ぼかしとフェードで、心の中にふわっと入り、ぼかされながら消える（励ましも中傷も、同じ色・同じ見え方で、見分けがつかない）。", comments:["働けよ","本人確定","まとめ出てるよ","顔だけで人気だったよね","応援してます","みんな働いてるんだよ","ずっと見てます","声がもう無理"], words:false },
     { name:"選択", cap:"どの答えも、燃える。", tech:"<b>小さな輪：</b>半径を小さく、揺れをほぼゼロに。<b>下の光の線：</b>語の並びの、足場。語は、読み上げの順に、明るくなる。", comments:[], words:true },
     { name:"記憶：炎上の夜", cap:"じゃあ、写真でも見てれば？", tech:"<b>古い録画：</b>赤・緑・青を、ずらして取る（色収差）／横の揺れ／走査線／色の褪せ／ざらつき。ときどき、帯が横に引きずられる。", comments:["もっと笑って","今日、ちょっと疲れてない？","応援してたのに","がっかりです"], words:false },
     { name:"記憶：職場の声", cap:"わからなかったら、聞いててって言ったよね？", tech:"<b>冷たい空気：</b>細い格子と、蛍光灯の帯（ゆっくり揺れる。1 秒に 3 回未満）。<b>輪：</b>ほとんど消えている。声を出すと、少しだけ戻る。", comments:["それくらい、自分で考えてくれる？","みんな、普通にできてるよね？"], words:false },
@@ -317,17 +323,18 @@
     }
     if(s.comments.length && !reduce){
       let n = 0;
-      const speed = i===1 ? 9 : i===3 ? 20 : 16;       // 秒（小さいほど速い）
+      const life = i===1 ? 4.2 : i===3 ? 8.5 : 6.5;     // 秒：現れてから消えるまで（小さいほど慌ただしい）
       const spawn = () => {
         const el = document.createElement("div"); el.className = "cm" + (n%5===2 ? " hot":""); el.textContent = s.comments[n % s.comments.length];
-        el.style.left = (100 + Math.random()*8) + "%"; el.style.top = (14 + Math.random()*66) + "%";
-        el.style.animationDuration = (speed + Math.random()*4) + "s"; overlay.appendChild(el);
+        let x, y; do { x = 6 + Math.random()*66; y = 14 + Math.random()*66; } while (Math.abs(x+8-50) < 16 && Math.abs(y-50) < 20);   // 輪の上は避ける
+        el.style.left = x + "%"; el.style.top = y + "%";
+        el.style.animationDuration = (life + Math.random()*1.5) + "s"; overlay.appendChild(el);
         el.addEventListener("animationend", () => el.remove()); n++;
       };
-      spawn(); commentTimer = setInterval(spawn, i===1 ? 700 : 1500);
+      spawn(); commentTimer = setInterval(spawn, i===1 ? 650 : i===3 ? 2600 : 1900);
     } else if(s.comments.length){
       // 動きを減らす設定：コメントを静止して並べる
-      s.comments.slice(0,4).forEach((c,k)=>{ const el=document.createElement("div"); el.className="cm"; el.style.animation="none"; el.textContent=c; el.style.left=(8+k*22)+"%"; el.style.top=(22+k*14)+"%"; overlay.appendChild(el); });
+      s.comments.slice(0,4).forEach((c,k)=>{ const el=document.createElement("div"); el.className="cm"; el.style.animation="none"; el.style.opacity=".85"; el.textContent=c; el.style.left=(8+k*22)+"%"; el.style.top=(22+k*14)+"%"; overlay.appendChild(el); });
     }
   }
 
