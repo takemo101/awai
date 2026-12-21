@@ -51,6 +51,8 @@ spikes/
   drama/               スパイクC：合成音声のドラマ（script〔ink〕・src〔役ごとのミキサー〕・tools・test）
   semantic/            スパイクD：選択肢の意味判定（MediaPipe Decision Maker・WebGPU・data・tools）
   tts/                 スパイクE：ブラウザ内の音声合成（chibi-tts・chibi-yomi。data・src/web・tools）
+  visuals/             画面の効果の見本（GLSL。index.html のみ）
+  stage/               スパイクF：ゲーム画面のデモ（配信者の物語の前半。台本を直接読む・GLSL・声・文字の段階）
 tools/
   board/               物語・画面の案を、カードのフローとメモで考えるボード（いまは、画面イメージの見本 mock.html）
 scenarios/

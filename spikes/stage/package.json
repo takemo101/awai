@@ -1,0 +1,16 @@
+{
+  "name": "spike-stage",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "voices": "bun tools/gen_voices.ts",
+    "dev": "vite --host 127.0.0.1 --port 5177",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  }
+}

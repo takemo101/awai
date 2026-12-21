@@ -1,0 +1,157 @@
+import type { Role } from "../script";
+
+/** 役ごとの聞こえ方：音量（dB）と、こもらせるか（心の声）。パンは、コメントだけ、毎回ずらす。 */
+const route: Record<Role, { gainDb: number; muffled: boolean }> = {
+  N: { gainDb: 0, muffled: false },
+  I: { gainDb: -2, muffled: true },
+  ほし: { gainDb: 0, muffled: false },
+  C: { gainDb: -3, muffled: false },
+  母: { gainDb: 0, muffled: false },
+  DM: { gainDb: -1, muffled: false },
+  同僚: { gainDb: -1, muffled: false },
+  事務所: { gainDb: -2, muffled: false },
+  上司: { gainDb: 0, muffled: false },
+  選択: { gainDb: -1, muffled: true },
+};
+
+const db = (x: number) => 10 ** (x / 20);
+
+/** 場面ごとの環境音（ノイズの帯域と音量）。曲は、あとで足す。 */
+export interface Ambience {
+  freq: number;
+  gain: number;
+}
+
+export class StageAudio {
+  readonly ctx = new AudioContext();
+  private readonly master = this.ctx.createGain();
+  private readonly buses = new Map<Role, GainNode>();
+  private readonly voiceAnalyser = this.ctx.createAnalyser();
+  private readonly ambGain = this.ctx.createGain();
+  private readonly ambFilter = this.ctx.createBiquadFilter();
+  private readonly buffers = new Map<string, AudioBuffer>();
+  private current: AudioBufferSourceNode | null = null;
+  private ambLevel = 0.03;
+  private speaking = 0;
+  private readonly samples = new Float32Array(1024);
+  private smoothed = 0;
+
+  constructor() {
+    // 開始の音量は控えめ。出力にリミッター（N5）
+    this.master.gain.value = 0.6;
+    const limiter = this.ctx.createDynamicsCompressor();
+    limiter.threshold.value = -10;
+    limiter.knee.value = 0;
+    limiter.ratio.value = 20;
+    limiter.attack.value = 0.003;
+    limiter.release.value = 0.15;
+    this.master.connect(limiter).connect(this.ctx.destination);
+    for (const [role, r] of Object.entries(route) as [Role, (typeof route)[Role]][]) {
+      const bus = this.ctx.createGain();
+      bus.gain.value = db(r.gainDb);
+      if (r.muffled) {
+        const lp = this.ctx.createBiquadFilter();
+        lp.type = "lowpass";
+        lp.frequency.value = 2400;
+        bus.connect(lp).connect(this.master);
+      } else {
+        bus.connect(this.master);
+      }
+      this.buses.set(role, bus);
+    }
+    // 主人公の声の大きさを、輪の揺れにする
+    this.buses.get("ほし")?.connect(this.voiceAnalyser);
+    this.voiceAnalyser.fftSize = 1024;
+
+    // 環境音：白色ノイズを、帯域で削る
+    const noise = this.ctx.createBuffer(1, this.ctx.sampleRate * 2, this.ctx.sampleRate);
+    const data = noise.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    const src = this.ctx.createBufferSource();
+    src.buffer = noise;
+    src.loop = true;
+    this.ambFilter.type = "lowpass";
+    this.ambFilter.frequency.value = 500;
+    this.ambGain.gain.value = 0;
+    src.connect(this.ambFilter).connect(this.ambGain).connect(this.master);
+    src.start();
+  }
+
+  async resume(): Promise<void> {
+    if (this.ctx.state !== "running") await this.ctx.resume();
+  }
+
+  async load(id: string): Promise<void> {
+    if (this.buffers.has(id)) return;
+    const res = await fetch(`/voices/${id}.wav`);
+    if (!res.ok) throw new Error(`音声を読めない：${id}（${res.status}）。bun run voices で作る`);
+    this.buffers.set(id, await this.ctx.decodeAudioData(await res.arrayBuffer()));
+  }
+
+  /** 声を鳴らして、終わる（または飛ばされる）まで待つ。 */
+  play(role: Role, id: string): Promise<void> {
+    const buf = this.buffers.get(id);
+    if (!buf) throw new Error(`読み込んでいない音声：${id}`);
+    const bus = this.buses.get(role);
+    if (!bus) throw new Error(`知らない役：${role}`);
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const pan = this.ctx.createStereoPanner();
+    pan.pan.value = role === "C" ? (Math.random() - 0.5) * 0.9 : 0;
+    src.connect(pan).connect(bus);
+    const { promise, resolve } = Promise.withResolvers<void>();
+    src.onended = () => {
+      if (this.current === src) this.current = null;
+      this.speaking = Math.max(0, this.speaking - 1);
+      this.applyAmbience();
+      resolve();
+    };
+    this.current = src;
+    this.speaking++;
+    this.applyAmbience();
+    src.start();
+    return promise;
+  }
+
+  /** 流れている声を、飛ばす。 */
+  skip(): void {
+    this.current?.stop();
+  }
+
+  setAmbience(a: Ambience): void {
+    this.ambLevel = a.gain;
+    this.ambFilter.frequency.setTargetAtTime(a.freq, this.ctx.currentTime, 0.8);
+    this.applyAmbience();
+  }
+
+  private applyAmbience(): void {
+    // 声が鳴る間は、環境音を下げる（ダッキング）
+    const target = this.ambLevel * (this.speaking > 0 ? 0.45 : 1);
+    this.ambGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.4);
+  }
+
+  /** 選択を受け付ける合図の短い音（小さく）。 */
+  chime(): void {
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.frequency.value = 880;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.12, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0005, t + 0.5);
+    osc.connect(g).connect(this.master);
+    osc.start(t);
+    osc.stop(t + 0.55);
+  }
+
+  /** 主人公の声の大きさ（0〜1）。声のない間は、ゆっくり、ふだんの呼吸の大きさへ戻る。 */
+  level(): number {
+    this.voiceAnalyser.getFloatTimeDomainData(this.samples);
+    let sum = 0;
+    for (const v of this.samples) sum += v * v;
+    const rms = Math.sqrt(sum / this.samples.length);
+    const target = Math.min(1, rms * 7);
+    this.smoothed += (target - this.smoothed) * (target > this.smoothed ? 0.35 : 0.04);
+    return Math.max(0.22, this.smoothed);
+  }
+}
