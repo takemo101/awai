@@ -88,7 +88,7 @@
 | 認識エンジンの適合確認（合成クリップ） | `packages/recognition-engines/harness/setup.sh`（モデル・wasm・クリップを、スパイク A の置き場から、`harness/assets/` へリンク）→ `pnpm --filter @sound-adv/recognition-engines harness`（5177）→ `/?engines=vosk,sherpa` を、ブラウザで開く（タイトルが DONE になるまで。結果は `harness/out/conformance.json`） |
 | 声の操作（ドラマ。案内は chibi-tts のシステム音声） | 先に `cd spikes/tts && bun install && ./tools/fetch_models.sh`。`cd spikes/drama && ./tools/setup_voice.sh`（モデル・試験用の音・chibi のモデルのリンク）→ `bun run dev` → `/?engine=vosk`（マイクの許可が要る）。試験用：`?fakemic=a.wav+b.wav,c.wav`（マイクの代わり）・`?voice=0`（声を使わない） |
 | 案内の音声合成（chibi-tts） | `cd spikes/tts && bun install && ./tools/fetch_models.sh`（モデルの取得・ハッシュの照合）→ `./tools/say_baseline.sh`（比較の基準）→ `./node_modules/.bin/vite --host 127.0.0.1 --port 5178` → `?run=1&mode=worker&asr=1`（`asr=1` は、`spikes/recognition` の sherpa の配布物が要る）→ `bun tools/analyze.ts`。聞き比べは `?play=1`。手順は同ディレクトリの README |
-| ゲーム画面のデモ（配信者の物語の前半） | `cd spikes/stage && bun install && bun run voices && bun run dev`（5177。WebGPU のあるブラウザ・ヘッドホン）。詳しくは [spikes/stage/README.md](../spikes/stage/README.md) |
+| ゲーム画面のデモ（配信者の物語の前半。声での選択・自分の声の収録つき） | `cd spikes/stage && bun install && bun run voices && ./tools/setup_voice.sh && bun run dev`（5177。WebGPU のあるブラウザ・ヘッドホン）。収録は `/rec.html`。詳しくは [spikes/stage/README.md](../spikes/stage/README.md) |
 | 画面の効果（GLSL の見本） | `spikes/visuals/index.html` をブラウザで開く（依存なし。使い捨て） |
 | 選択肢の意味判定の評価 | `cd spikes/semantic && bun run dev`（5176。WebGPU のあるブラウザで開く）→ `bun tools/report.ts`（手順は同ディレクトリの README） |
 | 合成音声のドラマ（声の生成・テスト・デモ・客観指標） | `cd spikes/drama && bun run voices`／`bun test`／`bun run dev`（5175）／`?render=1` のページで描画 → `bun run measure`（手順は同ディレクトリの README） |

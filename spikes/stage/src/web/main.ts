@@ -1,7 +1,11 @@
 import { cardOf, choicesOf, flow, nextOf, SLICE, START } from "../flow";
 import { choiceClip, clipOf, roleGapMs } from "../roles";
 import { applicable, type Cue, type Line, parseScript, splitAtChoice } from "../script";
+import { interpret, voiceOptions } from "../voice";
+import { Mic, WavFrameSource, type FrameSource } from "../../../drama/src/web/mic";
+import { Voice, type VoiceEvent, type VoiceWindow } from "../../../drama/src/web/voice";
 import { type Ambience, StageAudio } from "./audio";
+import { scriptOf } from "./scripts";
 import { createVisual } from "./visual";
 
 type TextMode = "none" | "abstract" | "full";
@@ -20,12 +24,11 @@ const AMBIENCE: Record<number, Ambience> = {
   5: { freq: 300, gain: 0.015 },
 };
 
-const scripts: Record<string, string> = import.meta.glob("../../../../scenarios/streamer/script/*.md", { query: "?raw", import: "default", eager: true });
-const scriptOf = (id: string): string => {
-  const hit = Object.entries(scripts).find(([path]) => path.endsWith(`/${id}.md`));
-  if (!hit) throw new Error(`台本がない：${id}`);
-  return hit[1];
-};
+/** 選択のたびに、声の窓を開く道具（声が使えないときは null：キーだけで進む）。 */
+interface VoiceSetup {
+  stop(): Promise<void>;
+  open(labels: readonly string[], onEvent: (e: VoiceEvent) => void): VoiceWindow;
+}
 
 const $ = <T extends HTMLElement>(id: string): T => {
   const el = document.getElementById(id);
@@ -63,6 +66,18 @@ async function main(): Promise<void> {
   const visual = createVisual($("gl") as HTMLCanvasElement, reduceMotion);
   const audio = new StageAudio();
   visual?.setLevelSource(() => audio.level());
+
+  // 自分の声で収録した台詞（あれば、合成音声より優先）。収録は開発サーバーだけにある（`?rec=0` で使わない）
+  let recordedIds = new Set<string>();
+  if (params.get("rec") !== "0") {
+    try {
+      const r = await fetch("/__rec");
+      if (r.ok && (r.headers.get("content-type") ?? "").includes("json")) recordedIds = new Set<string>(await r.json());
+    } catch {
+      // 収録がなければ、合成音声だけで進む
+    }
+  }
+  audio.setRecorded(recordedIds);
   const hud = $("hud");
   visual?.onFrameStats((ms) => {
     hud.textContent = `フレーム ${ms.toFixed(1)} ms`;
@@ -136,7 +151,62 @@ async function main(): Promise<void> {
     await sleep(500);
   };
 
-  // 選択肢：左から右へ読み上げ、合図の音のあと、キー（または押す）で選ぶ
+  // 声での選択：認識エンジンの読み込み・マイクの許可・雑音の測定。失敗は、理由を出して、キーだけで進む（F6）
+  const vhud = $("vhud");
+  let voice: VoiceSetup | null = null;
+  let voiceNote = "キーで選んでください（1・2・3）";
+  const setupVoice = async (): Promise<VoiceSetup | null> => {
+    if (params.get("voice") === "0") return null;
+    try {
+      status.textContent = "声の準備中…（Vosk 約 50MB・初回は少し時間がかかります）";
+      const fake = (params.get("fakemic") ?? "").split(",").filter(Boolean);
+      let source: FrameSource;
+      let fakeSrc: WavFrameSource | null = null;
+      if (fake.length > 0) {
+        const clips = await Promise.all(
+          fake.map(async (label) => (await audio.ctx.decodeAudioData(await (await fetch(`/voices/${choiceClip(label)}.wav`)).arrayBuffer())).getChannelData(0).slice()),
+        );
+        source = fakeSrc = new WavFrameSource(audio.ctx.sampleRate, clips);
+      } else {
+        source = await Mic.open(audio.ctx, { echoCancellation: params.get("ec") !== "0", noiseSuppression: params.get("ns") !== "0", autoGainControl: false });
+      }
+      const v = await Voice.start(source, "vosk", { voskModelUrl: "/models/vosk-model-small-ja-0.22.tar.gz", sherpaBaseUrl: "/sherpa/" }, (s) => {
+        status.textContent = s;
+      });
+      voiceNote = "選択肢の言葉を言ってください（「もう一度」で読み直し）";
+      note(`voice:on:${v.engine}`);
+      let windowNo = 0;
+      return {
+        stop: () => v.stop(),
+        open(labels, onEvent) {
+          const mine = windowNo++;
+          let cued = false;
+          // 試験用：窓ごとに、決めた選択肢の声を 1 回だけ、マイクの代わりに流す
+          const cue = () => {
+            if (!fakeSrc || cued || mine >= fake.length) return;
+            cued = true;
+            setTimeout(() => fakeSrc.play(mine), 1500);
+          };
+          const w = v.openWindow(voiceOptions(labels), onEvent);
+          return {
+            pause: () => w.pause(),
+            resume: () => {
+              w.resume();
+              cue();
+            },
+            close: () => w.close(),
+          };
+        },
+      };
+    } catch (e) {
+      const why = e instanceof Error ? e.message : String(e);
+      voiceNote = `声は使えません（${why}）。キーで選んでください（1・2・3）`;
+      note(`voice:off:${why}`);
+      return null;
+    }
+  };
+
+  // 選択肢：左から右へ読み上げ、合図の音のあと、声（選択肢の言葉）か、キー（または押す）で選ぶ
   const words = $("words");
   let repeatRequested: (() => void) | null = null;
   const askChoice = async (labels: string[]): Promise<string> => {
@@ -151,10 +221,32 @@ async function main(): Promise<void> {
     words.hidden = mode === "none";
     note(`choices:${labels.join("|")}`);
     const picked = Promise.withResolvers<string>();
-    const pick = (i: number) => {
+    let decided = false;
+    const pick = (i: number, how = "key") => {
       const label = labels[i];
-      if (label !== undefined) picked.resolve(label);
+      if (label === undefined || decided) return;
+      decided = true;
+      note(`by:${how}`);
+      picked.resolve(label);
     };
+    const win: VoiceWindow | null =
+      voice?.open(labels, (e: VoiceEvent) => {
+        if (decided) return;
+        if (e.type === "heard") return audio.tick("heard"); // 発声が終わった合図は、結果を待たずに鳴らす（F4）
+        if (e.type === "error") {
+          vhud.textContent = `声の認識でエラー：${e.message}。キーで選べます`;
+          return note(`voice-error:${e.message}`);
+        }
+        if (e.type !== "result") return;
+        const action = interpret(e.choice, labels.length);
+        vhud.textContent = `聞き取り：「${e.text}」`;
+        note(`heard:${e.text}`);
+        if (action.kind === "pick") return pick(action.index, "voice");
+        if (action.kind === "again") return repeatRequested?.();
+        audio.tick("rejected"); // 選択肢でなければ、選ばない（誤選択より棄却）。聞き続ける
+        note("rejected");
+      }) ?? null;
+    win?.pause();
     const onKey = (e: KeyboardEvent) => {
       if (/^[1-9]$/.test(e.key)) return pick(Number(e.key) - 1);
       if (e.key === "ArrowLeft") return pick(0);
@@ -171,6 +263,7 @@ async function main(): Promise<void> {
     });
     let rounds = 0;
     while (result === null) {
+      win?.pause(); // 読み上げの間は、聞かない（自分の声を拾わない）
       for (const [i, label] of labels.entries()) {
         if (result !== null) break;
         spans[i]?.classList.add("on");
@@ -181,6 +274,10 @@ async function main(): Promise<void> {
       if (result !== null) break;
       audio.chime();
       note("listening");
+      vhud.textContent = voiceNote;
+      setTimeout(() => {
+        if (!decided) win?.resume(); // 合図の音の余韻が消えてから、聞き始める
+      }, 450);
       // 待つ：選ぶ・R・一定の時間で、読み直す（3 回まで。それ以上は、黙って待つ）
       const again = Promise.withResolvers<void>();
       repeatRequested = () => again.resolve();
@@ -195,11 +292,13 @@ async function main(): Promise<void> {
       }
     }
     window.removeEventListener("keydown", onKey);
+    win?.close();
     const final = result ?? (await picked.promise);
     spans[labels.indexOf(final)]?.classList.add("picked");
     note(`picked:${final}`);
     await sleep(1100);
     words.hidden = true;
+    vhud.textContent = "";
     return final;
   };
 
@@ -263,7 +362,8 @@ async function main(): Promise<void> {
         status.textContent = `声を読み込んでいます… ${++loaded}/${need.size}`;
       }),
     );
-    status.textContent = `準備ができました（声 ${need.size} 本・WebGPU あり）`;
+    const own = [...need].filter((id) => recordedIds.has(id)).length;
+    status.textContent = `準備ができました（声 ${need.size} 本${own > 0 ? `・うち自分の声 ${own} 本` : ""}・WebGPU あり）`;
     goBtn.disabled = false;
     note(`ready:${need.size}`);
   } catch (e) {
@@ -293,12 +393,15 @@ async function main(): Promise<void> {
   }
 
   goBtn.addEventListener("click", async () => {
+    goBtn.disabled = true;
     await audio.resume();
+    voice = await setupVoice(); // マイクの許可は、この操作（クリック）のあとに求める
     $("start").hidden = true;
     note("start");
     const from = params.get("from") ?? START;
     if (params.get("from")) for (const c of (params.get("chosen") ?? "人違い,思い出す").split(",")) chosen.add(c);
     await run(from);
+    await voice?.stop(); // マイクの使用中の表示を消す
   });
 }
 

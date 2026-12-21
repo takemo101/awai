@@ -81,10 +81,18 @@ export class StageAudio {
     if (this.ctx.state !== "running") await this.ctx.resume();
   }
 
+  /** 自分の声で収録済みの id（あれば、合成音声より優先して鳴らす） */
+  private recorded: ReadonlySet<string> = new Set();
+
+  setRecorded(ids: ReadonlySet<string>): void {
+    this.recorded = ids;
+  }
+
   async load(id: string): Promise<void> {
     if (this.buffers.has(id)) return;
-    const res = await fetch(`/voices/${id}.wav`);
-    if (!res.ok) throw new Error(`音声を読めない：${id}（${res.status}）。bun run voices で作る`);
+    const url = this.recorded.has(id) ? `/rec/${id}.wav` : `/voices/${id}.wav`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`音声を読めない：${id}（${res.status}）。${this.recorded.has(id) ? "収録を確かめる" : "bun run voices で作る"}`);
     this.buffers.set(id, await this.ctx.decodeAudioData(await res.arrayBuffer()));
   }
 
@@ -142,6 +150,20 @@ export class StageAudio {
     osc.connect(g).connect(this.master);
     osc.start(t);
     osc.stop(t + 0.55);
+  }
+
+  /** 声が聞こえた合図（発声が終わった瞬間。結果を待たずに鳴らす。F4）／聞き取れなかった合図（低く短く）。 */
+  tick(kind: "heard" | "rejected"): void {
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.frequency.value = kind === "heard" ? 1320 : 330;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.07, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0005, t + 0.16);
+    osc.connect(g).connect(this.master);
+    osc.start(t);
+    osc.stop(t + 0.2);
   }
 
   /** 主人公の声の大きさ（0〜1）。声のない間は、ゆっくり、ふだんの呼吸の大きさへ戻る。 */

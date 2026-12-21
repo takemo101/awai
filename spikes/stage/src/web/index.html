@@ -44,6 +44,7 @@
   label.opt { display:inline-flex; gap:6px; align-items:center; margin-right:12px; }
   #status { color: var(--mut); font-size: 13px; min-height: 1.6em; }
   #hud { position:fixed; right:12px; bottom:10px; font-size:12px; color: rgba(200,196,188,.5); text-align:right; pointer-events:none; }
+  #vhud { position:fixed; left:0; right:0; bottom:3.5%; text-align:center; font-size:13px; color: rgba(200,196,188,.55); pointer-events:none; min-height:1.5em; }
   #debug { position:fixed; left:10px; bottom:10px; font-size:12px; background:rgba(10,10,14,.85); border:1px solid #2c2c34; border-radius:8px; padding:8px 10px; z-index:4; color:#bbb; max-width: 360px; }
   #debug[hidden] { display:none; }
   #debug a { color: var(--acc); }
@@ -56,13 +57,15 @@
 <div id="words" hidden aria-hidden="true"></div>
 <div id="cut"></div>
 <div id="hud"></div>
+<div id="vhud"></div>
 <div id="debug" hidden></div>
 
 <div class="panel" id="start">
   <div class="box">
     <h1>配信者の物語 — ゲーム画面のデモ</h1>
     <p>声だけの配信者の、前半（約 7〜9 分）。画面は、雰囲気だけです。聞こえることが、すべてです。</p>
-    <p class="warn"><b>ヘッドホンをつけてください（必須）。</b>スピーカーだと、声がマイクに回り込みます（このデモは、マイクを使いません）。</p>
+    <p class="warn"><b>ヘッドホンをつけてください（必須）。</b>スピーカーだと、声がマイクに回り込みます。</p>
+    <p>選択肢は、<b>声で選べます</b>（選択肢の言葉をそのまま言う。「もう一度」で読み直し）。開始を押すと、マイクの許可を求めます。声は、この端末の中で認識するだけで、録音も送信もしません。マイクが使えなければ、キーで選べます。</p>
     <p>音量は、小さめから。まず、確認の音を鳴らしてください。</p>
     <div class="row"><button id="chime">音量の確認</button></div>
     <div class="row" role="radiogroup" aria-label="セリフの文字">
@@ -71,7 +74,7 @@
       <label class="opt"><input type="radio" name="text" value="abstract" checked> 抽象</label>
       <label class="opt"><input type="radio" name="text" value="full"> 全文</label>
     </div>
-    <p class="mut" style="color:#8d8a84;font-size:13px">抽象：世間の声（コメント・上司・同僚・事務所）と、心の声と、選択肢の言葉だけ。全文：すべての台詞。なし：文字を出さない。<br>キー：<b>1・2・3</b>（または ← →）で選ぶ／<b>R</b> 選択肢をもう一度／<b>S</b> 声を飛ばす／<b>T</b> 文字の段階を切り替える</p>
+    <p class="mut" style="color:#8d8a84;font-size:13px">抽象：世間の声（コメント・上司・同僚・事務所）と、心の声と、選択肢の言葉だけ。全文：すべての台詞。なし：文字を出さない。<br>キー：<b>1・2・3</b>（または ← →）で選ぶ／<b>R</b> 選択肢をもう一度／<b>S</b> 声を飛ばす／<b>T</b> 文字の段階を切り替える<br>自分の声で収録した台詞を使うには、<a href="/rec.html" style="color:#e0b878">収録ページ</a>で録ります（録れた台詞だけ、置き換わります）。</p>
     <div class="row"><button class="primary" id="go" disabled>開始</button><span id="status">確認しています…</span></div>
   </div>
 </div>
