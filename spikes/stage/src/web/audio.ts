@@ -26,15 +26,14 @@ export class StageAudio {
   readonly ctx = new AudioContext();
   private readonly master = this.ctx.createGain();
   private readonly buses = new Map<Role, GainNode>();
-  private readonly voiceAnalyser = this.ctx.createAnalyser();
+  /** 全ての声（環境音・合図を除く）のスペクトル。輪の動きに使う */
+  private readonly viz = this.ctx.createAnalyser();
   private readonly ambGain = this.ctx.createGain();
   private readonly ambFilter = this.ctx.createBiquadFilter();
   private readonly buffers = new Map<string, AudioBuffer>();
   private current: AudioBufferSourceNode | null = null;
   private ambLevel = 0.03;
   private speaking = 0;
-  private readonly samples = new Float32Array(1024);
-  private smoothed = 0;
 
   constructor() {
     // 開始の音量は控えめ。出力にリミッター（N5）
@@ -57,11 +56,13 @@ export class StageAudio {
       } else {
         bus.connect(this.master);
       }
+      bus.connect(this.viz); // こもらせる前の音を、解析へ（出力にはつながない）
       this.buses.set(role, bus);
     }
-    // 主人公の声の大きさを、輪の揺れにする
-    this.buses.get("ほし")?.connect(this.voiceAnalyser);
-    this.voiceAnalyser.fftSize = 1024;
+    this.viz.fftSize = 2048;
+    this.viz.smoothingTimeConstant = 0.4;
+    this.viz.minDecibels = -85;
+    this.viz.maxDecibels = -25;
 
     // 環境音：白色ノイズを、帯域で削る
     const noise = this.ctx.createBuffer(1, this.ctx.sampleRate * 2, this.ctx.sampleRate);
@@ -166,14 +167,16 @@ export class StageAudio {
     osc.stop(t + 0.2);
   }
 
-  /** 主人公の声の大きさ（0〜1）。声のない間は、ゆっくり、ふだんの呼吸の大きさへ戻る。 */
-  level(): number {
-    this.voiceAnalyser.getFloatTimeDomainData(this.samples);
-    let sum = 0;
-    for (const v of this.samples) sum += v * v;
-    const rms = Math.sqrt(sum / this.samples.length);
-    const target = Math.min(1, rms * 7);
-    this.smoothed += (target - this.smoothed) * (target > this.smoothed ? 0.35 : 0.04);
-    return Math.max(0.22, this.smoothed);
+  get sampleRate(): number {
+    return this.ctx.sampleRate;
+  }
+
+  get fftSize(): number {
+    return this.viz.fftSize;
+  }
+
+  /** いま鳴っている声のスペクトル（0〜255）を、out へ。長さは fftSize / 2。 */
+  spectrum(out: Uint8Array<ArrayBuffer>): void {
+    this.viz.getByteFrequencyData(out);
   }
 }

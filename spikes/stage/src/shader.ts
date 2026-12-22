@@ -7,6 +7,8 @@ export const FRAG = `#version 300 es
   precision highp float;
   in vec2 vUv; out vec4 outc;
   uniform vec2 uRes; uniform float uTime; uniform float uLevel; uniform int uScene; uniform float uFade;
+  // 音への反応：スペクトル（低い声が下、高い声が上。左右対称）・帯域・きっかけ・動きを許すか（視差効果を減らす設定なら 0）
+  uniform float uSpec[32]; uniform float uBass; uniform float uMid; uniform float uTreb; uniform float uPulse; uniform float uMotion;
 
   float hash(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
   float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
@@ -14,14 +16,46 @@ export const FRAG = `#version 300 es
   float fbm(vec2 p){ float v=0., a=.5; for(int i=0;i<4;i++){ v+=a*noise(p); p*=2.03; a*=.5; } return v; }
   const float TAU = 6.28318530718;
 
+  // 角度（真上が 0、真下が ±π）→ スペクトル。下が低い声、上が高い声
+  float specAt(float a2){
+    float x = (1. - abs(a2)/3.14159265) * 31.;
+    int i0 = int(floor(x)); int i1 = min(i0+1, 31);
+    return mix(uSpec[i0], uSpec[i1], fract(x));
+  }
+  // 輪の中心の、ゆるい揺れ（低い声が上下、中の声が左右）
+  vec2 driftOf(float t){
+    return vec2(sin(t*.63)*uMid*.5 + sin(t*1.7)*uTreb*.2, cos(t*.51)*uBass*.5) * .035 * uMotion;
+  }
   // 輪：半径 r、太さ w、角度ごとのゆらぎ wob。返り値は 0..1 の強さ（芯）と光
-  vec2 ringField(vec2 p, float r, float w, float wob, float t){
+  vec2 ringPlain(vec2 p, float r, float w, float wob, float t){
     float ang = atan(p.y, p.x);
     float rr = r + wob * (fbm(vec2(cos(ang), sin(ang))*1.6 + t*0.35) - 0.5);
     float d = abs(length(p) - rr);
     float core = smoothstep(w, 0., d);
     float glow = exp(-d*9.0);
     return vec2(core, glow);
+  }
+  // 中心の輪：声のスペクトルで形が変わり、強い発声で、ふくらんで光る
+  vec2 ringField(vec2 p, float r, float w, float wob, float t){
+    vec2 q = p - driftOf(t);
+    float ang = atan(q.y, q.x);
+    float dev = specAt(atan(q.x, q.y)) * uMotion;
+    float rr = r + wob * (fbm(vec2(cos(ang), sin(ang))*1.6 + t*0.35) - 0.5) + dev*r*.30 + uPulse*uMotion*r*.05;
+    float d = abs(length(q) - rr);
+    float core = smoothstep(w*(1.+.35*uPulse*uMotion), 0., d);
+    float glow = exp(-d*9.0) * (1. + uPulse*uMotion*.9);
+    return vec2(core, glow);
+  }
+  // 輪の外へ伸びる、放射状のスペクトル（細い光の針）。声が大きい角度ほど、長く明るい
+  vec3 halo(vec2 p, float r, vec3 tint, float amt){
+    vec2 q = p - driftOf(uTime);
+    float d = length(q);
+    float a2 = atan(q.x, q.y);
+    float s = specAt(a2);
+    float ticks = pow(abs(sin(a2*44.)), 16.);
+    float len = r*(.10 + .95*s*s);
+    float inside = smoothstep(r*1.05 + len, r*1.05, d) * step(r*1.05, d);
+    return tint * ticks * inside * s * amt * uMotion;
   }
   float dust(vec2 p, float t, float amount){
     float s = 0.;
@@ -44,31 +78,35 @@ export const FRAG = `#version 300 es
       float breath = .5+.5*sin(t*.9);
       float r = .20 + .012*breath + .03*lv;
       vec2 f = ringField(p, r, .006+.004*lv, .035+.05*lv, t);
-      vec3 warm = vec3(1.0,.72,.38);
+      vec3 warm = mix(vec3(1.0,.72,.38), vec3(1.,.92,.8), uTreb*uMotion);   // 高い声のとき、白く
       col += warm*(f.x*(.55+.3*lv) + f.y*(.16+.22*lv));
       col += vec3(.10,.06,.03)*exp(-length(p)*2.2);
-      col += vec3(1.,.85,.6)*dust(p,t,.06)*.35;
+      col += vec3(1.,.85,.6)*dust(p,t*(1.+uLevel*uMotion),.06+.10*uTreb*uMotion)*.35;
+      col += halo(p, r, warm, .9);
     } else if(sc==1){ // 特定が広がる：波紋の重なり
       float warp = fbm(p*3.+t*.2);
       vec2 q = p + (warp-.5)*.02;
       for(int i=0;i<4;i++){
         float ph = fract(t*.18 + float(i)*.25);
-        vec2 f = ringField(q, .10+ph*.65, .004+ph*.006, .02, t+float(i));
+        vec2 f = ringPlain(q, .10+ph*.65, .004+ph*.006, .02, t+float(i));
         col += vec3(.9,.92,1.)*(f.x*.6+f.y*.10)*(1.-ph);
       }
       vec2 c = ringField(p, .16, .004, .03+.04*lv, t);
       col += vec3(.95,.95,1.)*(c.x*.7+c.y*.2);
+      col += halo(p, .16, vec3(.85,.9,1.), .8);
     } else if(sc==2){ // 選択：小さな輪が「聞いている」
       float r = .105 + .004*sin(t*1.3);
       vec2 f = ringField(p, r, .004, .01, t);
       col += vec3(1.,.9,.7)*(f.x*.6+f.y*.20);
       col += vec3(.04,.03,.02);
       col += vec3(1.,.9,.7)*.05*exp(-abs(p.y+.33)*26.) * smoothstep(.5,0.,abs(p.x));
+      col += halo(p, r, vec3(1.,.9,.7), .7);
     } else if(sc==3){ // 記憶：炎上の夜（色は後段で褪せさせる）
       float r = .19 + .01*sin(t*.4);
       vec2 f = ringField(p, r, .006, .06, t*.5);
       col += vec3(.9,.8,.65)*(f.x*.4+f.y*.12);
       col += vec3(.07,.05,.04)*exp(-length(p)*2.);
+      col += halo(p, r, vec3(.9,.8,.65), .6);
     } else if(sc==4){ // 職場：冷たい格子と、ほとんど消えた輪
       vec2 g = abs(fract(p*7.)-.5);
       float grid = smoothstep(.485,.5,max(g.x,g.y));
@@ -82,6 +120,7 @@ export const FRAG = `#version 300 es
     } else if(sc==5){ // 山場：輪だけ
       vec2 f = ringField(p, .09+.01*lv, .004, .02, t);
       col += vec3(.95,.9,.85)*(f.x*.5+f.y*.14);
+      col += halo(p, .09+.01*lv, vec3(.95,.9,.85), .8);
     } else if(sc==6){ // 成功の結末：朝の光
       float ang = atan(p.y, p.x+.0001);
       float rays = fbm(vec2(ang*3.+t*.05, length(p)*1.5-t*.04));
@@ -92,12 +131,14 @@ export const FRAG = `#version 300 es
       vec2 f = ringField(p, .20+.05*k, .005, .03, t);
       col += vec3(1.,.9,.7)*(f.x*.7+f.y*.2);
       col += vec3(1.,.9,.7)*dust(p+vec2(0.,t*.01),t,.10)*.5*k;
+      col += halo(p, .20+.05*k, vec3(1.,.9,.7), 1.1*k);
     } else if(sc==7){ // 作った声：ピンクの破線の輪
       float ang = atan(p.y, p.x) + t*.35;
       float dash = smoothstep(.15,.25, abs(sin(ang*9.)));
       vec2 f = ringField(p, .20, .006, .01, t);
       col += vec3(1.,.35,.65)*(f.x*dash*.9 + f.y*.18);
       col += vec3(.20,.03,.10)*exp(-length(p)*1.4);
+      col += halo(p, .20, vec3(1.,.35,.65), .8);
     } else if(sc==8){ // 閉じた部屋：暗転と、遠くの通知の点
       col += vec3(.012,.012,.02);
       for(int i=0;i<4;i++){
@@ -164,8 +205,51 @@ export const FRAG = `#version 300 es
       col = baseScene(p, t, uScene);
       col += (hash(uv*uRes + floor(t*24.)) - .5) * .012;       // 薄いフィルムの粒
     }
-    float vig = smoothstep(1.15, .25, length((uv-.5)*vec2(1.1,1.)));
-    col *= mix(.55,1.,vig);
-    col = col / (1. + col*.35);                                  // 軽いトーンマップ
-    outc = vec4(pow(col, vec3(1./1.05)), 1.);
+    outc = vec4(max(col, 0.), 1.);   // 線形のまま。ビネット・ブルーム・トーンマップは、あとの段（POST）
+  }`;
+
+// 残響：前のフレームを、少しずつ外へ広げ・回し・ぼかして、薄く消しながら、いまの場面と重ねる（光の尾）
+export const FEED = `#version 300 es
+  precision highp float;
+  in vec2 vUv; out vec4 outc;
+  uniform sampler2D uScene; uniform sampler2D uPrev;
+  uniform vec2 uRes; uniform float uDecay; uniform float uZoom; uniform float uRot;
+  void main(){
+    float asp = uRes.x/uRes.y;
+    vec2 d = vUv - .5; d.x *= asp;
+    float cs = cos(uRot), sn = sin(uRot);
+    d = mat2(cs,-sn,sn,cs) * d;
+    d *= uZoom;                       // 1 より小さい：光の尾が、外へ広がる
+    d.x /= asp;
+    vec2 q = .5 + d;
+    vec2 px = 1./uRes;
+    vec3 prev = textureLod(uPrev, q, 0.).rgb*.4
+      + (textureLod(uPrev, q+vec2(px.x,0.), 0.).rgb + textureLod(uPrev, q-vec2(px.x,0.), 0.).rgb
+       + textureLod(uPrev, q+vec2(0.,px.y), 0.).rgb + textureLod(uPrev, q-vec2(0.,px.y), 0.).rgb)*.15;
+    prev = max(prev*uDecay*vec3(.985,.99,1.) - 1.5/255., 0.);   // 尾は、すこし青紫へ褪せる
+    outc = vec4(max(texture(uScene, vUv).rgb, prev), 1.);
+  }`;
+
+// 仕上げ：ブルーム（にじむ光）・放射光・色収差・ビネット・フィルムの粒・トーンマップ
+export const POST = `#version 300 es
+  precision highp float;
+  in vec2 vUv; out vec4 outc;
+  uniform sampler2D uTex; uniform vec2 uRes; uniform float uTime;
+  uniform float uBloom; uniform float uStreak; uniform float uAb; uniform float uGrain; uniform float uVig;
+  float hash(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
+  void main(){
+    vec2 uv = vUv;
+    vec2 d = uv - .5;
+    vec3 col = vec3(textureLod(uTex, uv + d*uAb, 0.).r, textureLod(uTex, uv, 0.).g, textureLod(uTex, uv - d*uAb, 0.).b);
+    vec3 b = textureLod(uTex, uv, 3.).rgb*.30 + textureLod(uTex, uv, 4.).rgb*.30
+           + textureLod(uTex, uv, 5.).rgb*.25 + textureLod(uTex, uv, 6.).rgb*.20;
+    col += b * uBloom;
+    vec3 s = vec3(0.);
+    for(int i=1;i<=10;i++){ float f = float(i)/10.; s += textureLod(uTex, uv - d*f*.45, 1.).rgb * (1.-f); }
+    col += s * uStreak * .075;
+    float vig = smoothstep(1.15, .25, length(d*vec2(1.1,1.)));
+    col *= mix(1.-uVig, 1., vig);
+    col += (hash(uv*uRes + floor(uTime*24.)) - .5) * uGrain;
+    col = col / (1. + col*.35);
+    outc = vec4(pow(max(col,0.), vec3(1./1.05)), 1.);
   }`;

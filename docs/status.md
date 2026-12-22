@@ -34,7 +34,7 @@
 | F19 | スパイクのみ | ハーネスで、約 1.2 秒の無音の較正（フロア RMS の中央値）。実マイクは未確認。許可前の案内は未実装 |
 | F20 | 実装済み・一部確認 | `apps/web` の導入：マイクを拒否・なし・使えないときも、「キーだけで遊ぶ」で準備完了に進める（状態遷移を、自動テスト 6 件で確認：行き止まりがない）。Chromium（ヘッドレス）で、キーだけで、拒否 → キーだけ、を通した（[記録](verification.md#appsweb-の導入画面の骨sad-004)）。**途中でマイクが切れたときの扱い・実機のマイクの拒否は未確認** |
 | F21 | 未実装 | Vosk 約 50MB・sherpa-onnx 約 240MB であることは確認（取得は開発サーバー経由）。キャッシュは未着手 |
-| F22 | スパイクのみ | 方針（雰囲気だけ・Three.js）は [ADR-0005](decisions/0005-visuals-ambience-by-default.md)。**GLSL の画面の見本（[spikes/visuals](../spikes/visuals/README.md)）と、配信者の物語の前半を通して遊べるデモ（[spikes/stage](../spikes/stage/README.md)）**で、headless Chromium で描画・通しを確認した。製品の描画（WebGPU・Three.js）は、未実装。見た目・体験は、人間の確認待ち（[#14](verification.md#人間の確認待ち)） |
+| F22 | スパイクのみ | 方針（雰囲気だけ・Three.js）は [ADR-0005](decisions/0005-visuals-ambience-by-default.md)。**GLSL の画面の見本（[spikes/visuals](../spikes/visuals/README.md)）と、配信者の物語の前半を通して遊べるデモ（[spikes/stage](../spikes/stage/README.md)）**で、headless Chromium で描画・通しを確認した。**輪が、鳴っている声のスペクトルと自分のマイクに反応して動き、光の尾・ブルーム・放射光で幻想的に見せる**（光の変化の上限は測定済み：[検証記録](verification.md#スパイクf続き-2音に反応する輪と幻想的な画面sad-017)）。製品の描画（WebGPU・Three.js）は、未実装。見た目・体験は、人間の確認待ち（[#14](verification.md#人間の確認待ち)・[#16](verification.md#人間の確認待ち)） |
 | F23 | 未実装 | 後続 |
 | F24 | 未実装 | |
 | F25 | 未実装 | **導入の画面は、キーだけで最後まで操作できる**（Tab・Enter。手順が変わるとフォーカスが見出しへ移る）ことを、Chromium で確認した。遊ぶ操作・メニュー・設定は未実装。IME・キー割り当ての一覧も未実装 |

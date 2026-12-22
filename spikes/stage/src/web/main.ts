@@ -3,6 +3,7 @@ import { choiceClip, clipOf, roleGapMs } from "../roles";
 import { applicable, type Cue, type Line, parseScript, splitAtChoice } from "../script";
 import { interpret, voiceOptions } from "../voice";
 import { Mic, WavFrameSource, type FrameSource } from "../../../drama/src/web/mic";
+import { Reactive } from "../reactive";
 import { Voice, type VoiceEvent, type VoiceWindow } from "../../../drama/src/web/voice";
 import { type Ambience, StageAudio } from "./audio";
 import { scriptOf } from "./scripts";
@@ -65,7 +66,35 @@ async function main(): Promise<void> {
 
   const visual = createVisual($("gl") as HTMLCanvasElement, reduceMotion);
   const audio = new StageAudio();
-  visual?.setLevelSource(() => audio.level());
+  // 音に反応する輪：鳴っている全ての声のスペクトルと、聞いている間の自分の声の大きさ
+  const reactive = new Reactive({ sampleRate: audio.sampleRate, fftSize: audio.fftSize });
+  const spectrum = new Uint8Array(audio.fftSize / 2);
+  const triggers: number[] = []; // 確認用：きっかけの時刻（1 秒に 3 回までを確かめる）
+  Object.assign(window, { __stageTriggers: triggers });
+  let playerRms = 0; // 自分のマイクの声の大きさ（聞いている間だけ使う）
+  let listening = false;
+  // 確認用：`?synth=1` は、声の代わりに、話し声らしいスペクトルを作る（音のない場面の見え方を、確かめる）
+  const synth = params.has("synth");
+  const synthSpectrum = (ms: number) => {
+    const syl = Math.max(0, Math.sin(ms / 1000 * Math.PI * 2 * 3.4)) ** 1.5 * (0.55 + 0.45 * Math.sin(ms / 1000 * 0.9));
+    const f0 = 230 + 40 * Math.sin(ms / 1000 * 1.7);
+    const bin = (hz: number) => (hz * audio.fftSize) / audio.sampleRate;
+    spectrum.fill(0);
+    for (const [hz, w, g] of [[f0, 4, 1], [f0 * 2, 4, 0.8], [f0 * 3, 4, 0.7], [700, 14, 0.9], [1500, 20, 0.7], [3000, 30, 0.45]] as const) {
+      const c = bin(hz);
+      for (let k = Math.max(0, Math.floor(c - w * 2)); k < Math.min(spectrum.length, Math.ceil(c + w * 2)); k++) {
+        spectrum[k] = Math.max(spectrum[k] ?? 0, Math.round(255 * Math.min(1, syl * g * Math.exp(-(((k - c) / w) ** 2)))));
+      }
+    }
+  };
+  visual?.setReactiveSource(() => {
+    if (synth) synthSpectrum(performance.now());
+    else audio.spectrum(spectrum);
+    const f = reactive.update(spectrum, listening ? playerRms : 0, performance.now());
+    if (f.triggered) triggers.push(performance.now());
+    Object.assign(window, { __stageViz: { level: f.level, pulse: f.pulse, bass: f.bass, mid: f.mid, treble: f.treble, bins: Array.from(f.bins) } });
+    return f;
+  });
 
   // 自分の声で収録した台詞（あれば、合成音声より優先）。収録は開発サーバーだけにある（`?rec=0` で使わない）
   let recordedIds = new Set<string>();
@@ -138,6 +167,7 @@ async function main(): Promise<void> {
   // 場面の切り替え：暗転をはさんで、シェーダーの場面と環境音を替える
   const cut = $("cut");
   let sceneNow = -1;
+  if (params.has("scene")) Object.assign(window, { __stageScene: (n: number) => visual?.setScene(n) }); // 確認用：場面を直接選ぶ
   const setScene = async (scene: number) => {
     if (scene === sceneNow) return;
     cut.classList.add("on");
@@ -170,6 +200,12 @@ async function main(): Promise<void> {
       } else {
         source = await Mic.open(audio.ctx, { echoCancellation: params.get("ec") !== "0", noiseSuppression: params.get("ns") !== "0", autoGainControl: false });
       }
+      source.subscribe((frame) => {
+        let sum = 0;
+        for (const x of frame) sum += x * x;
+        const rms = Math.sqrt(sum / frame.length);
+        playerRms += (rms - playerRms) * 0.5;
+      });
       const v = await Voice.start(source, "vosk", { voskModelUrl: "/models/vosk-model-small-ja-0.22.tar.gz", sherpaBaseUrl: "/sherpa/" }, (s) => {
         status.textContent = s;
       });
@@ -189,12 +225,19 @@ async function main(): Promise<void> {
           };
           const w = v.openWindow(voiceOptions(labels), onEvent);
           return {
-            pause: () => w.pause(),
+            pause: () => {
+              listening = false;
+              w.pause();
+            },
             resume: () => {
+              listening = true;
               w.resume();
               cue();
             },
-            close: () => w.close(),
+            close: () => {
+              listening = false;
+              w.close();
+            },
           };
         },
       };
