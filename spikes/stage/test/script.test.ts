@@ -92,18 +92,6 @@ describe("選択による分かれ方", () => {
     expect(admit).toContain("まとめ出てるよ");
   });
 
-  test("mother：「思い出す」「休む」の節は、選んだ人にだけ。どちらも選ばなければ出ない", () => {
-    const cues = load("mother");
-    const recalled = lines(applicable(cues, new Set(["思い出す"]))).map((l) => l.text);
-    const rested = lines(applicable(cues, new Set(["休む"]))).map((l) => l.text);
-    const neither = lines(applicable(cues, new Set())).map((l) => l.text);
-    expect(recalled).toContain("ごめんね、お母さん。私、うまくやれなかった");
-    expect(recalled).not.toContain("わかってる。わかってるよ");
-    expect(rested).toContain("わかってる。わかってるよ");
-    expect(neither).not.toContain("わかってる。わかってるよ");
-    expect(neither).not.toContain("ごめんね、お母さん。私、うまくやれなかった");
-  });
-
   test("recall：台詞のあとに選ぶ（選ぶ前＝すべて）", () => {
     const { before, rest } = splitAtChoice(load("recall"), choicesOf("recall"));
     expect(lines(before).length).toBeGreaterThan(3);

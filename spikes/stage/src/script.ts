@@ -4,7 +4,7 @@
  * 「選択に依る」節（`## 「流す」`）と、一行の条件（`- 「流す」：**C**「…」`）だけ。表・見出しの外の文は読まない。
  */
 
-export const ROLES = ["N", "I", "ほし", "C", "母", "DM", "同僚", "事務所", "上司", "選択"] as const;
+export const ROLES = ["N", "I", "ほし", "C", "DM", "同僚", "事務所", "上司", "選択"] as const;
 export type Role = (typeof ROLES)[number];
 
 const isRole = (s: string): s is Role => (ROLES as readonly string[]).includes(s);

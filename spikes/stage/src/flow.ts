@@ -21,7 +21,7 @@ export interface Flow {
 
 export const flow: Flow = flowJson as Flow;
 
-/** このデモで通す範囲：配信の始まり〜母のメッセージ（そのあとは、物語の続きがあることだけを伝える）。 */
+/** このデモで通す範囲：配信の始まり〜母のこと（そのあとは、物語の続きがあることだけを伝える）。 */
 export const SLICE = ["begin", "open", "comment", "react", "spread", "recall", "flash-flame", "flash-work", "numb", "mother"] as const;
 export const START = "begin";
 

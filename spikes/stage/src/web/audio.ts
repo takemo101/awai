@@ -6,7 +6,6 @@ const route: Record<Role, { gainDb: number; muffled: boolean }> = {
   I: { gainDb: -2, muffled: true },
   ほし: { gainDb: 0, muffled: false },
   C: { gainDb: -3, muffled: false },
-  母: { gainDb: 0, muffled: false },
   DM: { gainDb: -1, muffled: false },
   同僚: { gainDb: -1, muffled: false },
   事務所: { gainDb: -2, muffled: false },

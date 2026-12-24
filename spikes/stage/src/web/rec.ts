@@ -9,7 +9,7 @@ const $ = <T extends HTMLElement>(id: string): T => {
   return el as T;
 };
 
-const ROLE_NAME: Record<Role, string> = { N: "ナレーター", I: "心の声", ほし: "主人公（配信の声）", C: "コメント", 母: "母", DM: "DM", 同僚: "同僚", 事務所: "事務所", 上司: "上司", 選択: "選択肢の言葉" };
+const ROLE_NAME: Record<Role, string> = { N: "ナレーター", I: "心の声", ほし: "主人公（配信の声）", C: "コメント", DM: "DM", 同僚: "同僚", 事務所: "事務所", 上司: "上司", 選択: "選択肢の言葉" };
 const SAMPLE_RATE = 24000;
 
 const all = clipList(scriptOf);

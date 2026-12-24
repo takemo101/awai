@@ -1,14 +1,14 @@
 {
   "topic": "streamer-story",
   "versions": {
-    "begin": 1,
+    "begin": 2,
     "boss-voice": 4,
     "chat-split": 4,
     "climax": 4,
     "close-stream": 3,
     "comment": 3,
     "confess": 3,
-    "design-notes": 5,
+    "design-notes": 7,
     "dm-offer": 3,
     "end-consumed": 3,
     "end-mask": 3,
@@ -19,15 +19,15 @@
     "flash-work": 4,
     "main-fork": 3,
     "mask-test": 2,
-    "mother": 3,
+    "mother": 4,
     "music-plan": 3,
     "night-wait": 1,
     "numb": 3,
     "open": 3,
-    "persona": 3,
+    "persona": 4,
     "react": 3,
     "recall": 3,
-    "root": 5,
+    "root": 6,
     "spread": 3
   }
 }

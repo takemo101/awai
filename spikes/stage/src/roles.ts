@@ -7,7 +7,6 @@ export const roleVoice: Record<Role, { voice: string; rate: number }> = {
   ほし: { voice: "Shelley (日本語（日本）)", rate: 175 },
   // コメント：励ましも中傷も、同じ機械の読み上げ（同じ声・同じ速さ）
   C: { voice: "Eddy (日本語（日本）)", rate: 195 },
-  母: { voice: "Grandma (日本語（日本）)", rate: 155 },
   DM: { voice: "Rocko (日本語（日本）)", rate: 150 },
   同僚: { voice: "Flo (日本語（日本）)", rate: 180 },
   事務所: { voice: "Reed (日本語（日本）)", rate: 170 },
@@ -17,7 +16,7 @@ export const roleVoice: Record<Role, { voice: string; rate: number }> = {
 };
 
 /** 台詞が終わってから、次の台詞までの間（ms）。 */
-export const roleGapMs: Record<Role, number> = { N: 500, I: 650, ほし: 450, C: 350, 母: 500, DM: 600, 同僚: 400, 事務所: 450, 上司: 400, 選択: 450 };
+export const roleGapMs: Record<Role, number> = { N: 500, I: 650, ほし: 450, C: 350, DM: 600, 同僚: 400, 事務所: 450, 上司: 400, 選択: 450 };
 
 /** 演出の指示から、声の速さを少し変える。コメントは、いつも同じ（変えない）。 */
 export function rateFor(role: Role, dir: string): number {
