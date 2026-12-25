@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { type Cue, isClipId, loadStory, type Story, type StorySource } from "../src/index";
+import { type Cue, choiceKey, isClipId, loadStory, type Story, type StorySource } from "../src/index";
 
 const root = new URL("../../../scenarios/streamer/", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), "utf8");
@@ -20,16 +20,23 @@ const lines = (cues: readonly Cue[]): Line[] => cues.filter((c): c is Line => c.
 const texts = (cues: readonly Cue[]) => lines(cues).map((l) => l.text);
 
 /** すべての選択をした人の履歴（条件つきの台詞も、すべて流れる） */
-const everything = new Set(story.cards.flatMap((id) => story.card(id).choices.map((c) => c.label)));
+const everything = new Set(story.cards.flatMap((id) => story.card(id).choices.map((c) => choiceKey(id, c.label))));
 const all = (s: Story, id: string) => [...s.before(id, everything), ...s.after(id, everything)];
 
 /** 1 枚だけの物語。台本の読み方を、小さな入力で確かめる */
 const tiny = (script: string, edges: unknown[] = [], vocabulary: unknown = {}): StorySource => ({
-  flow: { cards: [{ id: "a" }, { id: "b" }], edges },
+  flow: {
+    cards: [
+      { id: "a", title: "A" },
+      { id: "b", title: "B" },
+    ],
+    edges,
+  },
   stage: {
     start: "a",
     range: ["a"],
     oldName: "ゆず",
+    confirmPrompt: "{label}で、いいですか",
     cards: { a: { scene: 0 } },
     ambience: { "0": { freq: 1, gain: 0.01 } },
   },
@@ -69,10 +76,33 @@ describe("台本の読み取り", () => {
     expect(text).toContain("ゆず");
   });
 
-  test("「選択」の節が終わって、条件のない見出しに入ったら、条件は解ける（共通の台詞が、選んだ人にだけにならない）", () => {
-    const s = loadStory(tiny("## 「人違い」\n- **I**：「あ」\n## 共通\n- **I**：「い」\n"));
-    expect(texts(s.before("a", new Set()))).toEqual(["い"]);
-    expect(texts(s.before("a", new Set(["人違い"])))).toEqual(["あ", "い"]);
+  const ab = [{ from: "a", to: "b", label: "人違い" }];
+  const words = { 人違い: { vosk: ["人違い"], aliases: [] } };
+
+  test("条件のある節が終わって、条件のない見出しに入ったら、条件は解ける（共通の台詞が、選んだ人にだけにならない）", () => {
+    const s = loadStory(tiny("## 「人違い」 [a=人違い]\n- **I**：「あ」\n## 共通\n- **I**：「い」\n", ab, words));
+    expect(texts(s.after("a", new Set()))).toEqual(["い"]);
+    expect(texts(s.after("a", new Set(["a=人違い"])))).toEqual(["あ", "い"]);
+  });
+
+  test("節の条件と行の条件は、両方とも満たしたときだけ（かつ）", () => {
+    const s = loadStory(
+      tiny(
+        "## [a=人違い]\n- [a=流す] **I**：「両方」\n- **I**：「節だけ」\n",
+        [...ab, { from: "a", to: "b", label: "流す" }],
+        { ...words, 流す: { vosk: ["流す"], aliases: [] } },
+      ),
+    );
+    expect(texts(s.after("a", new Set(["a=人違い"])))).toEqual(["節だけ"]);
+    expect(texts(s.after("a", new Set(["a=流す"])))).toEqual([]);
+    expect(texts(s.after("a", new Set(["a=人違い", "a=流す"])))).toEqual(["両方", "節だけ"]);
+  });
+
+  test("どのカードの選択か分からない条件は、黙って流さず、止まる", () => {
+    expect(() => loadStory(tiny("## 「人違い」\n- **I**：「あ」", ab, words))).toThrow("[カード=選択肢]");
+    expect(() => loadStory(tiny("- 「人違い」：**C**「あ」", ab, words))).toThrow("[カード=選択肢]");
+    expect(() => loadStory(tiny("- [人違い] **C**：「あ」", ab, words))).toThrow("[カード=選択肢]");
+    expect(() => loadStory(tiny("- [b=人違い] **C**：「あ」", ab, words))).toThrow("条件 [b=人違い] の選択がない");
   });
 
   test("範囲の台本は、すべて読めて、台詞が 1 行以上ある", () => {
@@ -96,42 +126,107 @@ describe("選択による分かれ方", () => {
     });
   });
 
-  test("次の場面：ラベルのある線は選択の言葉で、なければ、ラベルのない線。範囲の先は null", () => {
+  test("次の場面：ラベルのある線は選択の言葉で、なければ、ラベルのない線。結末の先は null", () => {
     expect(story.next("open", null)).toBe("comment");
     expect(story.next("recall", "思い出す")).toBe("flash-flame");
     expect(story.next("recall", "休む")).toBe("numb");
-    expect(story.next("react", "認める")).toBe("spread");
-    expect(story.next("mother", null)).toBeNull();
+    expect(story.next("climax", "伝える")).toBe("end-voice");
+    expect(story.next("end-voice", null)).toBeNull();
   });
 
-  test("知らないカード・範囲の外のカードは、例外", () => {
-    expect(() => story.card("boss-voice")).toThrow("知らないカード");
+  test("知らないカードは、例外", () => {
+    expect(() => story.card("nope")).toThrow("知らないカード");
     expect(() => story.before("nope", new Set())).toThrow("知らないカード");
   });
 
   test("react：選ぶ前は「なんて、答える？」だけ。選んだ答えの台詞だけが、あとに残る", () => {
     expect(texts(story.before("react", new Set()))).toEqual(["なんて、答える？"]);
-    const after = texts(story.after("react", new Set(["人違い"])));
+    const after = texts(story.after("react", new Set(["react=人違い"])));
     expect(after).toContain("人違いですよ。よく、言われるんですけど");
     expect(after).not.toContain("……あはは。それでね、袋が");
     expect(after).not.toContain("……そう、です。たぶん、その人です");
   });
 
-  test("spread：一行の条件（「人違い」：C…）が、最初の答えで変わる反応になる", () => {
-    const deny = texts(story.before("spread", new Set(["人違い"])));
-    const admit = texts(story.before("spread", new Set(["認める"])));
+  test("spread：最初の答えで、反応のコメントが変わる", () => {
+    const deny = texts(story.before("spread", new Set(["react=人違い"])));
+    const admit = texts(story.before("spread", new Set(["react=認める"])));
     expect(deny).toContain("切り抜き用に録画してる");
     expect(deny).not.toContain("本人確定");
     expect(admit).toContain("本人確定");
-    expect(admit).not.toContain("切り抜き用に録画してる");
     // 共通の台詞は、どちらにも残る
     expect(deny).toContain("まとめ出てるよ");
     expect(admit).toContain("まとめ出てるよ");
   });
 
-  test("recall：台詞のあとに選ぶ（選ぶ前＝すべて）", () => {
-    expect(lines(story.before("recall", new Set())).length).toBeGreaterThan(3);
-    expect(story.after("recall", everything)).toEqual([]);
+  test("同じ言葉の選択でも、カードが違えば、別の記録（記憶で「休む」と言っても、休んだ版の結末にはならない）", () => {
+    const rest = "今日は、寝ます。……ありがとう";
+    expect(texts(story.before("end-room", new Set(["recall=休む"])))).not.toContain(rest);
+    expect(texts(story.before("end-room", new Set(["fan-dm=休む"])))).toContain(rest);
+    // 配信のしかたの「終了」は、山場の「終了」の台詞を出さない
+    expect(texts(story.before("end-room", new Set(["main-fork=終了", "close-stream=無視"])))).not.toContain(
+      "……最後まで、言えたんだけどな",
+    );
+  });
+
+  test("山場の「伝える」は、それまでの選択に応じた前置きが入る", () => {
+    const said = texts(story.after("climax", new Set(["climax=伝える", "recall=思い出す", "mask-test=認める"])));
+    expect(said.slice(0, 2)).toEqual([
+      "あのとき、私、何も言えなかったんです",
+      "この声も、作った声も、私が出してる声です",
+    ]);
+    expect(said).not.toContain("まだ、話せないこともあります");
+  });
+
+  test("結末へ直行する選択肢だけに、確かめの声がつく", () => {
+    const confirmed = story.cards.flatMap((id) =>
+      story.card(id).choices.flatMap((c) => (c.confirm === null ? [] : [choiceKey(id, c.label)])),
+    );
+    expect(confirmed).toEqual([
+      "dm-offer=受ける",
+      "close-stream=無視",
+      "fan-dm=休む",
+      "mask-test=押し通す",
+      "climax=反論",
+      "climax=終了",
+    ]);
+    const prompt = story.clips().find((c) => c.id === story.card("dm-offer").choices[0]?.confirm);
+    expect(prompt?.text).toContain("受ける");
+  });
+
+  test("どの分岐を選んでも結末で終わり、全カードと全部の声が、いずれかの経路で使われる", () => {
+    const heard = new Set<string>();
+    const visited = new Set<string>();
+    const endings = new Set<string>();
+    const note = (cues: readonly Cue[]) => {
+      for (const l of lines(cues)) heard.add(l.clip);
+    };
+    const walk = (id: string, history: ReadonlySet<string>, path: readonly string[]) => {
+      expect(path, "同じ場面へ戻らない").not.toContain(id);
+      visited.add(id);
+      note(story.before(id, history));
+      const { choices } = story.card(id);
+      for (const choice of choices.length > 0 ? choices : [null]) {
+        let next = history;
+        if (choice) {
+          heard.add(choice.clip);
+          if (choice.confirm !== null) heard.add(choice.confirm);
+          next = new Set([...history, choiceKey(id, choice.label)]);
+          note(story.after(id, next));
+        }
+        const to = story.next(id, choice?.label ?? null);
+        if (to === null) endings.add(id);
+        else walk(to, next, [...path, id]);
+      }
+    };
+    walk(story.start, new Set(), []);
+    expect([...endings].sort()).toEqual(["end-consumed", "end-mask", "end-room", "end-voice"]);
+    expect(visited).toEqual(new Set(story.cards));
+    expect(
+      story
+        .clips()
+        .filter((c) => !heard.has(c.id))
+        .map((c) => c.text),
+    ).toEqual([]);
   });
 });
 
@@ -151,7 +246,7 @@ describe("声の id", () => {
     expect(ids.every(isClipId)).toBe(true);
     const played = story.cards.flatMap((id) => [
       ...lines(all(story, id)).map((l) => l.clip),
-      ...story.card(id).choices.map((c) => c.clip),
+      ...story.card(id).choices.flatMap((c) => (c.confirm === null ? [c.clip] : [c.clip, c.confirm])),
     ]);
     expect(new Set(ids)).toEqual(new Set(played));
   });

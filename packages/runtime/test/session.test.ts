@@ -4,15 +4,26 @@ import { SimulatedClock } from "xstate";
 import { type AudioPort, createSession, type SessionEvent, type VoiceEvent, type VoicePort } from "../src";
 
 const line = (role: "N" | "C" | "I", text: string): Cue => ({ kind: "line", role, text, dir: "", rate: 1, clip: text });
-const choice = (label: string): Choice => ({ label, clip: `choice-${label}`, forms: { vosk: [label], aliases: [] } });
+const choice = (label: string, confirm: string | null = null): Choice => ({
+  label,
+  clip: `choice-${label}`,
+  forms: { vosk: [label], aliases: [] },
+  confirm,
+});
 const card = (id: string, scene: number, choices: Choice[]): CardView => ({
   id,
+  title: id,
   scene,
   ambience: { freq: 100 * (scene + 1), gain: 0.02 },
   choices,
 });
 
-const cards: Record<string, CardView> = { a: card("a", 0, []), b: card("b", 1, [choice("x"), choice("y")]) };
+const cards: Record<string, CardView> = {
+  a: card("a", 0, []),
+  b: card("b", 1, [choice("x"), choice("y")]),
+  // x と z は、結末へ直行する（確かめが要る）
+  c: card("c", 0, [choice("x", "sure-x"), choice("y"), choice("z", "sure-z")]),
+};
 const story: Story = {
   start: "a",
   cards: ["a", "b"],
@@ -23,7 +34,7 @@ const story: Story = {
   },
   before: (id) => (id === "a" ? [line("N", "one"), line("C", "two"), { kind: "sfx", text: "(息)" }] : [line("I", "q")]),
   after: (id, history) =>
-    id === "b" ? [line("N", history.has("x") ? "chose x" : history.has("y") ? "chose y" : "none")] : [],
+    id === "b" ? [line("N", history.has("b=x") ? "chose x" : history.has("b=y") ? "chose y" : "none")] : [],
   next: (id) => (id === "a" ? "b" : null),
   clips: () => [],
 };
@@ -281,5 +292,70 @@ describe("声の窓", () => {
     h.session.choose(0);
     await h.wait(1100);
     expect(h.audio.clips().at(-1)).toBe("chose x");
+  });
+});
+
+describe("結末へ直行する選択の確認", () => {
+  const toConfirmable = async () => {
+    const h = harness();
+    h.session.start("c");
+    await h.wait(500);
+    await h.wait(3000);
+    for (let i = 0; i < 4; i++) await h.finish(); // q・x・y・z
+    await h.wait(450);
+    return h;
+  };
+  /** 確かめの文が鳴り終わって、声の窓が開くところまで */
+  const prompted = async (h: Awaited<ReturnType<typeof toConfirmable>>) => {
+    await h.finish(450);
+    await h.wait(450);
+  };
+  const picked = (h: Awaited<ReturnType<typeof toConfirmable>>) => h.session.view().picked;
+
+  test("一度では決まらず、確かめを聞いてから同じ言葉で決まる（読み上げ中の二度押しは数えない）", async () => {
+    const h = await toConfirmable();
+    h.session.choose(0);
+    expect(h.session.view()).toMatchObject({ confirming: 0, picked: null, listening: false });
+    expect(h.audio.clips().at(-1)).toBe("sure-x");
+    h.session.choose(0);
+    expect(picked(h)).toBeNull();
+    await prompted(h);
+    expect(h.session.view()).toMatchObject({ confirming: 0, listening: true });
+    h.session.choose(0);
+    expect(h.session.view()).toMatchObject({ picked: 0, confirming: null });
+  });
+
+  test("声でも同じ。確かめの文を鳴らしている間は、声の窓を閉じる", async () => {
+    const h = await toConfirmable();
+    h.voice.say({ type: "pick", index: 0, text: "x" });
+    expect(h.session.view()).toMatchObject({ confirming: 0, picked: null, listening: false });
+    expect(h.voice.state).toEqual({ opened: 1, closed: 1 });
+    await prompted(h);
+    h.voice.say({ type: "pick", index: 0, text: "x" });
+    expect(picked(h)).toBe(0);
+  });
+
+  test("確かめの途中で別の言葉を選ぶと、そちらになる（確かめが要るものは、また尋ねる）", async () => {
+    const h = await toConfirmable();
+    h.session.choose(0);
+    await prompted(h);
+    h.session.choose(2);
+    expect(h.session.view()).toMatchObject({ confirming: 2, picked: null });
+    expect(h.audio.clips().at(-1)).toBe("sure-z");
+    await prompted(h);
+    h.session.choose(1);
+    expect(picked(h)).toBe(1);
+  });
+
+  test("「もう一度」で確認待ちは取り消され、次の一度では決まらない", async () => {
+    const h = await toConfirmable();
+    h.session.choose(0);
+    await prompted(h);
+    h.session.repeat();
+    expect(h.session.view().confirming).toBeNull();
+    for (let i = 0; i < 3; i++) await h.finish();
+    await h.wait(450);
+    h.session.choose(0);
+    expect(h.session.view()).toMatchObject({ confirming: 0, picked: null });
   });
 });

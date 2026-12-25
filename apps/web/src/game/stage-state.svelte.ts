@@ -74,6 +74,7 @@ export function createStage(deps: StageDeps) {
   const hintFor = (next: SessionView): string => {
     if (next.choices === null) return "";
     if (next.voiceError !== null) return `声の認識でエラー：${next.voiceError}。言葉を押すか、キーで選べます`;
+    if (next.confirming !== null) return `「${next.choices[next.confirming]}」で決めるなら、もう一度、選んでください`;
     if (next.heard !== null) return `聞き取り：「${next.heard}」`;
     return next.listening ? listeningHint : hint;
   };

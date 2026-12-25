@@ -5,8 +5,8 @@
  * 戻ると起こし直されるので、途中の台詞は最初から鳴り直し、待ち時間は数え直す。
  * そのため、値の初期化は entry ではなく遷移に置く（entry は、戻ったときにも実行される）。
  */
-import type { CardView, Cue, Story } from "@sound-adv/story";
-import { assign, emit, fromCallback, setup } from "xstate";
+import { type CardView, type Cue, choiceKey, type Story } from "@sound-adv/story";
+import { assign, emit, fromCallback, not, raise, setup } from "xstate";
 import type { AudioPort, VoiceEvent, VoicePort } from "./ports";
 import {
   CONFIRM_MS,
@@ -53,6 +53,8 @@ export interface MachineContext {
   choices: readonly string[] | null;
   reading: number | null;
   picked: number | null;
+  /** もう一度選べば決まる選択肢（結末へ直行する選択の確認待ち） */
+  confirming: number | null;
   rereads: number;
   heard: string | null;
   voiceError: string | null;
@@ -112,6 +114,14 @@ export function createSessionMachine(story: Story, audio: AudioPort, voice: Voic
     guards: {
       valid: ({ context, event }) =>
         event.type === "CHOOSE" && context.card !== null && context.card.choices[event.index] !== undefined,
+      /** 確かめが要る選択肢で、まだ確かめていない（別の言葉を選び直した場合を含む） */
+      unconfirmed: ({ context, event }) =>
+        event.type === "CHOOSE" &&
+        context.card?.choices[event.index]?.confirm != null &&
+        context.confirming !== event.index,
+      /** 確かめの文を読み上げている間の、同じ選択（二度押し）は、確定にしない */
+      stillAsking: ({ context, event }) =>
+        event.type === "CHOOSE" && context.confirming === event.index && context.activity === "speaking",
       voicePick: ({ event }) => event.type === "VOICE" && event.event.type === "pick",
       voiceAgain: ({ event }) => event.type === "VOICE" && event.event.type === "again",
       voiceReject: ({ event }) => event.type === "VOICE" && event.event.type === "reject",
@@ -130,7 +140,8 @@ export function createSessionMachine(story: Story, audio: AudioPort, voice: Voic
         return {
           picked: params.index,
           choice: label,
-          history: new Set([...context.history, label]),
+          history: new Set([...context.history, choiceKey(context.cardId, label)]),
+          confirming: null,
           reading: null,
           voiceError: null,
           activity: "idle" as const,
@@ -138,7 +149,7 @@ export function createSessionMachine(story: Story, audio: AudioPort, voice: Voic
       }),
       logPick: emit((_, params: { by: ChoiceBy }) => log(`by:${params.by}`)),
       logPicked: emit(({ context }) => log(`picked:${context.choice}`)),
-      rereadFrom: assign({ reading: 0, heard: null, voiceError: null }),
+      rereadFrom: assign({ reading: 0, confirming: null, heard: null, voiceError: null }),
       chime: () => audio.chime(),
       fail: assign(({ event }) => ({ error: event.type === "FAILED" ? event.message : "失敗しました" })),
     },
@@ -160,6 +171,7 @@ export function createSessionMachine(story: Story, audio: AudioPort, voice: Voic
       choices: null,
       reading: null,
       picked: null,
+      confirming: null,
       rereads: 0,
       heard: null,
       voiceError: null,
@@ -281,6 +293,7 @@ export function createSessionMachine(story: Story, audio: AudioPort, voice: Voic
                         choices: cardOf(context).choices.map((c) => c.label),
                         reading: 0,
                         picked: null,
+                        confirming: null,
                         heard: null,
                         voiceError: null,
                         rereads: 0,
@@ -294,15 +307,27 @@ export function createSessionMachine(story: Story, audio: AudioPort, voice: Voic
               choice: {
                 initial: "reading",
                 on: {
-                  CHOOSE: {
-                    guard: "valid",
-                    target: "confirm",
-                    actions: [
-                      { type: "pick", params: ({ event }) => ({ index: event.index }) },
-                      { type: "logPick", params: ({ event }) => ({ by: event.by }) },
-                      "logPicked",
-                    ],
-                  },
+                  CHOOSE: [
+                    { guard: not("valid") },
+                    { guard: "stillAsking" },
+                    {
+                      guard: "unconfirmed",
+                      target: ".asking",
+                      reenter: true,
+                      actions: [
+                        assign(({ event }) => ({ confirming: event.index, reading: null, voiceError: null })),
+                        emit(({ context }) => log(`confirm:${context.card?.choices[context.confirming ?? -1]?.label}`)),
+                      ],
+                    },
+                    {
+                      target: "confirm",
+                      actions: [
+                        { type: "pick", params: ({ event }) => ({ index: event.index }) },
+                        { type: "logPick", params: ({ event }) => ({ by: event.by }) },
+                        "logPicked",
+                      ],
+                    },
+                  ],
                 },
                 states: {
                   reading: {
@@ -342,6 +367,34 @@ export function createSessionMachine(story: Story, audio: AudioPort, voice: Voic
                       },
                     },
                   },
+                  /** 確かめの文を読み上げてから、もう一度聞く（飛ばせる） */
+                  asking: {
+                    initial: "prompt",
+                    states: {
+                      prompt: {
+                        entry: assign({ activity: "speaking" }),
+                        always: { guard: "skipPending", target: "gap", actions: assign({ skipPending: false }) },
+                        invoke: {
+                          src: "play",
+                          input: ({ context }) => {
+                            const clip = cardOf(context).choices[context.confirming ?? -1]?.confirm;
+                            if (!clip) throw new Error("確かめる声がない");
+                            return { role: "選択", clip };
+                          },
+                        },
+                        on: { PLAYED: "gap", SKIP: "gap" },
+                      },
+                      gap: {
+                        entry: assign({ activity: "idle" }),
+                        after: {
+                          [roleGapMs.選択]: {
+                            target: "#listening",
+                            actions: ["chime", assign({ heard: null }), emit(log("listening"))],
+                          },
+                        },
+                      },
+                    },
+                  },
                   listening: {
                     id: "listening",
                     initial: "settling",
@@ -367,20 +420,19 @@ export function createSessionMachine(story: Story, audio: AudioPort, voice: Voic
                           VOICE: [
                             {
                               guard: "voicePick",
-                              target: "#confirm",
                               actions: [
                                 assign(({ event }) => ({
                                   heard: event.event.type === "pick" ? event.event.text : null,
                                 })),
                                 emit(({ context }) => log(`heard:${context.heard}`)),
-                                {
-                                  type: "pick",
-                                  params: ({ event }) => ({
-                                    index: event.event.type === "pick" ? event.event.index : -1,
+                                raise(
+                                  ({ event }): MachineEvent => ({
+                                    type: "CHOOSE",
+                                    index:
+                                      event.type === "VOICE" && event.event.type === "pick" ? event.event.index : -1,
+                                    by: "voice",
                                   }),
-                                },
-                                { type: "logPick", params: { by: "voice" } },
-                                "logPicked",
+                                ),
                               ],
                             },
                             {

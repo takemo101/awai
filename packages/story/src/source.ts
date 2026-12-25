@@ -19,7 +19,8 @@ export interface Edge {
 }
 
 export interface Flow {
-  cards: ReadonlySet<string>;
+  /** カード id → 見出し */
+  cards: ReadonlyMap<string, string>;
   edges: readonly Edge[];
 }
 
@@ -28,6 +29,10 @@ export interface Stage {
   range: readonly string[];
   oldName: string;
   scenes: ReadonlyMap<string, number>;
+  /** 結末へ直行するので、もう一度選んで確かめる選択肢（カード id → 言葉） */
+  confirm: ReadonlyMap<string, readonly string[]>;
+  /** 確かめるときに読み上げる文（`{label}` に言葉が入る） */
+  confirmPrompt: string;
   ambience: ReadonlyMap<number, Ambience>;
 }
 
@@ -52,12 +57,13 @@ const strings = (v: unknown, where: string): string[] => array(v, where).map((x,
 
 export function parseFlow(raw: unknown): Flow {
   const flow = record(raw, "flow.json");
-  const cards = new Set<string>();
+  const cards = new Map<string, string>();
   for (const [i, c] of array(flow.cards, "flow.json の cards").entries()) {
     const where = `flow.json の cards[${i}]`;
-    const id = string(record(c, where).id, `${where}.id`);
+    const card = record(c, where);
+    const id = string(card.id, `${where}.id`);
     if (cards.has(id)) fail(where, `カード「${id}」が重複している`);
-    cards.add(id);
+    cards.set(id, string(card.title, `${where}.title`));
   }
   const edges = array(flow.edges, "flow.json の edges").map((e, i): Edge => {
     const where = `flow.json の edges[${i}]`;
@@ -86,14 +92,27 @@ export function parseStage(raw: unknown, flow: Flow): Stage {
 
   const cards = record(stage.cards, "stage.json の cards");
   const scenes = new Map<string, number>();
+  const confirm = new Map<string, readonly string[]>();
   for (const id of range) {
     if (!flow.cards.has(id)) fail("stage.json の range", `「${id}」が flow.json にない`);
     const where = `stage.json の cards["${id}"]`;
-    const scene = number(record(cards[id], where).scene, `${where}.scene`);
+    const card = record(cards[id], where);
+    const scene = number(card.scene, `${where}.scene`);
+    if (card.confirm !== undefined) confirm.set(id, strings(card.confirm, `${where}.confirm`));
     if (!ambience.has(scene)) fail(where, `場面 ${scene} の環境音（ambience）がない`);
     scenes.set(id, scene);
   }
-  return { start, range, oldName: string(stage.oldName, "stage.json の oldName"), scenes, ambience };
+  const confirmPrompt = string(stage.confirmPrompt, "stage.json の confirmPrompt");
+  if (!confirmPrompt.includes("{label}")) fail("stage.json の confirmPrompt", "{label} がない");
+  return {
+    start,
+    range,
+    oldName: string(stage.oldName, "stage.json の oldName"),
+    scenes,
+    confirm,
+    confirmPrompt,
+    ambience,
+  };
 }
 
 export function parseVocabulary(raw: unknown): ReadonlyMap<string, VoiceForms> {

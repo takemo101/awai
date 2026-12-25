@@ -32,7 +32,7 @@
   {#each choices ?? [] as label, i}
     <!-- キーでは、数字と矢印で選ぶ（window で受ける）。読み上げは、声が担う -->
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <span data-index={i} class:on={view?.reading === i} class:picked={view?.picked === i} onclick={() => app.choose(i)}>{label}</span>
+    <span data-index={i} class:on={view?.reading === i} class:picked={view?.picked === i} class:confirming={view?.confirming === i} onclick={() => app.choose(i)}>{label}</span>
   {/each}
 </div>
 <div id="cut" class:on={view?.dark}></div>

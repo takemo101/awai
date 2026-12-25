@@ -1,4 +1,4 @@
 export { isClipId } from "./clip";
-export { ROLES, type Role } from "./script";
+export { choiceKey, ROLES, type Role } from "./script";
 export type { Ambience, VoiceForms } from "./source";
 export { type CardView, type Choice, type ClipSpec, type Cue, loadStory, type Story, type StorySource } from "./story";

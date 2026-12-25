@@ -85,7 +85,7 @@
 | ID | 機能 | 状態 |
 | --- | --- | --- |
 | F13 | [シナリオを ink で書ける](docs/features/narrative.md#f13-シナリオを-ink-で書ける) | 未実装 |
-| F14 | [合流する分岐と、複数の結末](docs/features/narrative.md#f14-合流する分岐と複数の結末) | 未実装 |
+| F14 | [合流する分岐と、複数の結末](docs/features/narrative.md#f14-合流する分岐と複数の結末) | 実装済み・一部確認 |
 | F15 | [探検家シナリオ（約 15 分）（後続の案）](docs/features/narrative.md#f15-探検家シナリオ約-15-分) | 未実装 |
 | F16 | [ナレーションの音声](docs/features/narrative.md#f16-ナレーションの音声) | 実装済み・一部確認 |
 | F17 | [音の優先順位とミキシング](docs/features/narrative.md#f17-音の優先順位とミキシング) | 実装済み・一部確認 |

@@ -72,7 +72,7 @@ async function main(): Promise<void> {
     }
     $("role").textContent = ROLE_NAME[c.role];
     $("where").textContent =
-      `場面：${c.card}${c.when ? `　（「${c.when}」を選んだ人にだけ）` : ""}　${index + 1} / ${shown.length}`;
+      `場面：${c.card}${c.when.length > 0 ? `　（${c.when.join("・")} を選んだ人にだけ）` : ""}　${index + 1} / ${shown.length}`;
     $("text").textContent = c.text;
     $("dir").textContent = c.dir ? `演出：${c.dir}` : "";
     recButton.disabled = mic === null;

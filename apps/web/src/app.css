@@ -141,6 +141,12 @@ body {
   color: rgba(255, 250, 240, 0.98);
   text-shadow: 0 0 16px rgba(255, 220, 170, 0.85);
 }
+#words span.confirming {
+  color: rgba(255, 250, 240, 0.98);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.45em;
+}
 #words span.picked {
   color: #fff3da;
   text-shadow: 0 0 26px rgba(255, 210, 140, 1);

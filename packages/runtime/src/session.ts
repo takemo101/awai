@@ -1,4 +1,4 @@
-import type { Story } from "@sound-adv/story";
+import type { CardView, Story } from "@sound-adv/story";
 import { createActor, type SnapshotFrom } from "xstate";
 import { createSessionMachine, type MachineContext, type SessionEvent } from "./machine";
 import type { AudioPort, VoicePort } from "./ports";
@@ -16,6 +16,8 @@ export interface SessionView {
   /** 読み上げ中の選択肢 */
   reading: number | null;
   picked: number | null;
+  /** もう一度選べば決まる選択肢（確認待ち） */
+  confirming: number | null;
   /** 声の窓が開いている */
   listening: boolean;
   /** いまの窓で最後に聞き取った文 */
@@ -25,11 +27,13 @@ export interface SessionView {
   canSkip: boolean;
   /** 答えを待っている（「選択肢をもう一度」を出す） */
   canRepeat: boolean;
+  /** いまの場面のカード。終わったあとは、結末のカード */
+  card: CardView | null;
   error: string | null;
 }
 
 export interface Session {
-  /** 始める。from はカード、history はそれまでに選んだ言葉（確認用）。 */
+  /** 始める。from はカード、history はそれまでの選択の鍵（`choiceKey`。確認用）。 */
   start(from?: string, history?: Iterable<string>): void;
   choose(index: number): void;
   repeat(): void;
@@ -65,11 +69,13 @@ function viewOf(s: Snapshot): SessionView {
     choices: playing ? c.choices : null,
     reading: playing ? c.reading : null,
     picked: playing ? c.picked : null,
+    confirming: playing ? c.confirming : null,
     listening: playing && !paused && c.activity === "listening",
     heard: c.heard,
     voiceError: c.voiceError,
     canSkip: playing && c.activity === "speaking",
     canRepeat: playing && c.activity === "listening",
+    card: c.card,
     error: c.error,
   };
 }

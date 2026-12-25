@@ -1,7 +1,8 @@
 {
   "start": "begin",
-  "range": ["begin", "open", "comment", "react", "spread", "recall", "flash-flame", "flash-work", "numb", "mother"],
+  "range": ["begin", "open", "comment", "react", "spread", "recall", "flash-flame", "flash-work", "numb", "mother", "boss-voice", "dm-offer", "night-wait", "main-fork", "close-stream", "fan-dm", "persona", "mask-test", "confess", "chat-split", "climax", "end-voice", "end-mask", "end-room", "end-consumed"],
   "oldName": "ゆず",
+  "confirmPrompt": "{label}で、いいですか。よければ、もう一度、{label}と。",
   "cards": {
     "begin": { "scene": 0 },
     "open": { "scene": 0 },
@@ -12,7 +13,22 @@
     "flash-flame": { "scene": 3 },
     "flash-work": { "scene": 4 },
     "numb": { "scene": 5 },
-    "mother": { "scene": 5 }
+    "mother": { "scene": 5 },
+    "boss-voice": { "scene": 4 },
+    "dm-offer": { "scene": 2, "confirm": ["受ける"] },
+    "night-wait": { "scene": 0 },
+    "main-fork": { "scene": 2 },
+    "close-stream": { "scene": 8, "confirm": ["無視"] },
+    "fan-dm": { "scene": 8, "confirm": ["休む"] },
+    "persona": { "scene": 7 },
+    "mask-test": { "scene": 7, "confirm": ["押し通す"] },
+    "confess": { "scene": 0 },
+    "chat-split": { "scene": 1 },
+    "climax": { "scene": 5, "confirm": ["反論", "終了"] },
+    "end-voice": { "scene": 6 },
+    "end-mask": { "scene": 7 },
+    "end-room": { "scene": 8 },
+    "end-consumed": { "scene": 9 }
   },
   "ambience": {
     "0": { "freq": 520, "gain": 0.03 },
@@ -20,6 +36,10 @@
     "2": { "freq": 380, "gain": 0.018 },
     "3": { "freq": 1500, "gain": 0.035 },
     "4": { "freq": 2600, "gain": 0.03 },
-    "5": { "freq": 300, "gain": 0.015 }
+    "5": { "freq": 300, "gain": 0.015 },
+    "6": { "freq": 1200, "gain": 0.022 },
+    "7": { "freq": 700, "gain": 0.025 },
+    "8": { "freq": 220, "gain": 0.012 },
+    "9": { "freq": 1800, "gain": 0.035 }
   }
 }

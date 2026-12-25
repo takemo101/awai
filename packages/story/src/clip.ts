@@ -19,6 +19,9 @@ const BASE_RATE: Record<Role, number> = {
 export function rateFor(role: Role, dir: string): number {
   const base = BASE_RATE[role];
   if (role === "C") return base;
+  // 主人公の「作った声」は、同じ台詞でも別の声にする（合成音声では、速さで差をつける。声優の録り分けは未決）
+  if (/作った声/.test(dir)) return Math.round(base * 1.12);
+  if (/少し高く/.test(dir)) return Math.round(base * 1.04);
   if (/棒読み/.test(dir)) return Math.round(base * 1.15);
   if (/小さく|ふるえ|疲れ|かすれ|息|うわずる|独り言/.test(dir)) return Math.round(base * 0.86);
   if (/明るい|大きな声|荒げる/.test(dir)) return Math.round(base * 1.08);

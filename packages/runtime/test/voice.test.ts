@@ -9,6 +9,7 @@ const choices: Choice[] = ["流す", "認める"].map((label) => ({
   label,
   clip: label,
   forms: { vosk: [label], aliases: [] },
+  confirm: null,
 }));
 
 function fakeSource() {

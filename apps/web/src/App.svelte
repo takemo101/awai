@@ -9,7 +9,8 @@
   const chosen = $derived(encodeURIComponent(app.params.chosen));
 </script>
 
-<svelte:window onkeydown={(e) => app.key(e.key)} />
+<!-- 押しっぱなしの自動の繰り返しで、確かめの要る選択が決まらないようにする -->
+<svelte:window onkeydown={(e) => !e.repeat && app.key(e.key)} />
 <svelte:document onvisibilitychange={() => app.visible()} />
 
 <canvas id="gl" aria-hidden="true" {@attach (canvas) => app.mountVisual(canvas)}></canvas>
@@ -42,8 +43,8 @@
       <h2 class="bad">物語を、続けられませんでした</h2>
       <p class="meta">{app.failure}</p>
     {:else}
-      <h2>今夜は、ここまで</h2>
-      <p>物語は、このあと、匿名の声と山場へ続き、四つの結末に分かれます。このデモには、まだ入っていません。</p>
+      <h2>{app.stage.view?.card?.title}</h2>
+      <p>結末は、四つあります。ほかの選び方も、聞いてみてください。</p>
     {/if}
     <div class="row"><button type="button" class="primary" id="again" onclick={() => location.reload()}>最初から</button></div>
   </div>
