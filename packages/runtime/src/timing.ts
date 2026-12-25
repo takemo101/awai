@@ -1,8 +1,7 @@
 import type { Role } from "@sound-adv/story";
 
-/** 場面の切り替え：暗転してから場面を替え、見えるまで待つ（ms）。 */
-export const CUT_MS = 650;
-export const REVEAL_MS = 500;
+/** 場面を替えてから、画面の切り替えが進むのを待つ（ms）。このあと SCENE_LEAD_MS を置いて、台詞を始める。 */
+export const REVEAL_MS = 1150;
 /** 場面（カード）の切れ目の間。次の台詞の前は環境音だけを聞かせ（BGM を入れる場所）、終わったあとは余韻を置く（ms）。 */
 export const SCENE_LEAD_MS = 3000;
 export const SCENE_TAIL_MS = 1500;

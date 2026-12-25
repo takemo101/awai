@@ -287,3 +287,19 @@ describe("読み込みの検査", () => {
     );
   });
 });
+
+describe("場面の意味（tone）", () => {
+  const stageWith = (tone: string): StorySource => {
+    const base = tiny("- **N**：「あ」");
+    return { ...base, stage: { ...(base.stage as object), cards: { a: { scene: 0, tone } } } };
+  };
+
+  test("指定した意味が、カードに出る。指定がなければ null", () => {
+    expect(loadStory(stageWith("memory")).card("a").tone).toBe("memory");
+    expect(loadStory(tiny("- **N**：「あ」")).card("a").tone).toBeNull();
+  });
+
+  test("知らない意味は、読み込みで失敗する（黙って、ふつうの場面にしない）", () => {
+    expect(() => loadStory(stageWith("memroy"))).toThrow("memroy");
+  });
+});

@@ -2,7 +2,7 @@
 import { createMixer, type Mixer } from "@sound-adv/audio";
 import { createSession, type Session, type SessionView } from "@sound-adv/runtime";
 import type { Role, Story } from "@sound-adv/story";
-import { mount, type Signals, type Visual } from "@sound-adv/visuals";
+import { mount, type Tone as SceneTone, type Signals, type Visual } from "@sound-adv/visuals";
 import { fetchRecorded, loadClips, webgpuUnavailable } from "./assets";
 import { createStage } from "./game/stage-state.svelte";
 import { nextMode, type TextMode } from "./game/text";
@@ -71,7 +71,7 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
     note,
     mode: () => mode,
     reducedMotion,
-    showScene: (scene) => visual?.setScene(scene),
+    showScene: (scene, tone) => visual?.setScene(scene, tone),
     finished(view: SessionView) {
       screen = view.phase === "failed" ? "failed" : "end";
       if (view.phase === "failed") {
@@ -216,7 +216,10 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
       mounted?.onFrameStats((ms) => {
         hud = `フレーム ${ms.toFixed(1)} ms`;
       });
-      if (params.scenePreview) Object.assign(window, { __stageScene: (n: number) => visual?.setScene(n) });
+      if (params.scenePreview)
+        Object.assign(window, {
+          __stageScene: (n: number, tone: SceneTone | null = null) => visual?.setScene(n, tone),
+        });
       return () => {
         mounted?.dispose();
         visual = null;

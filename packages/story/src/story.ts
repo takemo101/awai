@@ -1,6 +1,6 @@
 import { clipId, rateFor } from "./clip";
 import { choiceKey, parseScript, type Role, type ScriptCue, splitAtChoice } from "./script";
-import { type Ambience, parseFlow, parseStage, parseVocabulary, type VoiceForms } from "./source";
+import { type Ambience, parseFlow, parseStage, parseVocabulary, type Tone, type VoiceForms } from "./source";
 
 export type Cue =
   { kind: "line"; role: Role; text: string; dir: string; rate: number; clip: string } | { kind: "sfx"; text: string };
@@ -17,6 +17,8 @@ export interface CardView {
   id: string;
   title: string;
   scene: number;
+  /** 場面の意味（stage.json の tone）。なければ null */
+  tone: Tone | null;
   ambience: Ambience;
   choices: readonly Choice[];
 }
@@ -138,7 +140,7 @@ export function loadStory(src: StorySource): Story {
     const after = split.after.map(toCue);
     // parseStage が range と flow の一致を確かめているので、見出しは必ずある
     const title = flow.cards.get(id) as string;
-    cards.set(id, { view: { id, title, scene, ambience, choices }, before, after });
+    cards.set(id, { view: { id, title, scene, tone: stage.tones.get(id) ?? null, ambience, choices }, before, after });
 
     for (const { when, cue } of [...before, ...after]) {
       if (cue.kind !== "line") continue;

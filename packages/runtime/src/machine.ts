@@ -10,7 +10,6 @@ import { assign, emit, fromCallback, not, raise, setup } from "xstate";
 import type { AudioPort, VoiceEvent, VoicePort } from "./ports";
 import {
   CONFIRM_MS,
-  CUT_MS,
   choicePan,
   MAX_REREADS,
   REREAD_MS,
@@ -49,7 +48,7 @@ export interface MachineContext {
   part: "before" | "after";
   choice: string | null;
   scene: number | null;
-  dark: boolean;
+  tone: CardView["tone"];
   choices: readonly string[] | null;
   reading: number | null;
   picked: number | null;
@@ -167,7 +166,7 @@ export function createSessionMachine(story: Story, audio: AudioPort, voice: Voic
       part: "before",
       choice: null,
       scene: null,
-      dark: false,
+      tone: null,
       choices: null,
       reading: null,
       picked: null,
@@ -215,18 +214,17 @@ export function createSessionMachine(story: Story, audio: AudioPort, voice: Voic
                   emit(({ context }) => log(`card:${context.cardId}`)),
                 ],
                 always: [
-                  { guard: ({ context }) => context.scene === cardOf(context).scene, target: "lead" },
-                  { guard: ({ context }) => context.scene === null, target: "reveal" },
-                  { target: "cut" },
+                  {
+                    guard: ({ context }) =>
+                      context.scene === cardOf(context).scene && context.tone === cardOf(context).tone,
+                    target: "lead",
+                  },
+                  { target: "reveal" },
                 ],
-              },
-              cut: {
-                entry: assign({ dark: true }),
-                after: { [CUT_MS]: "reveal" },
               },
               reveal: {
                 entry: [
-                  assign(({ context }) => ({ scene: cardOf(context).scene, dark: false })),
+                  assign(({ context }) => ({ scene: cardOf(context).scene, tone: cardOf(context).tone })),
                   ({ context }) => audio.setAmbience(cardOf(context).ambience),
                 ],
                 after: { [REVEAL_MS]: "lead" },

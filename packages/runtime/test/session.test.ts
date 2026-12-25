@@ -2,6 +2,7 @@ import type { CardView, Choice, Cue, Story } from "@sound-adv/story";
 import { describe, expect, test } from "vitest";
 import { SimulatedClock } from "xstate";
 import { type AudioPort, createSession, type SessionEvent, type VoiceEvent, type VoicePort } from "../src";
+import { REVEAL_MS } from "../src/timing";
 
 const line = (role: "N" | "C" | "I", text: string): Cue => ({ kind: "line", role, text, dir: "", rate: 1, clip: text });
 const choice = (label: string, confirm: string | null = null): Choice => ({
@@ -14,6 +15,7 @@ const card = (id: string, scene: number, choices: Choice[]): CardView => ({
   id,
   title: id,
   scene,
+  tone: null,
   ambience: { freq: 100 * (scene + 1), gain: 0.02 },
   choices,
 });
@@ -93,12 +95,12 @@ const flush = async () => {
   for (let i = 0; i < 10; i++) await null;
 };
 
-function harness(opts: { voice?: boolean; audio?: AudioPort } = {}) {
+function harness(opts: { voice?: boolean; audio?: AudioPort; story?: Story } = {}) {
   const clock = new SimulatedClock();
   const audio = fakeAudio();
   const voice = fakeVoice();
   const session = createSession({
-    story,
+    story: opts.story ?? story,
     audio: opts.audio ?? audio.port,
     voice: opts.voice === false ? null : voice.port,
     clock,
@@ -119,7 +121,7 @@ function harness(opts: { voice?: boolean; audio?: AudioPort } = {}) {
   /** b の選択肢が読み終わって、声の窓が開くところまで */
   const toListening = async () => {
     session.start("b");
-    await wait(500);
+    await wait(REVEAL_MS);
     await wait(3000);
     await finish(); // q
     await finish(); // x
@@ -133,7 +135,7 @@ describe("進行", () => {
   test("場面を見せ、前置きのあと、台詞を順に鳴らす", async () => {
     const h = harness();
     h.session.start();
-    await h.wait(500);
+    await h.wait(REVEAL_MS);
     expect(h.session.view().scene).toBe(0);
     await h.wait(2999);
     expect(h.audio.clips()).toEqual([]);
@@ -170,7 +172,7 @@ describe("進行", () => {
     const audio = fakeAudio();
     const h = harness({ audio: { ...audio.port, play: () => Promise.reject(new Error("読み込んでいない音声")) } });
     h.session.start();
-    await h.wait(500);
+    await h.wait(REVEAL_MS);
     await h.wait(3000);
     expect(h.session.view()).toMatchObject({ phase: "failed", error: "読み込んでいない音声" });
   });
@@ -180,7 +182,7 @@ describe("一時停止と飛ばし", () => {
   const inFirstLine = async () => {
     const h = harness();
     h.session.start();
-    await h.wait(500);
+    await h.wait(REVEAL_MS);
     await h.wait(3000);
     return h;
   };
@@ -299,7 +301,7 @@ describe("結末へ直行する選択の確認", () => {
   const toConfirmable = async () => {
     const h = harness();
     h.session.start("c");
-    await h.wait(500);
+    await h.wait(REVEAL_MS);
     await h.wait(3000);
     for (let i = 0; i < 4; i++) await h.finish(); // q・x・y・z
     await h.wait(450);
@@ -357,5 +359,29 @@ describe("結末へ直行する選択の確認", () => {
     await h.wait(450);
     h.session.choose(0);
     expect(h.session.view()).toMatchObject({ confirming: 0, picked: null });
+  });
+});
+
+describe("場面の切り替え", () => {
+  test("見た目の番号が同じでも、意味が変われば、画面に知らせてから台詞を始める（記憶の出入りが抜けない）", async () => {
+    const two = [card("a", 0, []), { ...card("b", 0, []), tone: "memory" as const }];
+    const h = harness({
+      story: {
+        start: "a",
+        cards: ["a", "b"],
+        card: (id) => two.find((c) => c.id === id) as CardView,
+        before: (id) => [line("N", `in ${id}`)],
+        after: () => [],
+        next: (id) => (id === "a" ? "b" : null),
+        clips: () => [],
+      },
+    });
+    h.session.start();
+    await h.wait(REVEAL_MS);
+    await h.wait(3000);
+    expect(h.session.view()).toMatchObject({ scene: 0, tone: null });
+    await h.finish();
+    await h.wait(1500); // 余韻
+    expect(h.session.view()).toMatchObject({ scene: 0, tone: "memory" });
   });
 });

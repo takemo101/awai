@@ -24,11 +24,18 @@ export interface Flow {
   edges: readonly Edge[];
 }
 
+/** カードの場面の意味。画面は、前後の意味の違いで、切り替えの見せ方を決める（どう見せるかは、画面の側）。 */
+export const TONES = ["memory", "dawn"] as const;
+export type Tone = (typeof TONES)[number];
+const isTone = (s: string): s is Tone => (TONES as readonly string[]).includes(s);
+
 export interface Stage {
   start: string;
   range: readonly string[];
   oldName: string;
   scenes: ReadonlyMap<string, number>;
+  /** 場面に意味があるカードだけ */
+  tones: ReadonlyMap<string, Tone>;
   /** 結末へ直行するので、もう一度選んで確かめる選択肢（カード id → 言葉） */
   confirm: ReadonlyMap<string, readonly string[]>;
   /** 確かめるときに読み上げる文（`{label}` に言葉が入る） */
@@ -92,6 +99,7 @@ export function parseStage(raw: unknown, flow: Flow): Stage {
 
   const cards = record(stage.cards, "stage.json の cards");
   const scenes = new Map<string, number>();
+  const tones = new Map<string, Tone>();
   const confirm = new Map<string, readonly string[]>();
   for (const id of range) {
     if (!flow.cards.has(id)) fail("stage.json の range", `「${id}」が flow.json にない`);
@@ -100,6 +108,11 @@ export function parseStage(raw: unknown, flow: Flow): Stage {
     const scene = number(card.scene, `${where}.scene`);
     if (card.confirm !== undefined) confirm.set(id, strings(card.confirm, `${where}.confirm`));
     if (!ambience.has(scene)) fail(where, `場面 ${scene} の環境音（ambience）がない`);
+    if (card.tone !== undefined) {
+      const tone = string(card.tone, `${where}.tone`);
+      if (!isTone(tone)) fail(`${where}.tone`, `知らない意味「${tone}」（${TONES.join("・")}）`);
+      else tones.set(id, tone);
+    }
     scenes.set(id, scene);
   }
   const confirmPrompt = string(stage.confirmPrompt, "stage.json の confirmPrompt");
@@ -109,6 +122,7 @@ export function parseStage(raw: unknown, flow: Flow): Stage {
     range,
     oldName: string(stage.oldName, "stage.json の oldName"),
     scenes,
+    tones,
     confirm,
     confirmPrompt,
     ambience,

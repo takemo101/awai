@@ -37,9 +37,9 @@ flowchart TD
 | `packages/story` | `loadStory`：分岐・台本（Markdown）・語彙・場面の見た目を読み込みの境界で一度だけ検査し、カードごとの台詞・選択肢・次のカード・声の id を返す | 音・時間・UI・DOM | 実装済み。ink（F13）への差し替えは、この入口の中で行う（[ADR-0008](decisions/0008-session-runtime-and-story-module.md)） |
 | `packages/audio` | `createMixer`（バスごとの経路・残響・定位・環境音・ダッキング・合図・音量の上限・リミッター・スペクトル）・`openMic`・`clipSource`（試験用） | 物語・選択の判断・役の知識（経路の表は呼び出し側が渡す） | 実装済み。IR の畳み込みと先読みは、計画 |
 | `packages/runtime` | `createSession`：場面の切り替え・台詞・選択肢の読み上げ・声の窓・読み直し・一時停止・飛ばす（XState）。`createVoice`・`calibrate`。**時間の調停役** | 描画・DOM・エンジンの読み込み | 実装済み（[ADR-0008](decisions/0008-session-runtime-and-story-module.md)） |
-| `packages/visuals` | `mount(canvas, signals, options)`：音の信号を受けて描く（WebGL2 のシェーダー）。光の変化の上限（N4） | ゲームの状態・判断・DOM の操作 UI | 実装済み |
+| `packages/visuals` | `mount(canvas, signals, options)`：音の信号を受けて描く（WebGL2 のシェーダー）。場面の切り替えの見せ方（前後の `tone` から選ぶ：[ADR-0009](decisions/0009-scene-tone-drives-transitions.md)）。光の変化の上限（N4） | ゲームの状態・判断・DOM の操作 UI | 実装済み |
 | `apps/web` | 画面（Svelte 5）：準備・ゲーム画面・設定・終了・対応外。音・認識・物語・進行の**組み立て**（`controller.svelte.ts`）。開発用の収録ページ（`rec.html`） | 進行・認識・照合の判断 | 実装済み（配信者の物語の前半） |
-| `scenarios/<名前>/` | 分岐（`flow.json`）・台本（`script/*.md`）・語彙（`vocabulary.json`）・場面の見た目と範囲（`stage.json`） | コード | 配信者の物語 |
+| `scenarios/<名前>/` | 分岐（`flow.json`）・台本（`script/*.md`）・語彙（`vocabulary.json`）・場面の見た目・意味（`tone`）と範囲（`stage.json`） | コード | 配信者の物語 |
 | `tools/` | 声の生成（`gen-voices.ts`）・素材のリンク（`setup-web-assets.sh`）・rikai からの書き出し（`export-rikai-story.ts`） | 実行時の処理 | シナリオの検査の入口（`scenario:check`）は、計画（いまは `loadStory` のテスト） |
 
 ### リポジトリの配置

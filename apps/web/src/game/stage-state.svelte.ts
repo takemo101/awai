@@ -13,7 +13,7 @@ export interface StageDeps {
   note(entry: string): void;
   mode(): TextMode;
   reducedMotion: boolean;
-  showScene(scene: number): void;
+  showScene(scene: number, tone: SessionView["tone"]): void;
   /** 物語が終わった（または、続けられなくなった） */
   finished(view: SessionView): void;
 }
@@ -30,6 +30,7 @@ export function createStage(deps: StageDeps) {
   let hint = $state("");
   let listeningHint = "";
   let scene: number | null = null;
+  let tone: SessionView["tone"] = null;
   let commentCount = 0;
   let captionTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -82,10 +83,11 @@ export function createStage(deps: StageDeps) {
   const onView = (next: SessionView) => {
     const previous = view?.phase;
     view = next;
-    if (next.scene !== null && next.scene !== scene) {
+    // 浮かんでいるコメントは消さない：切り替わりの間も、自分の動きでぼけて消える
+    if (next.scene !== null && (next.scene !== scene || next.tone !== tone)) {
       scene = next.scene;
-      deps.showScene(scene);
-      comments = [];
+      tone = next.tone;
+      deps.showScene(scene, tone);
       dropCaption();
     }
     hint = hintFor(next);

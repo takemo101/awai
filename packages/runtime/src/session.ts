@@ -9,8 +9,8 @@ export interface SessionView {
   paused: boolean;
   /** 表示する場面（視覚の番号） */
   scene: number | null;
-  /** 場面の切り替えの暗転 */
-  dark: boolean;
+  /** 場面の意味（切り替えの見せ方に使う） */
+  tone: CardView["tone"];
   /** 選択肢が出ている間の言葉（選んだあとの確認の間も含む） */
   choices: readonly string[] | null;
   /** 読み上げ中の選択肢 */
@@ -65,7 +65,7 @@ function viewOf(s: Snapshot): SessionView {
     phase,
     paused,
     scene: c.scene,
-    dark: c.dark,
+    tone: c.tone,
     choices: playing ? c.choices : null,
     reading: playing ? c.reading : null,
     picked: playing ? c.picked : null,

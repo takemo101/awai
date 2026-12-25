@@ -1,5 +1,6 @@
 import { BINS, Reactive, type ReactiveFrame } from "./reactive";
-import { FEED, FRAG, POST, VERT } from "./shader";
+import { BLEND, FEED, FRAG, POST, VERT } from "./shader";
+import { type Tone, TRANSITIONS, type TransitionKind, transitionFor } from "./transition";
 
 /** 画面効果が受け取る音の信号。ゲームの状態は渡さない（N3） */
 export interface Signals {
@@ -10,32 +11,36 @@ export interface Signals {
 }
 
 export interface Visual {
-  setScene(scene: number): void;
+  /** 場面を替える。見せ方は、前後の tone の違いで決まる（transition.ts） */
+  setScene(scene: number, tone: Tone | null): void;
   /** フレームの描画の平均（ms）を、直近 1 秒ごとに知らせる */
   onFrameStats(cb: (avgMs: number) => void): void;
   dispose(): void;
 }
 
-/** 場面ごとの仕上げ：光の尾（decay 0 で尾なし）・にじみ・放射光・色収差。 */
+/** 場面ごとの、中心の輪の半径（輪のない場面は 0）と、仕上げ：光の尾（decay 0 で尾なし）・にじみ・放射光・色収差。 */
 interface Look {
+  ring: number;
   decay: number;
   bloom: number;
   streak: number;
   ab: number;
 }
 const LOOK: Record<number, Look> = {
-  0: { decay: 0.9, bloom: 0.36, streak: 0.5, ab: 0.002 },
-  1: { decay: 0.925, bloom: 0.34, streak: 0.4, ab: 0.003 },
-  2: { decay: 0.88, bloom: 0.36, streak: 0.3, ab: 0.002 },
-  3: { decay: 0.55, bloom: 0.3, streak: 0.1, ab: 0.002 },
-  4: { decay: 0.45, bloom: 0.25, streak: 0.05, ab: 0.001 },
-  5: { decay: 0.9, bloom: 0.38, streak: 0.4, ab: 0.002 },
-  6: { decay: 0.93, bloom: 0.6, streak: 0.9, ab: 0.002 },
-  7: { decay: 0.9, bloom: 0.45, streak: 0.45, ab: 0.003 },
-  8: { decay: 0.85, bloom: 0.6, streak: 0, ab: 0.001 },
-  9: { decay: 0, bloom: 0.15, streak: 0, ab: 0 },
+  0: { ring: 0.2, decay: 0.9, bloom: 0.36, streak: 0.5, ab: 0.002 },
+  1: { ring: 0.16, decay: 0.925, bloom: 0.34, streak: 0.4, ab: 0.003 },
+  2: { ring: 0.105, decay: 0.88, bloom: 0.36, streak: 0.3, ab: 0.002 },
+  3: { ring: 0.19, decay: 0.55, bloom: 0.3, streak: 0.1, ab: 0.002 },
+  4: { ring: 0.12, decay: 0.45, bloom: 0.25, streak: 0.05, ab: 0.001 },
+  5: { ring: 0.09, decay: 0.9, bloom: 0.38, streak: 0.4, ab: 0.002 },
+  6: { ring: 0.2, decay: 0.93, bloom: 0.6, streak: 0.9, ab: 0.002 },
+  7: { ring: 0.2, decay: 0.9, bloom: 0.45, streak: 0.45, ab: 0.003 },
+  8: { ring: 0, decay: 0.85, bloom: 0.6, streak: 0, ab: 0.001 },
+  9: { ring: 0, decay: 0, bloom: 0.15, streak: 0, ab: 0 },
 };
-const STILL: Look = { decay: 0, bloom: 0.35, streak: 0, ab: 0 }; // 視差効果を減らす設定：尾・放射光・ずれなし
+const UNKNOWN: Look = { ring: 0, decay: 0, bloom: 0.35, streak: 0, ab: 0 };
+const lookOf = (scene: number): Look => LOOK[scene] ?? UNKNOWN;
+const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 
 function compile(gl: WebGL2RenderingContext, type: number, src: string): WebGLShader {
   const s = gl.createShader(type);
@@ -74,6 +79,7 @@ export function mount(canvas: HTMLCanvasElement, signals: Signals, options: { re
   const progScene = link(gl, vs, FRAG);
   const progFeed = link(gl, vs, FEED);
   const progPost = link(gl, vs, POST);
+  const progBlend = link(gl, vs, BLEND);
   const buf = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, buf);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -97,6 +103,15 @@ export function mount(canvas: HTMLCanvasElement, signals: Signals, options: { re
     treb: uni(progScene, "uTreb"),
     pulse: uni(progScene, "uPulse"),
     motion: uni(progScene, "uMotion"),
+    ring: uni(progScene, "uRing"),
+  };
+  const B = {
+    from: uni(progBlend, "uFrom"),
+    to: uni(progBlend, "uTo"),
+    res: uni(progBlend, "uRes"),
+    k: uni(progBlend, "uK"),
+    kind: uni(progBlend, "uKind"),
+    ring: uni(progBlend, "uRing"),
   };
   const F = {
     scene: uni(progFeed, "uScene"),
@@ -120,6 +135,8 @@ export function mount(canvas: HTMLCanvasElement, signals: Signals, options: { re
   let rtW = 2;
   let rtH = 2;
   let sceneRT: Target | null = null;
+  // 切り替えの間だけ使う：前の場面と次の場面を別々に描いて、重ねて sceneRT にする
+  let blendRT: { from: Target; to: Target } | null = null;
   // 光の尾は、2 枚を交互に読み書きする
   let feed: { read: Target; write: Target } | null = null;
 
@@ -149,19 +166,14 @@ export function mount(canvas: HTMLCanvasElement, signals: Signals, options: { re
   };
   const freeTargets = () => {
     freeTarget(sceneRT);
+    freeTarget(blendRT?.from ?? null);
+    freeTarget(blendRT?.to ?? null);
     freeTarget(feed?.read ?? null);
     freeTarget(feed?.write ?? null);
   };
-  const clearFeed = () => {
-    if (!feed) return;
-    gl.clearColor(0, 0, 0, 1);
-    for (const t of [feed.read, feed.write]) {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
-      gl.clear(gl.COLOR_BUFFER_BIT);
-    }
-  };
-
   let scene = 0;
+  let tone: Tone | null = null;
+  let transition: { from: number; kind: TransitionKind; start: number } | null = null;
   let sceneStart = performance.now();
   const calm: ReactiveFrame = {
     bins: new Float32Array(BINS),
@@ -198,12 +210,31 @@ export function mount(canvas: HTMLCanvasElement, signals: Signals, options: { re
       rtH = nh;
       freeTargets();
       sceneRT = makeTarget(false);
+      blendRT = { from: makeTarget(true), to: makeTarget(true) };
       feed = { read: makeTarget(true), write: makeTarget(true) };
     }
   };
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
   resize();
+
+  const drawScene = (target: Target, id: number, fade: number, f: ReactiveFrame, time: number) => {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
+    gl.useProgram(progScene);
+    gl.uniform2f(S.res, rtW, rtH);
+    gl.uniform1f(S.time, time);
+    gl.uniform1f(S.level, f.level);
+    gl.uniform1i(S.scene, id);
+    gl.uniform1f(S.fade, fade);
+    gl.uniform1f(S.ring, lookOf(id).ring);
+    gl.uniform1fv(S.spec, f.bins);
+    gl.uniform1f(S.bass, f.bass);
+    gl.uniform1f(S.mid, f.mid);
+    gl.uniform1f(S.treb, f.treble);
+    gl.uniform1f(S.pulse, f.pulse);
+    gl.uniform1f(S.motion, reduceMotion ? 0 : 1);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  };
 
   const t0 = performance.now();
   let last = t0;
@@ -220,31 +251,50 @@ export function mount(canvas: HTMLCanvasElement, signals: Signals, options: { re
       acc = 0;
       frames = 0;
     }
-    if (!sceneRT || !feed) {
+    if (!sceneRT || !blendRT || !feed) {
       raf = requestAnimationFrame(frame);
       return;
     }
     const f = reduceMotion ? calm : react(); // 視差効果を減らす設定：声に反応させない
-    const look = reduceMotion ? STILL : (LOOK[scene] ?? STILL);
     const time = reduceMotion ? 3 : (now - t0) / 1000;
     const motion = reduceMotion ? 0 : 1;
+    const fade = reduceMotion ? 1 : Math.min(1, (now - sceneStart) / 6000);
 
-    // 1) 場面
-    gl.bindFramebuffer(gl.FRAMEBUFFER, sceneRT.fbo);
+    const spec = transition && TRANSITIONS[transition.kind];
+    const k = transition && spec ? Math.min(1, (now - transition.start) / spec.ms) : 1;
+    if (k >= 1) transition = null;
+    const to = lookOf(scene);
+    const from = transition ? lookOf(transition.from) : to;
+
+    // 1) 場面（切り替えの間は、前と次を描いて、重ねる）
     gl.viewport(0, 0, rtW, rtH);
-    gl.useProgram(progScene);
-    gl.uniform2f(S.res, rtW, rtH);
-    gl.uniform1f(S.time, time);
-    gl.uniform1f(S.level, f.level);
-    gl.uniform1i(S.scene, scene);
-    gl.uniform1f(S.fade, reduceMotion ? 1 : Math.min(1, (now - sceneStart) / 6000));
-    gl.uniform1fv(S.spec, f.bins);
-    gl.uniform1f(S.bass, f.bass);
-    gl.uniform1f(S.mid, f.mid);
-    gl.uniform1f(S.treb, f.treble);
-    gl.uniform1f(S.pulse, f.pulse);
-    gl.uniform1f(S.motion, motion);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (!transition || !spec) {
+      drawScene(sceneRT, scene, fade, f, time);
+    } else {
+      drawScene(blendRT.from, transition.from, 1, f, time);
+      drawScene(blendRT.to, scene, fade, f, time);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, sceneRT.fbo);
+      gl.useProgram(progBlend);
+      [blendRT.from, blendRT.to].forEach((t, unit) => {
+        gl.activeTexture(gl.TEXTURE0 + unit);
+        gl.bindTexture(gl.TEXTURE_2D, t.tex);
+        if (spec.blur) gl.generateMipmap(gl.TEXTURE_2D);
+      });
+      gl.uniform1i(B.from, 0);
+      gl.uniform1i(B.to, 1);
+      gl.uniform2f(B.res, rtW, rtH);
+      gl.uniform1f(B.k, k);
+      gl.uniform1i(B.kind, spec.id);
+      const join = spec.joinRing && from.ring > 0 && to.ring > 0;
+      gl.uniform2f(B.ring, join ? from.ring : 0, join ? to.ring : 0);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+
+    // 仕上げの強さも、前から次へなめらかに移す（動きを減らす設定：尾・放射光・ずれなし）
+    const decay = reduceMotion ? 0 : mix(from.decay, to.decay, k);
+    const bloom = reduceMotion ? UNKNOWN.bloom : mix(from.bloom, to.bloom, k);
+    const streak = reduceMotion ? 0 : mix(from.streak, to.streak, k);
+    const ab = reduceMotion ? 0 : mix(from.ab, to.ab, k);
 
     // 2) 光の尾：前のフレームを、少し広げて回して薄めて、いまの場面と重ねる
     const { read, write } = feed;
@@ -257,9 +307,9 @@ export function mount(canvas: HTMLCanvasElement, signals: Signals, options: { re
     gl.uniform1i(F.scene, 0);
     gl.uniform1i(F.prev, 1);
     gl.uniform2f(F.res, rtW, rtH);
-    gl.uniform1f(F.decay, look.decay + 0.03 * f.level * (look.decay > 0 ? 1 : 0));
-    gl.uniform1f(F.zoom, look.decay > 0 ? 0.994 - 0.006 * f.pulse : 1);
-    gl.uniform1f(F.rot, look.decay > 0 ? 0.0012 + 0.002 * f.mid : 0);
+    gl.uniform1f(F.decay, decay > 0 ? decay + 0.03 * f.level : 0);
+    gl.uniform1f(F.zoom, decay > 0 ? 0.994 - 0.006 * f.pulse : 1);
+    gl.uniform1f(F.rot, decay > 0 ? 0.0012 + 0.002 * f.mid : 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, write.tex);
@@ -272,9 +322,9 @@ export function mount(canvas: HTMLCanvasElement, signals: Signals, options: { re
     gl.uniform1i(P.tex, 0);
     gl.uniform2f(P.res, canvas.width, canvas.height);
     gl.uniform1f(P.time, time);
-    gl.uniform1f(P.bloom, look.bloom * (1 + 0.5 * f.pulse * motion));
-    gl.uniform1f(P.streak, look.streak * (0.6 + 0.8 * f.level) * motion);
-    gl.uniform1f(P.ab, look.ab * (1 + 2 * f.pulse) * motion);
+    gl.uniform1f(P.bloom, bloom * (1 + 0.5 * f.pulse * motion));
+    gl.uniform1f(P.streak, streak * (0.6 + 0.8 * f.level) * motion);
+    gl.uniform1f(P.ab, ab * (1 + 2 * f.pulse) * motion);
     gl.uniform1f(P.grain, 0.008);
     gl.uniform1f(P.vig, 0.45);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -284,10 +334,13 @@ export function mount(canvas: HTMLCanvasElement, signals: Signals, options: { re
   raf = requestAnimationFrame(frame);
 
   return {
-    setScene(s) {
+    setScene(s, nextTone) {
+      if (s === scene && nextTone === tone) return;
+      const now = performance.now();
+      transition = { from: scene, kind: transitionFor(tone, nextTone, reduceMotion), start: now };
       scene = s;
-      sceneStart = performance.now();
-      clearFeed();
+      tone = nextTone;
+      sceneStart = now;
     },
     onFrameStats(cb) {
       statsCb = cb;
@@ -297,8 +350,9 @@ export function mount(canvas: HTMLCanvasElement, signals: Signals, options: { re
       observer.disconnect();
       freeTargets();
       sceneRT = null;
+      blendRT = null;
       feed = null;
-      for (const p of [progScene, progFeed, progPost]) gl.deleteProgram(p);
+      for (const p of [progScene, progFeed, progPost, progBlend]) gl.deleteProgram(p);
       gl.deleteShader(vs);
       gl.deleteBuffer(buf);
     },

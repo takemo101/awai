@@ -1,4 +1,6 @@
 // GLSL の見本（spikes/visuals/index.html）のシェーダーを、そのまま移したもの。場面は uScene（0〜9）で選ぶ。
+import { TRANSITIONS } from "./transition";
+
 export const VERT = `#version 300 es
   in vec2 a; out vec2 vUv;
   void main(){ vUv = a*0.5+0.5; gl_Position = vec4(a,0.,1.); }`;
@@ -7,6 +9,8 @@ export const FRAG = `#version 300 es
   precision highp float;
   in vec2 vUv; out vec4 outc;
   uniform vec2 uRes; uniform float uTime; uniform float uLevel; uniform int uScene; uniform float uFade;
+  // 中心の輪の半径（場面ごとの値は visual.ts の表。切り替えで輪をつなぐのに使う）
+  uniform float uRing;
   // 音への反応：スペクトル（低い声が下、高い声が上。左右対称）・帯域・きっかけ・動きを許すか（視差効果を減らす設定なら 0）
   uniform float uSpec[32]; uniform float uBass; uniform float uMid; uniform float uTreb; uniform float uPulse; uniform float uMotion;
 
@@ -76,7 +80,7 @@ export const FRAG = `#version 300 es
     vec3 col = vec3(0.);
     if(sc==0){ // 配信：暖色の輪が呼吸
       float breath = .5+.5*sin(t*.9);
-      float r = .20 + .012*breath + .03*lv;
+      float r = uRing + .012*breath + .03*lv;
       vec2 f = ringField(p, r, .006+.004*lv, .035+.05*lv, t);
       vec3 warm = mix(vec3(1.0,.72,.38), vec3(1.,.92,.8), uTreb*uMotion);   // 高い声のとき、白く
       col += warm*(f.x*(.55+.3*lv) + f.y*(.16+.22*lv));
@@ -91,18 +95,18 @@ export const FRAG = `#version 300 es
         vec2 f = ringPlain(q, .10+ph*.65, .004+ph*.006, .02, t+float(i));
         col += vec3(.9,.92,1.)*(f.x*.6+f.y*.10)*(1.-ph);
       }
-      vec2 c = ringField(p, .16, .004, .03+.04*lv, t);
+      vec2 c = ringField(p, uRing, .004, .03+.04*lv, t);
       col += vec3(.95,.95,1.)*(c.x*.7+c.y*.2);
-      col += halo(p, .16, vec3(.85,.9,1.), .8);
+      col += halo(p, uRing, vec3(.85,.9,1.), .8);
     } else if(sc==2){ // 選択：小さな輪が「聞いている」
-      float r = .105 + .004*sin(t*1.3);
+      float r = uRing + .004*sin(t*1.3);
       vec2 f = ringField(p, r, .004, .01, t);
       col += vec3(1.,.9,.7)*(f.x*.6+f.y*.20);
       col += vec3(.04,.03,.02);
       col += vec3(1.,.9,.7)*.05*exp(-abs(p.y+.33)*26.) * smoothstep(.5,0.,abs(p.x));
       col += halo(p, r, vec3(1.,.9,.7), .7);
     } else if(sc==3){ // 記憶：炎上の夜（色は後段で褪せさせる）
-      float r = .19 + .01*sin(t*.4);
+      float r = uRing + .01*sin(t*.4);
       vec2 f = ringField(p, r, .006, .06, t*.5);
       col += vec3(.9,.8,.65)*(f.x*.4+f.y*.12);
       col += vec3(.07,.05,.04)*exp(-length(p)*2.);
@@ -114,13 +118,13 @@ export const FRAG = `#version 300 es
       col += vec3(.45,.6,.75)*grid*.07*flick;
       float band = exp(-pow((p.y-.36)/.012, 2.)) * smoothstep(.9,.0,abs(p.x));
       col += vec3(.75,.88,1.)*band*.35*flick;
-      vec2 f = ringField(p, .12, .003, .025, t);
+      vec2 f = ringField(p, uRing, .003, .025, t);
       col += vec3(.8,.9,1.)*(f.x*.12+f.y*.03)*(.35+lv*1.2);
       col += vec3(.02,.03,.05);
     } else if(sc==5){ // 山場：輪だけ
-      vec2 f = ringField(p, .09+.01*lv, .004, .02, t);
+      vec2 f = ringField(p, uRing+.01*lv, .004, .02, t);
       col += vec3(.95,.9,.85)*(f.x*.5+f.y*.14);
-      col += halo(p, .09+.01*lv, vec3(.95,.9,.85), .8);
+      col += halo(p, uRing+.01*lv, vec3(.95,.9,.85), .8);
     } else if(sc==6){ // 成功の結末：朝の光
       float ang = atan(p.y, p.x+.0001);
       float rays = fbm(vec2(ang*3.+t*.05, length(p)*1.5-t*.04));
@@ -128,17 +132,17 @@ export const FRAG = `#version 300 es
       float k = smoothstep(.0,1.,uFade);
       col += vec3(1.,.8,.5)*pow(rays,2.)*.35*k*smoothstep(.9,0.,length(p-vec2(0.,-.55)));
       col += vec3(1.,.72,.40)*.28*exp(-length(p-vec2(0.,-.5))*1.6)*k;
-      vec2 f = ringField(p, .20+.05*k, .005, .03, t);
+      vec2 f = ringField(p, uRing+.05*k, .005, .03, t);
       col += vec3(1.,.9,.7)*(f.x*.7+f.y*.2);
       col += vec3(1.,.9,.7)*dust(p+vec2(0.,t*.01),t,.10)*.5*k;
-      col += halo(p, .20+.05*k, vec3(1.,.9,.7), 1.1*k);
+      col += halo(p, uRing+.05*k, vec3(1.,.9,.7), 1.1*k);
     } else if(sc==7){ // 作った声：ピンクの破線の輪
       float ang = atan(p.y, p.x) + t*.35;
       float dash = smoothstep(.15,.25, abs(sin(ang*9.)));
-      vec2 f = ringField(p, .20, .006, .01, t);
+      vec2 f = ringField(p, uRing, .006, .01, t);
       col += vec3(1.,.35,.65)*(f.x*dash*.9 + f.y*.18);
       col += vec3(.20,.03,.10)*exp(-length(p)*1.4);
-      col += halo(p, .20, vec3(1.,.35,.65), .8);
+      col += halo(p, uRing, vec3(1.,.35,.65), .8);
     } else if(sc==8){ // 閉じた部屋：暗転と、遠くの通知の点
       col += vec3(.012,.012,.02);
       for(int i=0;i<4;i++){
@@ -208,6 +212,63 @@ export const FRAG = `#version 300 es
       col += (hash(uv*uRes + floor(t*24.)) - .5) * .012;       // 薄いフィルムの粒
     }
     outc = vec4(max(col, 0.), 1.);   // 線形のまま。ビネット・ブルーム・トーンマップは、あとの段（POST）
+  }`;
+
+// 切り替え：前の場面と次の場面の絵を、重ね方を変えて合わせる（uK は 0→1。0 で前の絵、1 で次の絵と一致する）
+export const BLEND = `#version 300 es
+  precision highp float;
+  in vec2 vUv; out vec4 outc;
+  uniform sampler2D uFrom; uniform sampler2D uTo;
+  uniform vec2 uRes; uniform float uK; uniform int uKind;
+  uniform vec2 uRing;   // 前・次の輪の半径。0 なら、つながない
+  const float PI = 3.14159265;
+
+  vec3 at(sampler2D s, vec2 uv){ return textureLod(s, uv, 0.).rgb; }
+  // ぼかし：半径 r（画面の高さを 1 とする）の円を、縮小版から拾う
+  vec3 soft(sampler2D s, vec2 uv, float r){
+    if(r < .001) return at(s, uv);
+    float lod = log2(max(r*uRes.y*.3, 1.));
+    vec3 c = vec3(0.);
+    for(int i=0;i<12;i++){
+      float a = float(i)*2.39996; float d = sqrt((float(i)+.5)/12.)*r;
+      c += textureLod(s, uv + vec2(cos(a)*uRes.y/uRes.x, sin(a))*d, lod).rgb;
+    }
+    return c/12.;
+  }
+
+  void main(){
+    vec2 uv = vUv;
+    vec2 c = uv - .5;
+    float k = uK;
+    float e = smoothstep(0., 1., k);
+    vec2 uvA = uv, uvB = uv;
+    if(uRing.x > 0. && uRing.y > 0.){       // 前後の輪が、同じ半径に重なるように、絵を拡げ縮める
+      float r = mix(uRing.x, uRing.y, e);
+      uvA = .5 + c*(uRing.x/r); uvB = .5 + c*(uRing.y/r);
+    }
+    vec3 col;
+    if(uKind == ${TRANSITIONS.memoryIn.id}){
+      vec2 p = c*vec2(uRes.x/uRes.y, 1.)/min(uRes.x/uRes.y, 1.);
+      float len = max(length(p), .001);
+      float ripple = sin(len*38. - k*24.)*.035*sin(k*PI)*smoothstep(0., .12, len);
+      vec2 ua = .5 + c*(1. + k*k*2.5) + c/len*ripple;
+      float inside = 1. - smoothstep(.22, .5, length(ua - .5));   // 縮む絵の端は、丸くぼかす（四角い枠を見せない）
+      vec3 a = at(uFrom, ua) * mix(1., inside, smoothstep(0., .25, k));
+      a = mix(a, vec3(dot(a, vec3(.3,.55,.15))), e);          // 色が抜ける
+      col = a*(1. - smoothstep(.35, .75, k)) + at(uTo, uv + c/len*ripple)*smoothstep(.45, 1., k);
+      col *= 1. - .25*sin(k*PI)*(.5 + .5*sin(uv.y*uRes.y*1.6));  // 走査線
+    } else if(uKind == ${TRANSITIONS.memoryOut.id}){
+      col = soft(uFrom, uv, .05*k)*(1. - smoothstep(.15, .6, k))
+          + soft(uTo, uv, .07*(1.-k)*(1.-k))*smoothstep(.1, .75, k);
+    } else if(uKind == ${TRANSITIONS.dawn.id}){
+      float front = mix(-.4, 1.5, e);
+      float y = uv.y + c.x*c.x*.7;                             // 中央が先に昇る、弧の形の前線
+      col = mix(at(uFrom, uvA), at(uTo, uvB), 1. - smoothstep(front-.35, front+.15, y));
+      col += vec3(1.,.74,.42)*.09*exp(-pow((y-front+.1)/.22, 2.))*sin(k*PI);
+    } else {                                                   // morph・fade
+      col = mix(at(uFrom, uvA), at(uTo, uvB), e);
+    }
+    outc = vec4(col, 1.);
   }`;
 
 // 残響：前のフレームを、少しずつ外へ広げ・回し・ぼかして、薄く消しながら、いまの場面と重ねる（光の尾）
