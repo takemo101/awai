@@ -174,7 +174,7 @@ scenarios/<name>/
 - **検証ファイルを `verified_by` に結ぶときは、頻繁に編集しないファイルにする**（内容のハッシュで固定され、変えると `ael lock` の受け入れが要る）。決定性のように、契約が変わるときだけ直すテストは、専用のファイルに分ける（`determinism.test.ts`）。
 - 2026-12-14：`apps/web` は、`.svelte` を解析できず、画面の層で、守りたい境界が（いまは）ないので、`[ael] ignore` に `apps/**` を足した（試用の範囲の外）。
 - 2026-12-14：`packages/recognition` ができたので、`recognition` を足した（所有と `browser_stack` の禁止だけ）。パッケージを足すたびに、所有の宣言が要る（足さないと `bind/unowned-file`）。
-- 2026-12-25：`story`・`audio`・`runtime`・`visuals` を足した（所有と、`story` の `browser_stack` の禁止）。
+- 2026-12-25：`story`・`audio`・`runtime`・`visuals` を足した（所有と、`story` の `browser_stack` の禁止）。開発用のスクリプト（`tools/**`）は `[ael] ignore` に入れた。
 - 2026-12-14：`packages/recognition-engines` ができたので、`recognition_engines`（所有だけ）を足し、`harness/**` を `[ael] ignore` に足した。
 - **`.ael/` を編集した作業ツリーでは、コミットするまで `ael check` が `model/readonly-spec` で落ちる**（基準は HEAD）。`but commit` は、`git -c ael.architect=true` の受け入れの印を付けないため、コミットが、そのまま受け入れになる。`.ael/` の変更は、利用者が、コミットの差分を見て確かめる。
 
