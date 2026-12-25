@@ -10,6 +10,7 @@
 | [vocabulary.json](vocabulary.json) | 選択肢の言葉ごとの、声の認識の語彙。範囲の選択肢に語彙がなければ、読み込みで失敗する |
 | [design-notes.md](design-notes.md) | 設定・役の割り当て・選択肢の言葉・変数・長さの見積もり・配慮・未決 |
 | [music-plan.md](music-plan.md) | 音楽の置き場所の案（曲は、あとで足す。成功の結末に、エンディングテーマ） |
+| [sound-list.md](sound-list.md) | 必要な音の一覧（曲・環境音・効果音・加工と、用意の仕方・優先） |
 | [SOURCE.json](SOURCE.json) | 書き出した rikai の資料と、ページごとの版 |
 
 ## 台本の条件の書き方
