@@ -15,6 +15,10 @@ const route: Record<Role, { gainDb: number; muffled: boolean }> = {
 
 const db = (x: number) => 10 ** (x / 20);
 
+/** 選択肢の読み上げの残響：長さと、直接音に対する混ぜ具合。 */
+const REVERB_SECONDS = 1.4;
+const REVERB_WET = 0.28;
+
 /** 場面ごとの環境音（ノイズの帯域と音量）。曲は、あとで足す。 */
 export interface Ambience {
   freq: number;
@@ -47,13 +51,21 @@ export class StageAudio {
     for (const [role, r] of Object.entries(route) as [Role, (typeof route)[Role]][]) {
       const bus = this.ctx.createGain();
       bus.gain.value = db(r.gainDb);
+      let out: AudioNode = bus;
       if (r.muffled) {
         const lp = this.ctx.createBiquadFilter();
         lp.type = "lowpass";
         lp.frequency.value = 2400;
-        bus.connect(lp).connect(this.master);
-      } else {
-        bus.connect(this.master);
+        out = bus.connect(lp);
+      }
+      out.connect(this.master);
+      // 選択肢の読み上げは、少しだけ響かせる（左右の定位は、響きにも残る）
+      if (role === "選択") {
+        const reverb = this.ctx.createConvolver();
+        reverb.buffer = this.reverbImpulse(REVERB_SECONDS);
+        const wet = this.ctx.createGain();
+        wet.gain.value = REVERB_WET;
+        out.connect(reverb).connect(wet).connect(this.master);
       }
       bus.connect(this.viz); // こもらせる前の音を、解析へ（出力にはつながない）
       this.buses.set(role, bus);
@@ -77,6 +89,16 @@ export class StageAudio {
     src.start();
   }
 
+  /** 残響のインパルス応答：左右で別の雑音を、指数で減衰させる（seconds で −60dB）。 */
+  private reverbImpulse(seconds: number): AudioBuffer {
+    const ir = this.ctx.createBuffer(2, Math.ceil(this.ctx.sampleRate * seconds), this.ctx.sampleRate);
+    for (let ch = 0; ch < ir.numberOfChannels; ch++) {
+      const d = ir.getChannelData(ch);
+      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * 10 ** ((-3 * i) / d.length);
+    }
+    return ir;
+  }
+
   async resume(): Promise<void> {
     if (this.ctx.state !== "running") await this.ctx.resume();
   }
@@ -96,8 +118,8 @@ export class StageAudio {
     this.buffers.set(id, await this.ctx.decodeAudioData(await res.arrayBuffer()));
   }
 
-  /** 声を鳴らして、終わる（または飛ばされる）まで待つ。 */
-  play(role: Role, id: string): Promise<void> {
+  /** 声を鳴らして、終わる（または飛ばされる）まで待つ。at は左右の位置（−1〜1）。省くと中央（コメントは毎回ずらす）。 */
+  play(role: Role, id: string, at?: number): Promise<void> {
     const buf = this.buffers.get(id);
     if (!buf) throw new Error(`読み込んでいない音声：${id}`);
     const bus = this.buses.get(role);
@@ -105,7 +127,7 @@ export class StageAudio {
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
     const pan = this.ctx.createStereoPanner();
-    pan.pan.value = role === "C" ? (Math.random() - 0.5) * 0.9 : 0;
+    pan.pan.value = at ?? (role === "C" ? (Math.random() - 0.5) * 0.9 : 0);
     src.connect(pan).connect(bus);
     const { promise, resolve } = Promise.withResolvers<void>();
     src.onended = () => {

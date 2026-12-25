@@ -41,3 +41,9 @@ export function clipId(role: Role, text: string, rate: number): string {
 
 export const clipOf = (l: Line): string => clipId(l.role, l.text, rateFor(l.role, l.dir));
 export const choiceClip = (label: string): string => clipId("選択", label, roleVoice["選択"].rate);
+
+/** 選択肢の読み上げの端の位置。真横（±1）は、ヘッドホンで片耳だけになるので、少し内側にする。 */
+const PAN_EDGE = 0.85;
+
+/** 選択肢の読み上げの左右の位置：先頭が左・末尾が右で、あいだは均等（1 つなら中央）。 */
+export const choicePan = (index: number, count: number): number => (count < 2 ? 0 : ((index / (count - 1)) * 2 - 1) * PAN_EDGE);

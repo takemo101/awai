@@ -1,7 +1,7 @@
 import { cardOf, choicesOf, flow, nextOf, SLICE, START } from "../flow";
 import { placeComment } from "../layout";
-import { choiceClip, clipOf, roleGapMs } from "../roles";
-import { applicable, type Cue, type Line, parseScript, splitAtChoice } from "../script";
+import { choiceClip, choicePan, clipOf, roleGapMs } from "../roles";
+import { applicable, type Cue, type Line, parseScript, type Role, splitAtChoice } from "../script";
 import { interpret, voiceOptions } from "../voice";
 import { Mic, WavFrameSource, type FrameSource } from "../../../drama/src/web/mic";
 import { Reactive } from "../reactive";
@@ -12,7 +12,7 @@ import { initSetup } from "./setup";
 import { createVisual } from "./visual";
 
 type TextMode = "none" | "abstract" | "full";
-const MODE_NAME: Record<TextMode, string> = { none: "なし", abstract: "抽象", full: "全文" };
+
 
 /** 世間の声：励ましも中傷も、上司・同僚・事務所の声も、同じ見え方（ぼかしのコメント）にする。 */
 const VOICES_OF_THE_PUBLIC: ReadonlySet<string> = new Set(["C", "上司", "同僚", "事務所"]);
@@ -27,6 +27,10 @@ const AMBIENCE: Record<number, Ambience> = {
   4: { freq: 2600, gain: 0.03 },
   5: { freq: 300, gain: 0.015 },
 };
+
+/** 場面（カード）の切れ目の間。終わったあとの余韻と、次の台詞の前に環境音だけを聞かせる前置き（BGM を入れる場所）。 */
+const SCENE_TAIL_MS = 1500;
+const SCENE_LEAD_MS = 3000;
 
 /** 選択のたびに、声の窓を開く道具（声が使えないときは null：キーだけで進む）。 */
 interface VoiceSetup {
@@ -118,20 +122,20 @@ async function main(): Promise<void> {
   let mode: TextMode = "abstract";
   let choosing = false;
   let voiceOn = false;
-  const textBtn = $<HTMLButtonElement>("ctrl-text");
   // 「文字なし」は、声で選べるときだけ、選択肢の言葉も隠す（声がなければ、押して選ぶので残す）
   const showWords = () => {
     $("words").hidden = !choosing || (mode === "none" && voiceOn);
   };
   const setMode = (m: TextMode) => {
     mode = m;
-    for (const r of document.querySelectorAll<HTMLInputElement>('input[name="text"]')) r.checked = r.value === m;
-    textBtn.textContent = `文字：${MODE_NAME[m]}`;
+    for (const r of textRadios) r.checked = r.value === m;
     showWords();
     note(`mode:${m}`);
   };
   const cycleMode = () => setMode(mode === "none" ? "abstract" : mode === "abstract" ? "full" : "none");
-  for (const r of document.querySelectorAll<HTMLInputElement>('input[name="text"]')) r.addEventListener("change", () => setMode(r.value as TextMode));
+  // 準備の画面と、設定の両方の切り替え
+  const textRadios = document.querySelectorAll<HTMLInputElement>('input[name="text"], input[name="set-text"]');
+  for (const r of textRadios) r.addEventListener("change", () => setMode(r.value as TextMode));
 
   // 文字の表示
   const overlay = $("overlay");
@@ -259,6 +263,68 @@ async function main(): Promise<void> {
   // 選択肢：左から右へ読み上げ、合図の音のあと、声（選択肢の言葉）か、キー（または押す）で選ぶ
   const words = $("words");
   let repeatRequested: (() => void) | null = null;
+
+  // 設定（歯車）。開いている間は物語を止め、途中だった声は、閉じたあと最初から鳴らし直す
+  const settings = $<HTMLDialogElement>("settings");
+  const gear = $<HTMLButtonElement>("gear");
+  const setRepeat = $<HTMLButtonElement>("set-repeat");
+  const setSkip = $<HTMLButtonElement>("set-skip");
+  let resumed: PromiseWithResolvers<void> | null = null;
+  let speaking = false;
+  let interrupted = false;
+  let skipLine = false;
+  const unpaused = async () => {
+    while (resumed) await resumed.promise;
+  };
+  const speak = async (role: Role, clip: string, at?: number) => {
+    for (;;) {
+      await unpaused();
+      if (skipLine) break;
+      interrupted = false;
+      speaking = true;
+      await audio.play(role, clip, at);
+      speaking = false;
+      if (!interrupted) break;
+    }
+    skipLine = false;
+  };
+  gear.addEventListener("click", () => {
+    resumed = Promise.withResolvers<void>();
+    setSkip.disabled = !speaking;
+    setRepeat.disabled = repeatRequested === null;
+    if (speaking) {
+      interrupted = true;
+      audio.skip();
+    }
+    const volume = $<HTMLInputElement>("set-volume");
+    volume.value = $<HTMLInputElement>("volume").value;
+    settings.showModal();
+    note("settings:open");
+  });
+  settings.addEventListener("close", () => {
+    resumed?.resolve();
+    resumed = null;
+    note("settings:close");
+  });
+  // 外側（背景）を押しても閉じる
+  settings.addEventListener("click", (e) => {
+    if (e.target === settings) settings.close();
+  });
+  setRepeat.addEventListener("click", () => {
+    repeatRequested?.();
+    settings.close();
+  });
+  setSkip.addEventListener("click", () => {
+    skipLine = true;
+    settings.close();
+  });
+  $<HTMLInputElement>("set-volume").addEventListener("input", (e) => {
+    const { value } = e.target as HTMLInputElement;
+    $<HTMLInputElement>("volume").value = value;
+    audio.setVolume(Number(value) / 100);
+  });
+  $("set-volume").addEventListener("change", () => audio.chime());
+
   const askChoice = async (labels: string[]): Promise<string> => {
     words.replaceChildren();
     const spans = labels.map((label, i) => {
@@ -270,7 +336,6 @@ async function main(): Promise<void> {
     });
     choosing = true;
     showWords();
-    $<HTMLButtonElement>("ctrl-repeat").disabled = false;
     note(`choices:${labels.join("|")}`);
     const picked = Promise.withResolvers<string>();
     let decided = false;
@@ -283,7 +348,7 @@ async function main(): Promise<void> {
     };
     const win: VoiceWindow | null =
       voice?.open(labels, (e: VoiceEvent) => {
-        if (decided) return;
+        if (decided || resumed) return;
         if (e.type === "heard") return audio.tick("heard"); // 発声が終わった合図は、結果を待たずに鳴らす（F4）
         if (e.type === "error") {
           vhud.textContent = `声の認識でエラー：${e.message}。言葉を押すか、キーで選べます`;
@@ -300,6 +365,7 @@ async function main(): Promise<void> {
       }) ?? null;
     win?.pause();
     const onKey = (e: KeyboardEvent) => {
+      if (settings.open) return;
       if (/^[1-9]$/.test(e.key)) return pick(Number(e.key) - 1);
       if (e.key === "ArrowLeft") return pick(0);
       if (e.key === "ArrowRight") return pick(labels.length - 1);
@@ -319,10 +385,11 @@ async function main(): Promise<void> {
       for (const [i, label] of labels.entries()) {
         if (result !== null) break;
         spans[i]?.classList.add("on");
-        await audio.play("選択", choiceClip(label));
+        await speak("選択", choiceClip(label), choicePan(i, labels.length));
         spans[i]?.classList.remove("on");
         await sleep(roleGapMs["選択"]);
       }
+      await unpaused();
       if (result !== null) break;
       audio.chime();
       note("listening");
@@ -351,7 +418,6 @@ async function main(): Promise<void> {
     await sleep(1100);
     choosing = false;
     showWords();
-    $<HTMLButtonElement>("ctrl-repeat").disabled = true;
     vhud.textContent = "";
     return final;
   };
@@ -359,6 +425,7 @@ async function main(): Promise<void> {
   // 台詞を順に鳴らす
   const playCues = async (cues: readonly Cue[]) => {
     for (const c of cues) {
+      await unpaused();
       if (c.kind === "sfx") {
         note(`sfx:${c.text}`);
         await sleep(1100);
@@ -366,7 +433,7 @@ async function main(): Promise<void> {
       }
       showLine(c);
       note(`line:${c.role}:${c.text}`);
-      await audio.play(c.role, clipOf(c));
+      await speak(c.role, clipOf(c));
       if (!VOICES_OF_THE_PUBLIC.has(c.role)) hideCap();
       await sleep(roleGapMs[c.role]);
     }
@@ -376,6 +443,7 @@ async function main(): Promise<void> {
   const playCard = async (id: string): Promise<string | null> => {
     note(`card:${cardOf(id).id}`);
     await setScene(SCENE[id] ?? 0);
+    await sleep(SCENE_LEAD_MS);
     const own = choicesOf(id);
     const { before, rest } = splitAtChoice(parseScript(scriptOf(id)), own);
     await playCues(applicable(before, chosen));
@@ -392,12 +460,13 @@ async function main(): Promise<void> {
     let id: string | null = from;
     while (id !== null && (SLICE as readonly string[]).includes(id)) {
       const choice = await playCard(id);
+      await sleep(SCENE_TAIL_MS);
       id = nextOf(id, choice);
     }
+    await unpaused();
     note("end");
-    $("ctrl").classList.remove("live");
+    gear.hidden = true;
     cap.classList.remove("on");
-    await sleep(800);
     $("end").hidden = false;
   };
 
@@ -430,14 +499,10 @@ async function main(): Promise<void> {
 
   $("again").addEventListener("click", () => location.reload());
   window.addEventListener("keydown", (e) => {
+    if (settings.open) return;
     if (e.key === "s" || e.key === "S") audio.skip();
     if (e.key === "t" || e.key === "T") cycleMode();
   });
-  // キーの代わりのボタン（指で操作する端末）
-  $("ctrl-repeat").addEventListener("click", () => repeatRequested?.());
-  $("ctrl-skip").addEventListener("click", () => audio.skip());
-  textBtn.addEventListener("click", cycleMode);
-
   // 聞いているだけの時間が長いので、遊んでいる間は画面を消さない。戻ってきたら、取り直して音を再開する
   let playing = false;
   const keepAwake = async () => {
@@ -492,7 +557,7 @@ async function main(): Promise<void> {
     });
     voiceOn = voice !== null;
     $("start").hidden = true;
-    $("ctrl").classList.add("live");
+    gear.hidden = false;
     note("start");
     const from = params.get("from") ?? START;
     if (params.get("from")) for (const c of (params.get("chosen") ?? "人違い,思い出す").split(",")) chosen.add(c);
