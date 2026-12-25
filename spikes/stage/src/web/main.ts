@@ -1,4 +1,5 @@
 import { cardOf, choicesOf, flow, nextOf, SLICE, START } from "../flow";
+import { placeComment } from "../layout";
 import { choiceClip, clipOf, roleGapMs } from "../roles";
 import { applicable, type Cue, type Line, parseScript, splitAtChoice } from "../script";
 import { interpret, voiceOptions } from "../voice";
@@ -7,9 +8,11 @@ import { Reactive } from "../reactive";
 import { Voice, type VoiceEvent, type VoiceWindow } from "../../../drama/src/web/voice";
 import { type Ambience, StageAudio } from "./audio";
 import { scriptOf } from "./scripts";
+import { initSetup } from "./setup";
 import { createVisual } from "./visual";
 
 type TextMode = "none" | "abstract" | "full";
+const MODE_NAME: Record<TextMode, string> = { none: "なし", abstract: "抽象", full: "全文" };
 
 /** 世間の声：励ましも中傷も、上司・同僚・事務所の声も、同じ見え方（ぼかしのコメント）にする。 */
 const VOICES_OF_THE_PUBLIC: ReadonlySet<string> = new Set(["C", "上司", "同僚", "事務所"]);
@@ -113,11 +116,21 @@ async function main(): Promise<void> {
   });
 
   let mode: TextMode = "abstract";
+  let choosing = false;
+  let voiceOn = false;
+  const textBtn = $<HTMLButtonElement>("ctrl-text");
+  // 「文字なし」は、声で選べるときだけ、選択肢の言葉も隠す（声がなければ、押して選ぶので残す）
+  const showWords = () => {
+    $("words").hidden = !choosing || (mode === "none" && voiceOn);
+  };
   const setMode = (m: TextMode) => {
     mode = m;
     for (const r of document.querySelectorAll<HTMLInputElement>('input[name="text"]')) r.checked = r.value === m;
+    textBtn.textContent = `文字：${MODE_NAME[m]}`;
+    showWords();
     note(`mode:${m}`);
   };
+  const cycleMode = () => setMode(mode === "none" ? "abstract" : mode === "abstract" ? "full" : "none");
   for (const r of document.querySelectorAll<HTMLInputElement>('input[name="text"]')) r.addEventListener("change", () => setMode(r.value as TextMode));
 
   // 文字の表示
@@ -139,14 +152,6 @@ async function main(): Promise<void> {
     const el = document.createElement("div");
     el.className = `cm${commentIndex++ % 5 === 2 ? " hot" : ""}`;
     el.textContent = text;
-    let x = 0;
-    let y = 0;
-    do {
-      x = 6 + Math.random() * 66;
-      y = 14 + Math.random() * 66;
-    } while (Math.abs(x + 8 - 50) < 16 && Math.abs(y - 50) < 20); // 輪の上は避ける
-    el.style.left = `${x}%`;
-    el.style.top = `${y}%`;
     el.style.animationDuration = `${reduceMotion ? 0.01 : 6.5 + Math.random() * 1.5}s`;
     if (reduceMotion) {
       el.style.animation = "none";
@@ -154,6 +159,10 @@ async function main(): Promise<void> {
       setTimeout(() => el.remove(), 5000);
     }
     overlay.appendChild(el);
+    // 折り返したあとの実際の大きさを測って、画面の中に置く
+    const at = placeComment({ width: overlay.clientWidth, height: overlay.clientHeight }, { width: el.offsetWidth, height: el.offsetHeight }, Math.random);
+    el.style.left = `${at.left}px`;
+    el.style.top = `${at.top}px`;
     el.addEventListener("animationend", () => el.remove());
   };
 
@@ -183,12 +192,12 @@ async function main(): Promise<void> {
 
   // 声での選択：認識エンジンの読み込み・マイクの許可・雑音の測定。失敗は、理由を出して、キーだけで進む（F6）
   const vhud = $("vhud");
-  let voice: VoiceSetup | null = null;
-  let voiceNote = "キーで選んでください（1・2・3）";
-  const setupVoice = async (): Promise<VoiceSetup | null> => {
+  let voice: VoiceSetup | null | undefined; // undefined：まだ試していない／null：使わない
+  let voiceNote = "言葉を押すか、キー（1・2・3）で選んでください";
+  const setupVoice = async (report: (text: string) => void): Promise<VoiceSetup | null> => {
     if (params.get("voice") === "0") return null;
     try {
-      status.textContent = "声の準備中…（Vosk 約 50MB・初回は少し時間がかかります）";
+      report("声の準備をしています…（初回は、約 50MB の読み込みがあります）");
       const fake = (params.get("fakemic") ?? "").split(",").filter(Boolean);
       let source: FrameSource;
       let fakeSrc: WavFrameSource | null = null;
@@ -206,9 +215,7 @@ async function main(): Promise<void> {
         const rms = Math.sqrt(sum / frame.length);
         playerRms += (rms - playerRms) * 0.5;
       });
-      const v = await Voice.start(source, "vosk", { voskModelUrl: "/models/vosk-model-small-ja-0.22.tar.gz", sherpaBaseUrl: "/sherpa/" }, (s) => {
-        status.textContent = s;
-      });
+      const v = await Voice.start(source, "vosk", { voskModelUrl: "/models/vosk-model-small-ja-0.22.tar.gz", sherpaBaseUrl: "/sherpa/" }, report);
       voiceNote = "選択肢の言葉を言ってください（「もう一度」で読み直し）";
       note(`voice:on:${v.engine}`);
       let windowNo = 0;
@@ -243,7 +250,7 @@ async function main(): Promise<void> {
       };
     } catch (e) {
       const why = e instanceof Error ? e.message : String(e);
-      voiceNote = `声は使えません（${why}）。キーで選んでください（1・2・3）`;
+      voiceNote = `声は使えません（${why}）。言葉を押すか、キー（1・2・3）で選んでください`;
       note(`voice:off:${why}`);
       return null;
     }
@@ -261,7 +268,9 @@ async function main(): Promise<void> {
       words.appendChild(s);
       return s;
     });
-    words.hidden = mode === "none";
+    choosing = true;
+    showWords();
+    $<HTMLButtonElement>("ctrl-repeat").disabled = false;
     note(`choices:${labels.join("|")}`);
     const picked = Promise.withResolvers<string>();
     let decided = false;
@@ -277,7 +286,7 @@ async function main(): Promise<void> {
         if (decided) return;
         if (e.type === "heard") return audio.tick("heard"); // 発声が終わった合図は、結果を待たずに鳴らす（F4）
         if (e.type === "error") {
-          vhud.textContent = `声の認識でエラー：${e.message}。キーで選べます`;
+          vhud.textContent = `声の認識でエラー：${e.message}。言葉を押すか、キーで選べます`;
           return note(`voice-error:${e.message}`);
         }
         if (e.type !== "result") return;
@@ -297,7 +306,7 @@ async function main(): Promise<void> {
       if (e.key === "r" || e.key === "R") repeatRequested?.();
     };
     window.addEventListener("keydown", onKey);
-    for (const s of spans) s.addEventListener("click", () => pick(Number(s.dataset.index)));
+    for (const s of spans) s.addEventListener("click", () => pick(Number(s.dataset.index), "tap"));
 
     let result: string | null = null;
     picked.promise.then((v) => {
@@ -340,7 +349,9 @@ async function main(): Promise<void> {
     spans[labels.indexOf(final)]?.classList.add("picked");
     note(`picked:${final}`);
     await sleep(1100);
-    words.hidden = true;
+    choosing = false;
+    showWords();
+    $<HTMLButtonElement>("ctrl-repeat").disabled = true;
     vhud.textContent = "";
     return final;
   };
@@ -384,6 +395,7 @@ async function main(): Promise<void> {
       id = nextOf(id, choice);
     }
     note("end");
+    $("ctrl").classList.remove("live");
     cap.classList.remove("on");
     await sleep(800);
     $("end").hidden = false;
@@ -406,7 +418,7 @@ async function main(): Promise<void> {
       }),
     );
     const own = [...need].filter((id) => recordedIds.has(id)).length;
-    status.textContent = `準備ができました（声 ${need.size} 本${own > 0 ? `・うち自分の声 ${own} 本` : ""}・WebGPU あり）`;
+    status.textContent = `準備ができました（声 ${need.size} 本${own > 0 ? `・うち自分の声 ${own} 本` : ""}）`;
     goBtn.disabled = false;
     note(`ready:${need.size}`);
   } catch (e) {
@@ -416,14 +428,29 @@ async function main(): Promise<void> {
     return;
   }
 
-  $("chime").addEventListener("click", async () => {
-    await audio.resume();
-    audio.chime();
-  });
   $("again").addEventListener("click", () => location.reload());
   window.addEventListener("keydown", (e) => {
     if (e.key === "s" || e.key === "S") audio.skip();
-    if (e.key === "t" || e.key === "T") setMode(mode === "none" ? "abstract" : mode === "abstract" ? "full" : "none");
+    if (e.key === "t" || e.key === "T") cycleMode();
+  });
+  // キーの代わりのボタン（指で操作する端末）
+  $("ctrl-repeat").addEventListener("click", () => repeatRequested?.());
+  $("ctrl-skip").addEventListener("click", () => audio.skip());
+  textBtn.addEventListener("click", cycleMode);
+
+  // 聞いているだけの時間が長いので、遊んでいる間は画面を消さない。戻ってきたら、取り直して音を再開する
+  let playing = false;
+  const keepAwake = async () => {
+    try {
+      await navigator.wakeLock?.request("screen");
+    } catch {
+      // 省電力の設定などで断られたら、端末の画面の設定のまま遊ぶ
+    }
+  };
+  document.addEventListener("visibilitychange", () => {
+    if (!playing || document.visibilityState !== "visible") return;
+    void keepAwake();
+    void audio.resume();
   });
 
   if (debug) {
@@ -435,11 +462,37 @@ async function main(): Promise<void> {
       .join(" ・ ")}<br><span>chosen = ${params.get("chosen") ?? "人違い,思い出す"}（from が指定されたときの、それまでの選択）</span>`;
   }
 
+  // 準備（タイトル → 耳 → 声 → 文字）。`?from=` の確認用は、最後の画面から始める
+  initSetup(
+    {
+      audio,
+      prepareVoice: async (report) => {
+        voice = await setupVoice(report);
+        return voice !== null;
+      },
+      skipVoice: () => {
+        voice = null;
+      },
+      setListening: (on) => {
+        listening = on;
+      },
+      micLevel: () => playerRms,
+    },
+    params.has("from") ? "text" : "title",
+  );
+
   goBtn.addEventListener("click", async () => {
     goBtn.disabled = true;
     await audio.resume();
-    voice = await setupVoice(); // マイクの許可は、この操作（クリック）のあとに求める
+    playing = true;
+    void keepAwake();
+    // 「声」の画面を通っていなければ、ここで準備する（マイクの許可は、このクリックのあとに求める）
+    if (voice === undefined) voice = await setupVoice((t) => {
+      status.textContent = t;
+    });
+    voiceOn = voice !== null;
     $("start").hidden = true;
+    $("ctrl").classList.add("live");
     note("start");
     const from = params.get("from") ?? START;
     if (params.get("from")) for (const c of (params.get("chosen") ?? "人違い,思い出す").split(",")) chosen.add(c);

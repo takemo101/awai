@@ -166,6 +166,27 @@ export class StageAudio {
     osc.stop(t + 0.2);
   }
 
+  /** 全体の音量（0〜1 の利得）。大きな音を出さないため、上限は 0.8（N5）。 */
+  setVolume(gain: number): void {
+    this.master.gain.setTargetAtTime(Math.min(0.8, Math.max(0, gain)), this.ctx.currentTime, 0.05);
+  }
+
+  /** ヘッドホンの左右を確かめる短い音。side：-1 が左、1 が右。 */
+  sideTone(side: -1 | 1, delaySec = 0): void {
+    const t = this.ctx.currentTime + delaySec;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    const pan = this.ctx.createStereoPanner();
+    osc.frequency.value = 660;
+    pan.pan.value = side;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.14, t + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.0005, t + 0.55);
+    osc.connect(g).connect(pan).connect(this.master);
+    osc.start(t);
+    osc.stop(t + 0.6);
+  }
+
   get sampleRate(): number {
     return this.ctx.sampleRate;
   }

@@ -144,6 +144,7 @@ export const FRAG = `#version 300 es
       for(int i=0;i<4;i++){
         float fi=float(i);
         vec2 c = vec2(-.6+fi*.38+.1*sin(fi*3.1), .22*sin(fi*5.3));
+        c.x *= min(1., max(uRes.x/uRes.y, 1.)/1.4);        // 狭い画面では、内側へ寄せる
         float on = smoothstep(.0,.6, sin(t*.35+fi*1.9));
         col += vec3(.45,.6,.9)*exp(-length(p-c)*60.)*(.15+.5*on);
       }
@@ -164,7 +165,8 @@ export const FRAG = `#version 300 es
     vec2 uv = vUv;
     float asp = uRes.x/uRes.y;
     float t = uTime;
-    vec2 p = (uv-.5)*vec2(asp,1.);
+    // 短い辺を 1 とする座標（縦長の画面でも、輪が横にはみ出さない）
+    vec2 p = (uv-.5)*vec2(asp,1.)/min(asp,1.);
     vec3 col;
     if(uScene==3){
       // 古い録画：横の揺れ・色収差・走査線・褪せ・ざらつき
