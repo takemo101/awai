@@ -1,0 +1,285 @@
+import type { CardView, Choice, Cue, Story } from "@sound-adv/story";
+import { describe, expect, test } from "vitest";
+import { SimulatedClock } from "xstate";
+import { type AudioPort, createSession, type SessionEvent, type VoiceEvent, type VoicePort } from "../src";
+
+const line = (role: "N" | "C" | "I", text: string): Cue => ({ kind: "line", role, text, dir: "", rate: 1, clip: text });
+const choice = (label: string): Choice => ({ label, clip: `choice-${label}`, forms: { vosk: [label], aliases: [] } });
+const card = (id: string, scene: number, choices: Choice[]): CardView => ({
+  id,
+  scene,
+  ambience: { freq: 100 * (scene + 1), gain: 0.02 },
+  choices,
+});
+
+const cards: Record<string, CardView> = { a: card("a", 0, []), b: card("b", 1, [choice("x"), choice("y")]) };
+const story: Story = {
+  start: "a",
+  cards: ["a", "b"],
+  card: (id) => {
+    const c = cards[id];
+    if (!c) throw new Error(id);
+    return c;
+  },
+  before: (id) => (id === "a" ? [line("N", "one"), line("C", "two"), { kind: "sfx", text: "(息)" }] : [line("I", "q")]),
+  after: (id, history) =>
+    id === "b" ? [line("N", history.has("x") ? "chose x" : history.has("y") ? "chose y" : "none")] : [],
+  next: (id) => (id === "a" ? "b" : null),
+  clips: () => [],
+};
+
+/** 鳴らした音を記録し、テストが終わらせる（skip は、本物と同じく、待ちを解く）。 */
+function fakeAudio() {
+  const played: { clip: string; pan: number | undefined }[] = [];
+  const calls: string[] = [];
+  let pending: (() => void) | null = null;
+  const port: AudioPort = {
+    play(_role, clip, pan) {
+      played.push({ clip, pan });
+      const { promise, resolve } = Promise.withResolvers<void>();
+      pending = resolve;
+      return promise;
+    },
+    skip() {
+      calls.push("skip");
+      pending?.();
+      pending = null;
+    },
+    setAmbience: (a) => calls.push(`ambience:${a.freq}`),
+    chime: () => calls.push("chime"),
+    tick: (kind) => calls.push(`tick:${kind}`),
+  };
+  return {
+    port,
+    played,
+    calls,
+    finish() {
+      pending?.();
+      pending = null;
+    },
+    clips: () => played.map((p) => p.clip),
+  };
+}
+
+function fakeVoice() {
+  let current: ((e: VoiceEvent) => void) | null = null;
+  const state = { opened: 0, closed: 0 };
+  const port: VoicePort = {
+    listen(_choices, on) {
+      state.opened++;
+      current = on;
+      return () => {
+        state.closed++;
+        current = null;
+      };
+    },
+  };
+  return { port, state, say: (e: VoiceEvent) => current?.(e) };
+}
+
+/** 解決済みの約束の続きを、順に走らせる（実時間は使わない）。 */
+const flush = async () => {
+  for (let i = 0; i < 10; i++) await null;
+};
+
+function harness(opts: { voice?: boolean; audio?: AudioPort } = {}) {
+  const clock = new SimulatedClock();
+  const audio = fakeAudio();
+  const voice = fakeVoice();
+  const session = createSession({
+    story,
+    audio: opts.audio ?? audio.port,
+    voice: opts.voice === false ? null : voice.port,
+    clock,
+  });
+  const events: SessionEvent[] = [];
+  session.on((e) => events.push(e));
+  const wait = async (ms: number) => {
+    await flush();
+    clock.increment(ms);
+    await flush();
+  };
+  /** 鳴っている声を終わらせて、次の間も進める */
+  const finish = async (gap = 700) => {
+    audio.finish();
+    await wait(gap);
+  };
+  const lines = () => events.flatMap((e) => (e.type === "line" ? [e.text] : []));
+  /** b の選択肢が読み終わって、声の窓が開くところまで */
+  const toListening = async () => {
+    session.start("b");
+    await wait(500);
+    await wait(3000);
+    await finish(); // q
+    await finish(); // x
+    await finish(); // y
+    await wait(450);
+  };
+  return { clock, audio, voice, session, events, wait, finish, lines, toListening };
+}
+
+describe("進行", () => {
+  test("場面を見せ、前置きのあと、台詞を順に鳴らす", async () => {
+    const h = harness();
+    h.session.start();
+    await h.wait(500);
+    expect(h.session.view().scene).toBe(0);
+    await h.wait(2999);
+    expect(h.audio.clips()).toEqual([]);
+    await h.wait(1);
+    expect(h.audio.clips()).toEqual(["one"]);
+    await h.finish();
+    expect(h.audio.clips()).toEqual(["one", "two"]);
+    expect(h.lines()).toEqual(["one", "two"]);
+  });
+
+  test("選択肢を左から右へ読み上げてから聞き、選んだ言葉の台詞へ進んで、終わる", async () => {
+    const h = harness();
+    await h.toListening();
+    expect(h.audio.played.slice(1)).toEqual([
+      { clip: "choice-x", pan: -0.85 },
+      { clip: "choice-y", pan: 0.85 },
+    ]);
+    expect(h.session.view()).toMatchObject({ choices: ["x", "y"], listening: true, canRepeat: true });
+    expect(h.audio.calls).toContain("chime");
+
+    h.session.choose(5); // ない番号は、無視する
+    expect(h.session.view()).toMatchObject({ phase: "playing", picked: null });
+    h.session.choose(1);
+    h.session.choose(0); // 二重に選べない
+    expect(h.session.view()).toMatchObject({ picked: 1, listening: false });
+    await h.wait(1100);
+    expect(h.audio.clips().at(-1)).toBe("chose y");
+    await h.finish();
+    await h.wait(1500);
+    expect(h.session.view().phase).toBe("ended");
+  });
+
+  test("鳴らせない台詞があれば、失敗を理由つきで返す（黙って飛ばさない）", async () => {
+    const audio = fakeAudio();
+    const h = harness({ audio: { ...audio.port, play: () => Promise.reject(new Error("読み込んでいない音声")) } });
+    h.session.start();
+    await h.wait(500);
+    await h.wait(3000);
+    expect(h.session.view()).toMatchObject({ phase: "failed", error: "読み込んでいない音声" });
+  });
+});
+
+describe("一時停止と飛ばし", () => {
+  const inFirstLine = async () => {
+    const h = harness();
+    h.session.start();
+    await h.wait(500);
+    await h.wait(3000);
+    return h;
+  };
+
+  test("止めている間は何も進まず、再開すると同じ台詞を鳴らし直す（字幕は出し直さない）", async () => {
+    const h = await inFirstLine();
+    h.session.pause();
+    expect(h.audio.calls).toContain("skip");
+    await h.wait(60000);
+    expect(h.audio.clips()).toEqual(["one"]);
+    expect(h.session.view()).toMatchObject({ paused: true, canSkip: true });
+    h.session.resume();
+    await h.wait(0);
+    expect(h.audio.clips()).toEqual(["one", "one"]);
+    expect(h.lines()).toEqual(["one"]);
+  });
+
+  test("止めている間に「飛ばす」と、再開は次の台詞から", async () => {
+    const h = await inFirstLine();
+    h.session.pause();
+    h.session.skip();
+    h.session.resume();
+    await h.wait(700);
+    expect(h.audio.clips()).toEqual(["one", "two"]);
+  });
+
+  test("鳴っている間の「飛ばす」は、次の台詞へ進む", async () => {
+    const h = await inFirstLine();
+    h.session.skip();
+    await h.wait(700);
+    expect(h.audio.clips()).toEqual(["one", "two"]);
+  });
+
+  test("聞き取り中に止めると、声の窓を閉じて選べなくし、再開で開き直す", async () => {
+    const h = harness();
+    await h.toListening();
+    h.session.pause();
+    expect(h.voice.state).toEqual({ opened: 1, closed: 1 });
+    h.voice.say({ type: "pick", index: 0, text: "x" });
+    h.session.choose(0);
+    expect(h.session.view()).toMatchObject({ picked: null, listening: false, canRepeat: true });
+    h.session.resume();
+    await h.wait(0);
+    expect(h.voice.state.opened).toBe(2);
+    h.voice.say({ type: "pick", index: 0, text: "x" });
+    expect(h.session.view().picked).toBe(0);
+  });
+
+  test("止めている間の「もう一度」は、再開してから読み直す", async () => {
+    const h = harness();
+    await h.toListening();
+    h.session.pause();
+    h.session.repeat();
+    expect(h.audio.clips()).toHaveLength(3);
+    h.session.resume();
+    await h.wait(0);
+    expect(h.audio.clips().at(-1)).toBe("choice-x");
+  });
+});
+
+describe("声の窓", () => {
+  test("選択肢でない言葉は選ばずに聞き続け、「もう一度」は読み直し、選択肢の言葉で選ぶ", async () => {
+    const h = harness();
+    await h.toListening();
+    h.voice.say({ type: "heard" });
+    h.voice.say({ type: "reject", text: "んー" });
+    expect(h.session.view()).toMatchObject({ picked: null, listening: true, heard: "んー" });
+    expect(h.audio.calls).toEqual(expect.arrayContaining(["tick:heard", "tick:rejected"]));
+
+    h.voice.say({ type: "again", text: "もう一度" });
+    expect(h.session.view().heard).toBe("もう一度");
+    expect(h.voice.state.closed).toBe(1); // 読み直しの間は、自分の声を拾わない
+    await h.finish();
+    await h.finish();
+    await h.wait(450);
+    expect(h.session.view().heard).toBeNull(); // 聞き直しのときは、案内に戻す
+    h.voice.say({ type: "pick", index: 1, text: "y" });
+    expect(h.session.view().picked).toBe(1);
+  });
+
+  test("認識の失敗は、次の結果で消える（以後の案内を塞がない）", async () => {
+    const h = harness();
+    await h.toListening();
+    h.voice.say({ type: "error", message: "失敗" });
+    expect(h.session.view().voiceError).toBe("失敗");
+    h.voice.say({ type: "reject", text: "んー" });
+    expect(h.session.view().voiceError).toBeNull();
+  });
+
+  test("答えがなければ、15 秒ごとに読み直すのは 3 回まで", async () => {
+    const h = harness();
+    await h.toListening();
+    for (let round = 0; round < 3; round++) {
+      await h.wait(15000);
+      await h.finish();
+      await h.finish();
+      await h.wait(450);
+    }
+    const before = h.audio.clips().length;
+    expect(before).toBe(9); // q ＋ 読み上げ 4 回分
+    await h.wait(120000);
+    expect(h.audio.clips()).toHaveLength(before);
+    expect(h.session.view().listening).toBe(true);
+  });
+
+  test("声がなくても、キーで選べる", async () => {
+    const h = harness({ voice: false });
+    await h.toListening();
+    h.session.choose(0);
+    await h.wait(1100);
+    expect(h.audio.clips().at(-1)).toBe("chose x");
+  });
+});

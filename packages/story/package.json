@@ -1,0 +1,13 @@
+{
+  "name": "@sound-adv/story",
+  "version": "0.0.0",
+  "private": true,
+  "description": "物語の読み込み・実行（分岐・台詞・声の id・語彙）。DOM 非依存。シナリオのデータは、読み込みの境界で一度だけ検査する",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  }
+}

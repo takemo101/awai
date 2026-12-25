@@ -1,0 +1,23 @@
+{
+  "name": "@sound-adv/runtime",
+  "version": "0.0.0",
+  "private": true,
+  "description": "セッションの統括（XState）：場面の進行・台詞・声の窓・一時停止。時間の調停役。描画・DOM なし",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@sound-adv/audio": "workspace:*",
+    "@sound-adv/recognition": "workspace:*",
+    "@sound-adv/recognition-engines": "workspace:*",
+    "@sound-adv/story": "workspace:*",
+    "xstate": "^5.33.5"
+  },
+  "devDependencies": {
+    "vite": "^8.4.2"
+  }
+}

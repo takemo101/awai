@@ -1,0 +1,470 @@
+/**
+ * セッションの進行（XState）。時間の調停はここだけ（docs/architecture.md）。
+ *
+ * 一時停止は `paused` への遷移で表し、再開は深い履歴で元の状態へ戻る。状態を出ると呼び出し（再生・声の窓）が止まり、
+ * 戻ると起こし直されるので、途中の台詞は最初から鳴り直し、待ち時間は数え直す。
+ * そのため、値の初期化は entry ではなく遷移に置く（entry は、戻ったときにも実行される）。
+ */
+import type { CardView, Cue, Story } from "@sound-adv/story";
+import { assign, emit, fromCallback, setup } from "xstate";
+import type { AudioPort, VoiceEvent, VoicePort } from "./ports";
+import {
+  CONFIRM_MS,
+  CUT_MS,
+  choicePan,
+  MAX_REREADS,
+  REREAD_MS,
+  REVEAL_MS,
+  roleGapMs,
+  SCENE_LEAD_MS,
+  SCENE_TAIL_MS,
+  SETTLE_MS,
+  SFX_MS,
+} from "./timing";
+
+export type ChoiceBy = "key" | "voice";
+
+export type MachineEvent =
+  | { type: "START"; from: string; history: readonly string[] }
+  | { type: "CHOOSE"; index: number; by: ChoiceBy }
+  | { type: "REPEAT" }
+  | { type: "SKIP" }
+  | { type: "PAUSE" }
+  | { type: "RESUME" }
+  | { type: "PLAYED" }
+  | { type: "FAILED"; message: string }
+  | { type: "VOICE"; event: VoiceEvent };
+
+export type SessionEvent =
+  | { type: "line"; role: Extract<Cue, { kind: "line" }>["role"]; text: string }
+  | { type: "lineEnd"; role: Extract<Cue, { kind: "line" }>["role"] }
+  | { type: "log"; text: string };
+
+export interface MachineContext {
+  cardId: string;
+  card: CardView | null;
+  history: ReadonlySet<string>;
+  cues: readonly Cue[];
+  cursor: number;
+  part: "before" | "after";
+  choice: string | null;
+  scene: number | null;
+  dark: boolean;
+  choices: readonly string[] | null;
+  reading: number | null;
+  picked: number | null;
+  rereads: number;
+  heard: string | null;
+  voiceError: string | null;
+  /** 直近の活動。一時停止中の「飛ばす」「もう一度」を出すかに使う */
+  activity: "speaking" | "listening" | "idle";
+  skipPending: boolean;
+  repeatPending: boolean;
+  error: string | null;
+}
+
+interface PlayInput {
+  role: Extract<Cue, { kind: "line" }>["role"];
+  clip: string;
+  pan?: number;
+}
+
+const cueAt = (c: MachineContext): Cue | undefined => c.cues[c.cursor];
+const lineAt = (c: MachineContext) => {
+  const cue = cueAt(c);
+  if (cue?.kind !== "line") throw new Error("鳴らす台詞がない");
+  return cue;
+};
+const cardOf = (c: MachineContext): CardView => {
+  if (!c.card) throw new Error("カードがない");
+  return c.card;
+};
+const log = (text: string): SessionEvent => ({ type: "log", text });
+
+export function createSessionMachine(story: Story, audio: AudioPort, voice: VoicePort | null) {
+  return setup({
+    types: {
+      context: {} as MachineContext,
+      events: {} as MachineEvent,
+      emitted: {} as SessionEvent,
+    },
+    actors: {
+      play: fromCallback<MachineEvent, PlayInput>(({ sendBack, input }) => {
+        let live = true;
+        const run = async () => {
+          try {
+            await audio.play(input.role, input.clip, input.pan);
+            if (live) sendBack({ type: "PLAYED" });
+          } catch (e) {
+            if (live) sendBack({ type: "FAILED", message: e instanceof Error ? e.message : String(e) });
+          }
+        };
+        void run();
+        return () => {
+          live = false;
+          audio.skip();
+        };
+      }),
+      listen: fromCallback<MachineEvent, { card: CardView }>(({ sendBack, input }) =>
+        voice?.listen(input.card.choices, (event) => sendBack({ type: "VOICE", event })),
+      ),
+    },
+    guards: {
+      valid: ({ context, event }) =>
+        event.type === "CHOOSE" && context.card !== null && context.card.choices[event.index] !== undefined,
+      voicePick: ({ event }) => event.type === "VOICE" && event.event.type === "pick",
+      voiceAgain: ({ event }) => event.type === "VOICE" && event.event.type === "again",
+      voiceReject: ({ event }) => event.type === "VOICE" && event.event.type === "reject",
+      voiceHeard: ({ event }) => event.type === "VOICE" && event.event.type === "heard",
+      voiceError: ({ event }) => event.type === "VOICE" && event.event.type === "error",
+      skipPending: ({ context }) => context.skipPending,
+      repeatPending: ({ context }) => context.repeatPending,
+      speaking: ({ context }) => context.activity === "speaking",
+      listening: ({ context }) => context.activity === "listening",
+    },
+    actions: {
+      /** 選んだ言葉を確定する（声でも、キーでも同じ）。 */
+      pick: assign(({ context }, params: { index: number }) => {
+        const label = cardOf(context).choices[params.index]?.label;
+        if (label === undefined) throw new Error(`知らない選択肢：${params.index}`);
+        return {
+          picked: params.index,
+          choice: label,
+          history: new Set([...context.history, label]),
+          reading: null,
+          voiceError: null,
+          activity: "idle" as const,
+        };
+      }),
+      logPick: emit((_, params: { by: ChoiceBy }) => log(`by:${params.by}`)),
+      logPicked: emit(({ context }) => log(`picked:${context.choice}`)),
+      rereadFrom: assign({ reading: 0, heard: null, voiceError: null }),
+      chime: () => audio.chime(),
+      fail: assign(({ event }) => ({ error: event.type === "FAILED" ? event.message : "失敗しました" })),
+    },
+    delays: {
+      gapDelay: ({ context }) => roleGapMs[lineAt(context).role],
+    },
+  }).createMachine({
+    id: "session",
+    context: {
+      cardId: story.start,
+      card: null,
+      history: new Set(),
+      cues: [],
+      cursor: 0,
+      part: "before",
+      choice: null,
+      scene: null,
+      dark: false,
+      choices: null,
+      reading: null,
+      picked: null,
+      rereads: 0,
+      heard: null,
+      voiceError: null,
+      activity: "idle",
+      skipPending: false,
+      repeatPending: false,
+      error: null,
+    },
+    initial: "idle",
+    on: { FAILED: { target: ".failed", actions: "fail" } },
+    states: {
+      idle: {
+        on: {
+          START: {
+            target: "playing",
+            actions: assign(({ event }) => ({ cardId: event.from, history: new Set(event.history) })),
+          },
+        },
+      },
+      playing: {
+        initial: "card",
+        on: { PAUSE: "paused" },
+        states: {
+          hist: { type: "history", history: "deep" },
+          card: {
+            initial: "enter",
+            states: {
+              enter: {
+                entry: [
+                  assign(({ context }) => {
+                    const card = story.card(context.cardId);
+                    return {
+                      card,
+                      cues: story.before(context.cardId, context.history),
+                      cursor: 0,
+                      part: "before" as const,
+                      choice: null,
+                      rereads: 0,
+                    };
+                  }),
+                  emit(({ context }) => log(`card:${context.cardId}`)),
+                ],
+                always: [
+                  { guard: ({ context }) => context.scene === cardOf(context).scene, target: "lead" },
+                  { guard: ({ context }) => context.scene === null, target: "reveal" },
+                  { target: "cut" },
+                ],
+              },
+              cut: {
+                entry: assign({ dark: true }),
+                after: { [CUT_MS]: "reveal" },
+              },
+              reveal: {
+                entry: [
+                  assign(({ context }) => ({ scene: cardOf(context).scene, dark: false })),
+                  ({ context }) => audio.setAmbience(cardOf(context).ambience),
+                ],
+                after: { [REVEAL_MS]: "lead" },
+              },
+              lead: { after: { [SCENE_LEAD_MS]: "lines" } },
+              lines: {
+                initial: "next",
+                states: {
+                  next: {
+                    always: [
+                      { guard: ({ context }) => cueAt(context) === undefined, target: "done" },
+                      {
+                        guard: ({ context }) => cueAt(context)?.kind === "sfx",
+                        target: "sfx",
+                        actions: emit(({ context }) => log(`sfx:${cueAt(context)?.text}`)),
+                      },
+                      {
+                        target: "speaking",
+                        actions: [
+                          emit(({ context }) => {
+                            const { role, text } = lineAt(context);
+                            return { type: "line", role, text };
+                          }),
+                          emit(({ context }) => log(`line:${lineAt(context).role}:${lineAt(context).text}`)),
+                        ],
+                      },
+                    ],
+                  },
+                  sfx: {
+                    entry: assign({ activity: "idle" }),
+                    after: {
+                      [SFX_MS]: { target: "next", actions: assign(({ context }) => ({ cursor: context.cursor + 1 })) },
+                    },
+                  },
+                  speaking: {
+                    entry: assign({ activity: "speaking" }),
+                    always: { guard: "skipPending", target: "gap", actions: assign({ skipPending: false }) },
+                    invoke: {
+                      src: "play",
+                      input: ({ context }) => ({ role: lineAt(context).role, clip: lineAt(context).clip }),
+                    },
+                    on: { PLAYED: "gap", SKIP: "gap" },
+                  },
+                  gap: {
+                    entry: [
+                      assign({ activity: "idle" }),
+                      emit(({ context }) => ({ type: "lineEnd", role: lineAt(context).role })),
+                    ],
+                    after: {
+                      gapDelay: {
+                        target: "next",
+                        actions: assign(({ context }) => ({ cursor: context.cursor + 1 })),
+                      },
+                    },
+                  },
+                  done: { type: "final" },
+                },
+                onDone: [
+                  {
+                    guard: ({ context }) => context.part === "before" && cardOf(context).choices.length > 0,
+                    target: "choice",
+                    actions: [
+                      assign(({ context }) => ({
+                        choices: cardOf(context).choices.map((c) => c.label),
+                        reading: 0,
+                        picked: null,
+                        heard: null,
+                        voiceError: null,
+                        rereads: 0,
+                      })),
+                      emit(({ context }) => log(`choices:${context.choices?.join("|")}`)),
+                    ],
+                  },
+                  { target: "tail" },
+                ],
+              },
+              choice: {
+                initial: "reading",
+                on: {
+                  CHOOSE: {
+                    guard: "valid",
+                    target: "confirm",
+                    actions: [
+                      { type: "pick", params: ({ event }) => ({ index: event.index }) },
+                      { type: "logPick", params: ({ event }) => ({ by: event.by }) },
+                      "logPicked",
+                    ],
+                  },
+                },
+                states: {
+                  reading: {
+                    id: "reading",
+                    initial: "option",
+                    states: {
+                      option: {
+                        entry: assign({ activity: "speaking" }),
+                        always: { guard: "skipPending", target: "gap", actions: assign({ skipPending: false }) },
+                        invoke: {
+                          src: "play",
+                          input: ({ context }) => {
+                            const choices = cardOf(context).choices;
+                            const i = context.reading ?? 0;
+                            const choice = choices[i];
+                            if (!choice) throw new Error(`読み上げる選択肢がない：${i}`);
+                            return { role: "選択", clip: choice.clip, pan: choicePan(i, choices.length) };
+                          },
+                        },
+                        on: { PLAYED: "gap", SKIP: "gap" },
+                      },
+                      gap: {
+                        entry: assign({ activity: "idle" }),
+                        after: {
+                          [roleGapMs.選択]: [
+                            {
+                              guard: ({ context }) => (context.reading ?? 0) + 1 < cardOf(context).choices.length,
+                              target: "option",
+                              actions: assign(({ context }) => ({ reading: (context.reading ?? 0) + 1 })),
+                            },
+                            {
+                              target: "#listening",
+                              actions: ["chime", assign({ reading: null, heard: null }), emit(log("listening"))],
+                            },
+                          ],
+                        },
+                      },
+                    },
+                  },
+                  listening: {
+                    id: "listening",
+                    initial: "settling",
+                    entry: assign({ activity: "listening" }),
+                    always: {
+                      guard: "repeatPending",
+                      target: "reading",
+                      actions: [assign({ repeatPending: false }), "rereadFrom"],
+                    },
+                    on: { REPEAT: { target: "reading", actions: "rereadFrom" } },
+                    after: {
+                      [REREAD_MS]: {
+                        guard: ({ context }) => context.rereads < MAX_REREADS,
+                        target: "reading",
+                        actions: [assign(({ context }) => ({ rereads: context.rereads + 1 })), "rereadFrom"],
+                      },
+                    },
+                    states: {
+                      settling: { after: { [SETTLE_MS]: "open" } },
+                      open: {
+                        invoke: { src: "listen", input: ({ context }) => ({ card: cardOf(context) }) },
+                        on: {
+                          VOICE: [
+                            {
+                              guard: "voicePick",
+                              target: "#confirm",
+                              actions: [
+                                assign(({ event }) => ({
+                                  heard: event.event.type === "pick" ? event.event.text : null,
+                                })),
+                                emit(({ context }) => log(`heard:${context.heard}`)),
+                                {
+                                  type: "pick",
+                                  params: ({ event }) => ({
+                                    index: event.event.type === "pick" ? event.event.index : -1,
+                                  }),
+                                },
+                                { type: "logPick", params: { by: "voice" } },
+                                "logPicked",
+                              ],
+                            },
+                            {
+                              guard: "voiceAgain",
+                              target: "#reading",
+                              actions: [
+                                "rereadFrom",
+                                assign(({ event }) => ({
+                                  heard: event.event.type === "again" ? event.event.text : null,
+                                })),
+                                emit(({ context }) => log(`heard:${context.heard}`)),
+                              ],
+                            },
+                            {
+                              guard: "voiceReject",
+                              actions: [
+                                assign(({ event }) => ({
+                                  heard: event.event.type === "reject" ? event.event.text : null,
+                                  voiceError: null,
+                                })),
+                                emit(({ context }) => log(`heard:${context.heard}`)),
+                                () => audio.tick("rejected"),
+                                emit(log("rejected")),
+                              ],
+                            },
+                            { guard: "voiceHeard", actions: () => audio.tick("heard") },
+                            {
+                              guard: "voiceError",
+                              actions: [
+                                assign(({ event }) => ({
+                                  voiceError: event.event.type === "error" ? event.event.message : null,
+                                })),
+                                emit(({ context }) => log(`voice-error:${context.voiceError}`)),
+                              ],
+                            },
+                          ],
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+              confirm: {
+                id: "confirm",
+                after: {
+                  [CONFIRM_MS]: {
+                    target: "lines",
+                    actions: assign(({ context }) => ({
+                      choices: null,
+                      picked: null,
+                      heard: null,
+                      cues: story.after(context.cardId, context.history),
+                      cursor: 0,
+                      part: "after" as const,
+                    })),
+                  },
+                },
+              },
+              tail: {
+                entry: assign({ activity: "idle" }),
+                after: {
+                  [SCENE_TAIL_MS]: [
+                    {
+                      guard: ({ context }) => story.next(context.cardId, context.choice) !== null,
+                      target: "enter",
+                      actions: assign(({ context }) => ({ cardId: story.next(context.cardId, context.choice) ?? "" })),
+                    },
+                    { target: "#ended", actions: emit(log("end")) },
+                  ],
+                },
+              },
+            },
+          },
+        },
+      },
+      paused: {
+        on: {
+          RESUME: "playing.hist",
+          SKIP: { guard: "speaking", actions: assign({ skipPending: true }) },
+          REPEAT: { guard: "listening", actions: assign({ repeatPending: true }) },
+        },
+      },
+      ended: { id: "ended", type: "final" },
+      failed: { type: "final" },
+    },
+  });
+}

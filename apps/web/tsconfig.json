@@ -2,7 +2,9 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "lib": ["ES2024", "DOM", "DOM.Iterable"],
-    "types": ["svelte", "vite/client"],
+    "types": ["svelte", "vite/client", "node"],
+    "resolveJsonModule": true,
+    "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true
   },
   "include": ["src", "test", "vite.config.ts", "svelte.config.js"]

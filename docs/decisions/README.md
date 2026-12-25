@@ -24,3 +24,4 @@
 | [0005](0005-visuals-ambience-by-default.md) | 2026-12-14 | 画面の演出は、既定では雰囲気だけにする | [F22](../features/visuals.md#f22-音に反応する雰囲気だけの演出)・[F23](../features/visuals.md#f23-ビジュアル補助任意) |
 | [0006](0006-voice-roles-dry-assets-and-routes.md) | 2026-12-14 | 声は、ドライな音声と、役ごとの再生の経路で作る | [F16](../features/narrative.md#f16-ナレーションの音声)・[F17](../features/narrative.md#f17-音の優先順位とミキシング) |
 | [0007](0007-spoken-choices-in-story.md) | 2026-12-14 | 選択肢は、物語の中の声が、位置つきで読み上げる | [F28](../features/voice.md#f28-選択肢を音だけで伝える) |
+| [0008](0008-session-runtime-and-story-module.md) | 2026-12-25 | 進行は XState の 1 つの機械にまとめ、一時停止は深い履歴で表す。物語は、当面いまの形式のまま `story` の入口に隠す | [F13](../features/narrative.md#f13-シナリオを-ink-で書ける)・[F28](../features/voice.md#f28-選択肢を音だけで伝える)・[F30](../features/narrative.md#f30-配信者シナリオ約-15-分) |

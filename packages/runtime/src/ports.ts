@@ -1,0 +1,26 @@
+import type { Ambience } from "@sound-adv/audio";
+import type { Choice, Role } from "@sound-adv/story";
+
+/** 進行が音に頼むこと。`audio` の Mixer<Role> が、そのまま満たす。 */
+export interface AudioPort {
+  /** 鳴り終わるか、飛ばされるまで待つ。 */
+  play(role: Role, clip: string, pan?: number): Promise<void>;
+  skip(): void;
+  setAmbience(a: Ambience): void;
+  chime(): void;
+  tick(kind: "heard" | "rejected"): void;
+}
+
+export type VoiceEvent =
+  /** 発声が終わった（認識の結果を待たずに、確認音を鳴らす合図。F4） */
+  | { type: "heard" }
+  | { type: "pick"; index: number; text: string }
+  | { type: "again"; text: string }
+  /** 選択肢でない発声（誤選択より棄却） */
+  | { type: "reject"; text: string }
+  | { type: "error"; message: string };
+
+/** 声の窓。開いている間の発声を、選択肢に照合して返す。戻り値で閉じる（閉じたあとは、何も返さない）。 */
+export interface VoicePort {
+  listen(choices: readonly Choice[], on: (e: VoiceEvent) => void): () => void;
+}

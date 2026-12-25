@@ -57,14 +57,14 @@
 
 | ID | 機能 | 状態 |
 | --- | --- | --- |
-| F1 | [チャイムで声の窓が開く](docs/features/voice.md#f1-チャイムで声の窓が開く) | スパイクのみ |
+| F1 | [チャイムで声の窓が開く](docs/features/voice.md#f1-チャイムで声の窓が開く) | 実装済み・一部確認 |
 | F2 | [場面ごとの閉じた語彙で受け付ける](docs/features/voice.md#f2-場面ごとの閉じた語彙で受け付ける) | スパイクのみ |
 | F3 | [認識できなければ聞き返す（誤選択より棄却）](docs/features/voice.md#f3-認識できなければ聞き返す誤選択より棄却) | 実装済み・一部確認 |
-| F4 | [確認音と取り消し](docs/features/voice.md#f4-確認音と取り消し) | スパイクのみ |
+| F4 | [確認音と取り消し](docs/features/voice.md#f4-確認音と取り消し) | 実装済み・一部確認 |
 | F5 | [無言と認識失敗を区別する](docs/features/voice.md#f5-無言と認識失敗を区別する) | 未実装 |
-| F6 | [声が使えなくても、キー・タップで同じ選択ができる](docs/features/voice.md#f6-声が使えなくてもキータップで同じ選択ができる) | スパイクのみ |
+| F6 | [声が使えなくても、キー・タップで同じ選択ができる](docs/features/voice.md#f6-声が使えなくてもキータップで同じ選択ができる) | 実装済み・一部確認 |
 | F7 | [認識エンジンを差し替えられる](docs/features/voice.md#f7-認識エンジンを差し替えられる) | 実装済み・一部確認 |
-| F28 | [選択肢を、音だけで伝える](docs/features/voice.md#f28-選択肢を音だけで伝える) | スパイクのみ |
+| F28 | [選択肢を、音だけで伝える](docs/features/voice.md#f28-選択肢を音だけで伝える) | 実装済み・一部確認 |
 
 ### 音響と探索
 
@@ -87,9 +87,9 @@
 | F13 | [シナリオを ink で書ける](docs/features/narrative.md#f13-シナリオを-ink-で書ける) | 未実装 |
 | F14 | [合流する分岐と、複数の結末](docs/features/narrative.md#f14-合流する分岐と複数の結末) | 未実装 |
 | F15 | [探検家シナリオ（約 15 分）（後続の案）](docs/features/narrative.md#f15-探検家シナリオ約-15-分) | 未実装 |
-| F16 | [ナレーションの音声](docs/features/narrative.md#f16-ナレーションの音声) | スパイクのみ |
-| F17 | [音の優先順位とミキシング](docs/features/narrative.md#f17-音の優先順位とミキシング) | 未実装 |
-| F30 | [配信者シナリオ（約 15 分）](docs/features/narrative.md#f30-配信者シナリオ約-15-分) | 未実装 |
+| F16 | [ナレーションの音声](docs/features/narrative.md#f16-ナレーションの音声) | 実装済み・一部確認 |
+| F17 | [音の優先順位とミキシング](docs/features/narrative.md#f17-音の優先順位とミキシング) | 実装済み・一部確認 |
+| F30 | [配信者シナリオ（約 15 分）](docs/features/narrative.md#f30-配信者シナリオ約-15-分) | 実装済み・一部確認 |
 
 ### 導入（ヘッドホン・マイク・ロード）
 
@@ -97,11 +97,11 @@
 
 | ID | 機能 | 状態 |
 | --- | --- | --- |
-| F18 | [ヘッドホンを確認する](docs/features/onboarding.md#f18-ヘッドホンを確認する) | 未実装 |
-| F19 | [マイクの許可と無音の較正](docs/features/onboarding.md#f19-マイクの許可と無音の較正) | スパイクのみ |
+| F18 | [ヘッドホンを確認する](docs/features/onboarding.md#f18-ヘッドホンを確認する) | 実装済み・一部確認 |
+| F19 | [マイクの許可と無音の較正](docs/features/onboarding.md#f19-マイクの許可と無音の較正) | 実装済み・一部確認 |
 | F20 | [マイクが使えないときの代替](docs/features/onboarding.md#f20-マイクが使えないときの代替) | 実装済み・一部確認 |
 | F21 | [初回のロードとキャッシュ](docs/features/onboarding.md#f21-初回のロードとキャッシュ) | 未実装 |
-| F29 | [WebGPU が使えない環境では、対応外と案内する](docs/features/onboarding.md#f29-webgpu-が使えない環境では対応外と案内する) | 未実装 |
+| F29 | [WebGPU が使えない環境では、対応外と案内する](docs/features/onboarding.md#f29-webgpu-が使えない環境では対応外と案内する) | 実装済み・一部確認 |
 
 ### 画面の演出
 
@@ -109,7 +109,7 @@
 
 | ID | 機能 | 状態 |
 | --- | --- | --- |
-| F22 | [音に反応する、雰囲気だけの演出](docs/features/visuals.md#f22-音に反応する雰囲気だけの演出) | 未実装 |
+| F22 | [音に反応する、雰囲気だけの演出](docs/features/visuals.md#f22-音に反応する雰囲気だけの演出) | 実装済み・一部確認 |
 | F23 | [ビジュアル補助（任意）](docs/features/visuals.md#f23-ビジュアル補助任意) | 未実装 |
 | F24 | [演出を切れる・動きを減らせる](docs/features/visuals.md#f24-演出を切れる動きを減らせる) | 未実装 |
 

@@ -10,75 +10,70 @@
 
 ```mermaid
 flowchart TD
-  web["apps/web<br/>Svelte 5・画面・設定・アクセシビリティ"] --> runtime
-  web --> visuals["packages/visuals<br/>Three.js の演出"]
-  runtime["packages/runtime<br/>XState：セッションの統括"] --> audio["packages/audio<br/>Web Audio・ミキサー・マイク入力"]
+  web["apps/web<br/>Svelte 5・画面・準備・設定・組み立て"] --> runtime
+  web --> audio["packages/audio<br/>Web Audio・ミキサー・マイク入力"]
+  web --> story["packages/story<br/>物語の読み込み・分岐（DOM 非依存）"]
+  web --> visuals["packages/visuals<br/>WebGL2 の雰囲気の演出"]
+  web --> engines["packages/recognition-engines<br/>Vosk・sherpa・発声の検出"]
+  runtime["packages/runtime<br/>XState：セッションの統括・声の窓"] --> story
+  runtime --> engines
   runtime --> recognition["packages/recognition<br/>契約・照合・適合確認（DOM 非依存）"]
-  runtime --> engines["packages/recognition-engines<br/>Vosk・sherpa・VAD（ブラウザ依存）"]
+  runtime -. 型だけ .-> audio
   engines --> recognition
-  runtime --> story["packages/story<br/>ink の実行"]
-  audio --> acoustics["packages/acoustics<br/>2D 幾何音響（DOM 非依存）"]
-  visuals -. 型だけ .-> audio
-  tools["tools/<br/>シナリオ検査・TTS・マップ検査"] --> story
-  tools --> acoustics
-  scenarios["scenarios/<名前>/<br/>ink・マップ・語彙・音声マニフェスト"] -. データ .-> runtime
+  audio -. 計画 .-> acoustics["packages/acoustics<br/>2D 幾何音響（DOM 非依存）"]
+  tools["tools/<br/>声の生成・素材のリンク・書き出し"] --> story
+  scenarios["scenarios/<名前>/<br/>分岐・台本・語彙・場面の見た目"] -. データ .-> web
 ```
 
-**依存は一方向**：矢印の向きだけに `import` できる。逆向き・循環をさせない。`visuals` は、`audio` が公開する**信号の型**だけを import する（実装に依存しない）。`packages/` は、`apps/`・`spikes/` に依存しない。
+**依存は一方向**：矢印の向きだけに `import` できる。逆向き・循環をさせない。`visuals` は、どのパッケージにも依存しない（描くための信号は、呼び出し側が関数で渡す）。`runtime` は、音・声の窓を **ポート**（`AudioPort`・`VoicePort`）で受けるので、テストはブラウザなしで動く。`packages/` は、`apps/`・`spikes/` に依存しない。
 
-## パッケージの責務（計画）
+## パッケージの責務
 
-| パッケージ | 責務 | 持たないもの | 移す元（スパイク） |
+| パッケージ | 責務 | 持たないもの | 状態 |
 |---|---|---|---|
-| `packages/acoustics` | 2D の壁・素材から、叩き音・足音の到来列と 2ch の IR を作る。残響などの指標。決定的（シード指定） | DOM・Web Audio・UI・ワーカーの配線 | **移植済み**（M0：SAD-002）：`geometry`〔`rect` を含む〕・`materials`・`trace`・`render`・`metrics`・`tap`・`rng`。テスト用の部屋は `test/fixtures/rooms.ts`。`spikes/acoustics/src/core/` が元 |
-| `packages/recognition` | `CommandRecognizer` の契約・照合（`matchOption`）・書き起こしエンジンの共通の包み（`fromTranscriber`）・適合確認の道具（`runConformance`）。DOM 非依存 | 各エンジンの実装・ライブラリ・ゲームの進行・UI | **移植済み**（M0：SAD-003）：`spikes/recognition/web/src/` の `engines/types.ts`・`match.ts`・`commands.ts`・`stats.ts`（集計の部分だけ。無言の誤検出〔VAD の確認〕と HTML の表は、移していない） |
-| `packages/recognition-engines` | `CommandRecognizer` の各実装（Vosk〔グラマー〕・sherpa-onnx〔SenseVoice＋`fromTranscriber`〕）・発声の検出（`UtteranceDetector`。DOM 非依存）・16kHz へのリサンプル・`createRecognizer(kind, assets)`。ブラウザ・ワーカーの API とエンジンのライブラリ（`vosk-browser`）に依存する。**エンジンのライブラリを import してよい、唯一の場所** | ゲームの進行・UI・契約の定義・マイクの取り込み（`audio`） | **移植済み**（M0：SAD-006）：`spikes/recognition/web/src/engines/`（vosk・sherpa）・`audio.ts`（VAD・リサンプル）が元。**Whisper は、移さない**（スパイク A で、短い語が別語に化け、閉じた語彙に不向きと分かった）。マイクの取り込みは、`audio`（計画）の持ち分で、いまは `spikes/drama/src/web/mic.ts` |
-| `packages/audio` | `AudioContext` の寿命・ミキサー（バス・ダッキング・リミッター）・ナレーションの再生・IR の畳み込みと先読みのキャッシュ・マイク入力・演出に渡す読み取り専用の信号 | 物語・選択の判断 | `spikes/acoustics/src/web/`（再生・先読み）・`spikes/recognition/web/src/audio.ts`（マイク）・**`spikes/drama/src/mixer.ts`（役ごとの経路・ダッキング・環境音・効果音。[ADR-0006](decisions/0006-voice-roles-dry-assets-and-routes.md)）** |
-| `packages/story` | ink の読み込み・実行・タグ・変数・保存データの形の検査 | 音・時間・UI | （なし） |
-| `packages/runtime` | セッション全体の流れ（XState）：導入 → 探索 → 窓 → 認識 → 確認 → 場面の遷移。`audio`・`recognition`・`story` を束ねる。唯一の「時間の調停役」 | 描画・DOM | （なし） |
-| `packages/visuals` | 信号を受けて描く（`mount(canvas, signals)`）。ゲームの状態を読まない（N3） | ゲームの判断・DOM の操作 UI | （なし） |
-| `apps/web` | 画面（Svelte 5）：導入・設定・状態の表示・読み上げ領域。`runtime` の状態を購読して描く | 音声・認識・物語の処理 | （なし） |
-| `scenarios/<名前>/` | 物語（ink）・マップ・語彙・音声マニフェスト（データ） | コード | （なし） |
-| `tools/` | シナリオの検査・音声の生成・マップの検査（Node/Bun のスクリプト） | 実行時の処理 | `spikes/acoustics/tools/`（WAV の書き出しの考え方） |
+| `packages/acoustics` | 2D の壁・素材から、叩き音・足音の到来列と 2ch の IR を作る。残響などの指標。決定的（シード指定） | DOM・Web Audio・UI・ワーカーの配線 | 実装済み（M0：SAD-002）。配信者の物語では、まだ使っていない（SPEC §7 #21） |
+| `packages/recognition` | `CommandRecognizer` の契約・照合（`matchOption`）・`fromTranscriber`・適合確認（`runConformance`） | 各エンジンの実装・ゲームの進行・UI | 実装済み（M0：SAD-003） |
+| `packages/recognition-engines` | `CommandRecognizer` の実装（Vosk・sherpa-onnx）・発声の検出（`UtteranceDetector`）・16kHz へのリサンプル・`createRecognizer`。**エンジンのライブラリを import してよい唯一の場所** | ゲームの進行・UI・契約の定義・マイクの取り込み | 実装済み（M0：SAD-006） |
+| `packages/story` | `loadStory`：分岐・台本（Markdown）・語彙・場面の見た目を読み込みの境界で一度だけ検査し、カードごとの台詞・選択肢・次のカード・声の id を返す | 音・時間・UI・DOM | 実装済み。ink（F13）への差し替えは、この入口の中で行う（[ADR-0008](decisions/0008-session-runtime-and-story-module.md)） |
+| `packages/audio` | `createMixer`（バスごとの経路・残響・定位・環境音・ダッキング・合図・音量の上限・リミッター・スペクトル）・`openMic`・`clipSource`（試験用） | 物語・選択の判断・役の知識（経路の表は呼び出し側が渡す） | 実装済み。IR の畳み込みと先読みは、計画 |
+| `packages/runtime` | `createSession`：場面の切り替え・台詞・選択肢の読み上げ・声の窓・読み直し・一時停止・飛ばす（XState）。`createVoice`・`calibrate`。**時間の調停役** | 描画・DOM・エンジンの読み込み | 実装済み（[ADR-0008](decisions/0008-session-runtime-and-story-module.md)） |
+| `packages/visuals` | `mount(canvas, signals, options)`：音の信号を受けて描く（WebGL2 のシェーダー）。光の変化の上限（N4） | ゲームの状態・判断・DOM の操作 UI | 実装済み |
+| `apps/web` | 画面（Svelte 5）：準備・ゲーム画面・設定・終了・対応外。音・認識・物語・進行の**組み立て**（`controller.svelte.ts`）。開発用の収録ページ（`rec.html`） | 進行・認識・照合の判断 | 実装済み（配信者の物語の前半） |
+| `scenarios/<名前>/` | 分岐（`flow.json`）・台本（`script/*.md`）・語彙（`vocabulary.json`）・場面の見た目と範囲（`stage.json`） | コード | 配信者の物語 |
+| `tools/` | 声の生成（`gen-voices.ts`）・素材のリンク（`setup-web-assets.sh`）・rikai からの書き出し（`export-rikai-story.ts`） | 実行時の処理 | シナリオの検査の入口（`scenario:check`）は、計画（いまは `loadStory` のテスト） |
 
-### リポジトリの配置（計画）
+### リポジトリの配置
 
 ```text
-packages/{acoustics,recognition,recognition-engines,audio,story,runtime,visuals}/
+packages/{acoustics,recognition,recognition-engines,story,audio,runtime,visuals}/
 apps/web/
 scenarios/streamer/
 tools/
-spikes/            使い捨ての検証（acoustics・recognition）。packages・apps から参照しない
+spikes/            使い捨ての検証。packages・apps から import しない
 docs/
 ```
 
 コードに結びつく境界（禁じる依存・不変条件・設計の判断）は、[`.ael/system.k`](../.ael/system.k)（`ael map`・`ael contract <ファイル>`）。ここには、構造の概観だけを書く（[開発手順](development.md#ael-コードに結びつく設計の仕様)）。
 
-## いまある構成
-
-| 場所 | 内容 |
-|---|---|
-| `apps/web/` | **導入画面の骨**（M0：SAD-004）。`src/intro.ts`（導入の状態遷移。純粋な関数）・`src/mic.ts`（マイクの許可の要求）・`src/App.svelte`（画面）。ヘッドホンの確認音・マイクの較正・ゲーム本編は、まだ |
-| `packages/acoustics/` | **実装済み**（M0）。DOM・Node の型を持たない（`tsconfig.base.json`：`lib: ES2024`・`types: []`）。`src/`・`test/`（Vitest。17 件）・`bench/`（`pnpm bench`。合否に使わない） |
-| `spikes/recognition/` | `commands.json`（語彙。Python とブラウザで共有）・`eval/`（Python の評価）・`web/`（Vite + TypeScript。`engines/`〔Vosk・sherpa・Whisper・Web Speech〕・`audio.ts`・`match.ts`・`stats.ts`・`main.ts`）。依存の重いファイル（モデル・wasm）は `.gitignore`（取得手順は同 README） |
-| `spikes/acoustics/` | `src/core/`（DOM 非依存の音響）・`src/web/`（デモ・ワーカー・盲検テスト）・`test/`（12 件）・`tools/`（指標・WAV） |
-
-## 状態の所有（計画）
+## 状態の所有
 
 **状態の所有者は 1 か所**。ほかは、読み取りか、問い合わせで使う。
 
 | 状態 | 所有者 | 備考 |
 |---|---|---|
-| セッションの段階（導入・探索・窓・認識中・確認・結末） | `runtime`（XState のアクター） | 画面は購読して表示する。画面が段階を書き換えない |
-| `AudioContext`・`MediaStream`・音声ノード | `audio`（作る・閉じるが対） | `runtime` が、開始・停止を指示する。画面の部品が作らない |
-| IR の先読みキャッシュ（姿勢 → IR） | `audio`（ワーカーの結果を保持） | 姿勢が変わったら、古い結果を捨てる。要求に ID を付ける |
-| 物語の変数・現在の節 | `story`（ink の状態） | 保存・復元は `story` の API だけ |
-| 語彙（場面ごとの選択肢） | `scenarios/<名前>/vocabulary.json`（データ） | 読み込みの境界で、一度だけ検査する |
-| 演出に渡す信号 | `audio`（読み取り専用で公開） | `visuals` は、受けるだけ。逆向きの書き込みがない |
-| 画面の状態（開閉・設定の入力） | `apps/web`（Svelte の `$state`） | 設定の永続は、`localStorage` の限られた項目だけ（音量・演出のオフ・遅延補正など。録音は、持たない） |
+| セッションの段階（場面・台詞・選択肢・聞き取り・一時停止・終わり） | `runtime`（XState のアクター） | 画面は `SessionView` を購読して描く。画面が段階を書き換えない |
+| 選んだ言葉の履歴 | `runtime`（台詞の条件は `story` が判定） | 保存は、まだない |
+| `AudioContext`・音声ノード | `audio` の `Mixer`（作る側は `apps/web` の controller） | 画面の部品は作らない。`runtime` は `AudioPort` で鳴らすだけ |
+| `MediaStream`・認識エンジン | `apps/web` の voice の組み立て（開く・閉じるが対） | `runtime` は `VoicePort` を通して、窓の間だけ聞く |
+| IR の先読みキャッシュ | `audio`（計画） | |
+| 語彙・場面の見た目 | `scenarios/<名前>/`（データ） | `loadStory` で一度だけ検査 |
+| 演出に渡す信号 | `apps/web` が `audio` と声の大きさから作り、`visuals` に渡す（読み取り専用） | |
+| 画面の状態（準備の手順・文字の段階・音量・字幕・浮かぶコメント） | `apps/web`（Svelte の `$state`） | 永続化は、まだない |
 
-## 時間と並行（計画）
+## 時間と並行
 
+- **待ち時間は `runtime` の XState の時計**（場面の切り替え・台詞の間・読み直し）。テストは仮想の時計で進める。音の予約（`AudioContext` の時間）ではない。
+- **一時停止は状態の出入りで表す**：再生・声の窓は「呼び出し」なので、状態を出ると止まり、深い履歴で戻ると最初から起こし直す（[ADR-0008](decisions/0008-session-runtime-and-story-module.md)）。
 - **スレッド**：音声処理（`AudioWorklet`・ブラウザの音声スレッド）・**ワーカー**（IR 生成〔`acoustics`〕・認識〔`recognition`〕）・メイン（画面・`runtime`）。**メインスレッドで、重い処理をしない**（目標：50ms 以上塞がない。N6）。
 - **スパイクで見えた注意**：sherpa-onnx の wasm は、公式のバンドルのままだと、**メインスレッドで認識する**（認識に約 0.3 秒）。製品では、ワーカーに出す。Vosk（`vosk-browser`）は、内部でワーカーを使っている。
 - **時刻の基準は `AudioContext` の時間**（`currentTime`・`getOutputTimestamp()`）。`requestAnimationFrame` の時刻と混ぜるときは、出力の時刻に変換する（演出の同期。Bluetooth の遅延は、補正の設定値を持つ）。
@@ -115,6 +110,9 @@ Web Speech API は、既定でクラウドに音声を送りうるので、**ゲ
 
 ## 既知の構造上の負債・リスク
 
+- 台詞と台詞の間は、`setTimeout`（XState の時計）で数える。音楽を重ねて拍を合わせる段階では、`AudioContext` の時間で予約する必要がある。
+- `apps/web` の `controller.svelte.ts` は、読み込み・準備・進行の組み立てが集まっている。画面が増えたら分ける。
+- 認識エンジンと Vosk のモデルは、`apps/web/public/models`（`spikes/recognition` の取得物へのリンク）から配る。配布の形は未決（F21）。
 - `vosk-browser`（0.0.8）は、2022 年以降、ほぼ更新がない。**固定して同梱する**前提で使う。モデルの学習データの出所は未確認（法務の確認は、利用者の判断で保留）。移行先の候補は sherpa-onnx（[ADR-0001](decisions/0001-command-recognizer.md)）。
 - 発声検出は、スパイクでは**単純なエネルギー判定**。咳・息・環境音への誤反応、語頭の欠けは、未検証。Silero VAD などへ置き換える（計画）。
 - 定位は ITD+ILD の簡易モデルで、**前後を区別できない**。

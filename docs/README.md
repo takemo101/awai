@@ -52,15 +52,15 @@ spikes/
   semantic/            スパイクD：選択肢の意味判定（MediaPipe Decision Maker・WebGPU・data・tools）
   tts/                 スパイクE：ブラウザ内の音声合成（chibi-tts・chibi-yomi。data・src/web・tools）
   visuals/             画面の効果の見本（GLSL。index.html のみ）
-  stage/               スパイクF：ゲーム画面のデモ（配信者の物語の前半。台本を直接読む・GLSL・声・文字の段階）
 tools/
   board/               物語・画面の案を、カードのフローとメモで考えるボード（いまは、画面イメージの見本 mock.html）
 scenarios/
   streamer/            配信者の物語（最初のシナリオ）：分岐（flow.json）・台本・設計メモ・音楽の案。rikai から tools/export-rikai-story.ts で書き出した正本
-packages/ apps/   （計画。M0 で作る。[開発手順](development.md#マイルストーン)・[構成説明](architecture.md#リポジトリの配置計画)）
+packages/           acoustics・recognition・recognition-engines・story・audio・runtime・visuals（[構成説明](architecture.md#パッケージの責務)）
+apps/web/            ゲーム本体（Svelte 5）。開発用の収録ページ rec.html
 ```
 
-`.mikan/`（Issue の作業状態。キー `SAD`。Git 対象外）がある。`.ael/`（ael の試用。いまは `packages/acoustics`・`packages/recognition`・`packages/recognition-engines`。`pnpm ael` で検査）もある（[開発手順](development.md#ael-コードに結びつく設計の仕様)）。**利用者のデータ（録音）・モデル・取得物は、git に入れない**（各 `.gitignore`）。
+`.mikan/`（Issue の作業状態。キー `SAD`。Git 対象外）がある。`.ael/`（ael の試用。いまは `packages/` の全パッケージ。`pnpm ael` で検査）もある（[開発手順](development.md#ael-コードに結びつく設計の仕様)）。**利用者のデータ（録音）・モデル・取得物は、git に入れない**（各 `.gitignore`）。
 
 ## 更新時の扱い
 

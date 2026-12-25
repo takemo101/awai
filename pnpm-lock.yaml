@@ -181,6 +181,24 @@ importers:
 
   apps/web:
     dependencies:
+      '@sound-adv/audio':
+        specifier: workspace:*
+        version: link:../../packages/audio
+      '@sound-adv/recognition':
+        specifier: workspace:*
+        version: link:../../packages/recognition
+      '@sound-adv/recognition-engines':
+        specifier: workspace:*
+        version: link:../../packages/recognition-engines
+      '@sound-adv/runtime':
+        specifier: workspace:*
+        version: link:../../packages/runtime
+      '@sound-adv/story':
+        specifier: workspace:*
+        version: link:../../packages/story
+      '@sound-adv/visuals':
+        specifier: workspace:*
+        version: link:../../packages/visuals
       svelte:
         specifier: ^5.60.2
         version: 5.60.2
@@ -200,6 +218,12 @@ importers:
 
   packages/acoustics: {}
 
+  packages/audio:
+    devDependencies:
+      vite:
+        specifier: ^8.4.2
+        version: 8.4.2(@types/node@26.6.12)
+
   packages/recognition: {}
 
   packages/recognition-engines:
@@ -210,6 +234,36 @@ importers:
       vosk-browser:
         specifier: 0.0.8
         version: 0.0.8
+    devDependencies:
+      vite:
+        specifier: ^8.4.2
+        version: 8.4.2(@types/node@26.6.12)
+
+  packages/runtime:
+    dependencies:
+      '@sound-adv/audio':
+        specifier: workspace:*
+        version: link:../audio
+      '@sound-adv/recognition':
+        specifier: workspace:*
+        version: link:../recognition
+      '@sound-adv/recognition-engines':
+        specifier: workspace:*
+        version: link:../recognition-engines
+      '@sound-adv/story':
+        specifier: workspace:*
+        version: link:../story
+      xstate:
+        specifier: ^5.33.5
+        version: 5.33.5
+    devDependencies:
+      vite:
+        specifier: ^8.4.2
+        version: 8.4.2(@types/node@26.6.12)
+
+  packages/story: {}
+
+  packages/visuals:
     devDependencies:
       vite:
         specifier: ^8.4.2
@@ -921,6 +975,9 @@ packages:
     engines: {node: '>=20.11'}
     hasBin: true
 
+  xstate@5.33.5:
+    resolution: {integrity: sha512-i6lL5nZqAUo98TfvOsRETUJS9tlXfcmDuNuyZyNCIR8jIdVorqoMcce5pGyWwA6g2aagtWobCrMsNbd93xgjhg==}
+
   zimmerframe@1.1.5:
     resolution: {integrity: sha512-msJxIvYDYcoNL+PJsu+7qmpDWsYmAxTY+2TNYXXF0hzBzBk0BMecOqDOG/EckUoKCuKwObfbugIl8QpqHDXeFA==}
 
@@ -1407,5 +1464,7 @@ snapshots:
       uuid: 9.0.0
 
   why-is-node-running@3.2.1: {}
+
+  xstate@5.33.5: {}
 
   zimmerframe@1.1.5: {}

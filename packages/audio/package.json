@@ -1,0 +1,16 @@
+{
+  "name": "@sound-adv/audio",
+  "version": "0.0.0",
+  "private": true,
+  "description": "AudioContext・ミキサー（役ごとの経路・残響・定位・環境音・合図・リミッター）・マイクの取り込み",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "vite": "^8.4.2"
+  }
+}

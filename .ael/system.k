@@ -2,7 +2,7 @@ import ael
 import ael.impl
 import ael.ref
 
-# 試用（SAD-005）。範囲は packages/acoustics・packages/recognition。評価の基準：docs/development.md の ael の節。
+# 試用（SAD-005）。範囲は packages/ の src。評価の基準：docs/development.md の ael の節。
 # 文書側（docs/architecture.md）には、全体像だけを書き、コードに結びつく境界は、ここに書く。
 
 ael.Component("acoustics") {
@@ -35,11 +35,40 @@ ael.Component("recognition_engines") {
     statement = "Implements CommandRecognizer for Vosk and sherpa-onnx and provides utterance detection and resampling; the only package that imports engine libraries, so the contract and the game stay engine-independent."
 }
 
+ael.Component("story") {
+    runtime = "in_process_typescript_library"
+    title = "Story"
+    statement = "Loads and validates the scenario data once at the boundary and answers what each card says, which choices it offers and which card follows, without time, audio or DOM."
+    forbids = [
+        ael.Forbid(ref.component("browser_stack")) {
+            reason = "Story data is validated by tools and tests outside a browser, so it must not depend on UI, session runtime or recognizer packages."
+        }
+    ]
+}
+
+ael.Component("audio") {
+    runtime = "in_process_typescript_library"
+    title = "Audio"
+    statement = "Owns the AudioContext graph, per-bus routes, ambience, cues, output limiter and microphone frames; it knows buses, not story roles."
+}
+
+ael.Component("runtime") {
+    runtime = "in_process_typescript_library"
+    title = "Session runtime"
+    statement = "The single coordinator of session time: scenes, lines, choice reading, voice windows, pause and skip, driving audio and voice only through ports and rendering nothing."
+}
+
+ael.Component("visuals") {
+    runtime = "in_process_typescript_library"
+    title = "Ambient visuals"
+    statement = "Draws ambience from audio signals the caller passes in, and never reads game state, so visuals give no gameplay advantage."
+}
+
 # 外部：コアが import してはならない、ブラウザ側の依存（packages/acoustics の package.json にも、これらはない）
 ael.Component("browser_stack") {
     external = True
     title = "Browser stack"
-    statement = "UI, visuals, session runtime and recognizer libraries that live in apps and other packages, never in the pure cores (acoustics, recognition)."
+    statement = "UI, visuals, session runtime and recognizer libraries that live in apps and other packages, never in the pure cores (acoustics, recognition, story)."
 }
 
 ael.Decision("dom_free_core") {
@@ -72,6 +101,22 @@ impl.Bind(ref.component("recognition")) {
 
 impl.Bind(ref.component("recognition_engines")) {
     owns = [impl.glob("packages/recognition-engines/src/**")]
+}
+
+impl.Bind(ref.component("story")) {
+    owns = [impl.glob("packages/story/src/**")]
+}
+
+impl.Bind(ref.component("audio")) {
+    owns = [impl.glob("packages/audio/src/**")]
+}
+
+impl.Bind(ref.component("runtime")) {
+    owns = [impl.glob("packages/runtime/src/**")]
+}
+
+impl.Bind(ref.component("visuals")) {
+    owns = [impl.glob("packages/visuals/src/**")]
 }
 
 impl.Bind(ref.component("browser_stack")) {

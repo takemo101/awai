@@ -1,0 +1,109 @@
+/** シナリオの JSON（flow・stage・vocabulary）の形の検査。読み込みの境界で一度だけ行う。 */
+
+export interface VoiceForms {
+  /** Vosk のグラマー（モデルの語彙の分かち書き。語はすべて、モデルの語彙にある） */
+  vosk: readonly string[];
+  /** 自由文の認識の出力を照合する、表記ゆれ */
+  aliases: readonly string[];
+}
+
+export interface Ambience {
+  freq: number;
+  gain: number;
+}
+
+export interface Edge {
+  from: string;
+  to: string;
+  label: string | null;
+}
+
+export interface Flow {
+  cards: ReadonlySet<string>;
+  edges: readonly Edge[];
+}
+
+export interface Stage {
+  start: string;
+  range: readonly string[];
+  oldName: string;
+  scenes: ReadonlyMap<string, number>;
+  ambience: ReadonlyMap<number, Ambience>;
+}
+
+const fail = (where: string, what: string): never => {
+  throw new Error(`${where}：${what}`);
+};
+
+const record = (v: unknown, where: string): Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v)
+    ? (v as Record<string, unknown>)
+    : fail(where, "オブジェクトではない");
+
+const array = (v: unknown, where: string): unknown[] => (Array.isArray(v) ? v : fail(where, "配列ではない"));
+
+const string = (v: unknown, where: string): string =>
+  typeof v === "string" && v !== "" ? v : fail(where, "空でない文字列ではない");
+
+const number = (v: unknown, where: string): number =>
+  typeof v === "number" && Number.isFinite(v) ? v : fail(where, "数ではない");
+
+const strings = (v: unknown, where: string): string[] => array(v, where).map((x, i) => string(x, `${where}[${i}]`));
+
+export function parseFlow(raw: unknown): Flow {
+  const flow = record(raw, "flow.json");
+  const cards = new Set<string>();
+  for (const [i, c] of array(flow.cards, "flow.json の cards").entries()) {
+    const where = `flow.json の cards[${i}]`;
+    const id = string(record(c, where).id, `${where}.id`);
+    if (cards.has(id)) fail(where, `カード「${id}」が重複している`);
+    cards.add(id);
+  }
+  const edges = array(flow.edges, "flow.json の edges").map((e, i): Edge => {
+    const where = `flow.json の edges[${i}]`;
+    const edge = record(e, where);
+    const from = string(edge.from, `${where}.from`);
+    const to = string(edge.to, `${where}.to`);
+    for (const id of [from, to]) if (!cards.has(id)) fail(where, `知らないカード「${id}」につながる線がある`);
+    return { from, to, label: edge.label === undefined ? null : string(edge.label, `${where}.label`) };
+  });
+  return { cards, edges };
+}
+
+export function parseStage(raw: unknown, flow: Flow): Stage {
+  const stage = record(raw, "stage.json");
+  const range = strings(stage.range, "stage.json の range");
+  if (new Set(range).size !== range.length) fail("stage.json の range", "カードが重複している");
+  const start = string(stage.start, "stage.json の start");
+  if (!range.includes(start)) fail("stage.json の start", `「${start}」が range にない`);
+
+  const ambience = new Map<number, Ambience>();
+  for (const [key, v] of Object.entries(record(stage.ambience, "stage.json の ambience"))) {
+    const where = `stage.json の ambience["${key}"]`;
+    const a = record(v, where);
+    ambience.set(Number(key), { freq: number(a.freq, `${where}.freq`), gain: number(a.gain, `${where}.gain`) });
+  }
+
+  const cards = record(stage.cards, "stage.json の cards");
+  const scenes = new Map<string, number>();
+  for (const id of range) {
+    if (!flow.cards.has(id)) fail("stage.json の range", `「${id}」が flow.json にない`);
+    const where = `stage.json の cards["${id}"]`;
+    const scene = number(record(cards[id], where).scene, `${where}.scene`);
+    if (!ambience.has(scene)) fail(where, `場面 ${scene} の環境音（ambience）がない`);
+    scenes.set(id, scene);
+  }
+  return { start, range, oldName: string(stage.oldName, "stage.json の oldName"), scenes, ambience };
+}
+
+export function parseVocabulary(raw: unknown): ReadonlyMap<string, VoiceForms> {
+  const out = new Map<string, VoiceForms>();
+  for (const [label, v] of Object.entries(record(raw, "vocabulary.json"))) {
+    const where = `vocabulary.json の「${label}」`;
+    const forms = record(v, where);
+    const vosk = strings(forms.vosk, `${where}.vosk`);
+    if (vosk.length === 0) fail(`${where}.vosk`, "空");
+    out.set(label, { vosk, aliases: strings(forms.aliases, `${where}.aliases`) });
+  }
+  return out;
+}

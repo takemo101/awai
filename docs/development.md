@@ -1,6 +1,6 @@
 # 開発手順
 
-調査・変更・検証・PR を、一つの作業単位として進める手順と、このプロジェクトの**作り方（工程・マイルストーン）**。製品仕様ではなく、[AGENTS.md](../AGENTS.md) の規約を、具体的な運用に結び付ける。**リポジトリは、まだ `packages/`・`apps/` を持たない**（スパイクと文書だけ）。計画の記述には「（計画）」を付け、動くものと混ぜない。
+調査・変更・検証・PR を、一つの作業単位として進める手順と、このプロジェクトの**作り方（工程・マイルストーン）**。製品仕様ではなく、[AGENTS.md](../AGENTS.md) の規約を、具体的な運用に結び付ける。ゲーム本体は `packages/` と `apps/web/`、試作は `spikes/`。計画の記述には「（計画）」を付け、動くものと混ぜない。
 
 ## 正本と開始時の読取り順
 
@@ -88,7 +88,7 @@
 | 認識エンジンの適合確認（合成クリップ） | `packages/recognition-engines/harness/setup.sh`（モデル・wasm・クリップを、スパイク A の置き場から、`harness/assets/` へリンク）→ `pnpm --filter @sound-adv/recognition-engines harness`（5177）→ `/?engines=vosk,sherpa` を、ブラウザで開く（タイトルが DONE になるまで。結果は `harness/out/conformance.json`） |
 | 声の操作（ドラマ。案内は chibi-tts のシステム音声） | 先に `cd spikes/tts && bun install && ./tools/fetch_models.sh`。`cd spikes/drama && ./tools/setup_voice.sh`（モデル・試験用の音・chibi のモデルのリンク）→ `bun run dev` → `/?engine=vosk`（マイクの許可が要る）。試験用：`?fakemic=a.wav+b.wav,c.wav`（マイクの代わり）・`?voice=0`（声を使わない） |
 | 案内の音声合成（chibi-tts） | `cd spikes/tts && bun install && ./tools/fetch_models.sh`（モデルの取得・ハッシュの照合）→ `./tools/say_baseline.sh`（比較の基準）→ `./node_modules/.bin/vite --host 127.0.0.1 --port 5178` → `?run=1&mode=worker&asr=1`（`asr=1` は、`spikes/recognition` の sherpa の配布物が要る）→ `bun tools/analyze.ts`。聞き比べは `?play=1`。手順は同ディレクトリの README |
-| ゲーム画面のデモ（配信者の物語の前半。声での選択・自分の声の収録つき） | `cd spikes/stage && bun install && bun run voices && ./tools/setup_voice.sh && bun run dev`（5177。WebGPU のあるブラウザ・ヘッドホン）。収録は `/rec.html`。詳しくは [spikes/stage/README.md](../spikes/stage/README.md) |
+| **ゲーム本体**（配信者の物語の前半。声での選択・自分の声の収録つき） | `bun tools/gen-voices.ts && ./tools/setup-web-assets.sh && pnpm --filter @sound-adv/web dev`（5180。WebGPU のあるブラウザ・ヘッドホン）。詳しくは [apps/web/README.md](../apps/web/README.md) |
 | 画面の効果（GLSL の見本） | `spikes/visuals/index.html` をブラウザで開く（依存なし。使い捨て） |
 | 選択肢の意味判定の評価 | `cd spikes/semantic && bun run dev`（5176。WebGPU のあるブラウザで開く）→ `bun tools/report.ts`（手順は同ディレクトリの README） |
 | 合成音声のドラマ（声の生成・テスト・デモ・客観指標） | `cd spikes/drama && bun run voices`／`bun test`／`bun run dev`（5175）／`?render=1` のページで描画 → `bun run measure`（手順は同ディレクトリの README） |
@@ -174,6 +174,7 @@ scenarios/<name>/
 - **検証ファイルを `verified_by` に結ぶときは、頻繁に編集しないファイルにする**（内容のハッシュで固定され、変えると `ael lock` の受け入れが要る）。決定性のように、契約が変わるときだけ直すテストは、専用のファイルに分ける（`determinism.test.ts`）。
 - 2026-12-14：`apps/web` は、`.svelte` を解析できず、画面の層で、守りたい境界が（いまは）ないので、`[ael] ignore` に `apps/**` を足した（試用の範囲の外）。
 - 2026-12-14：`packages/recognition` ができたので、`recognition` を足した（所有と `browser_stack` の禁止だけ）。パッケージを足すたびに、所有の宣言が要る（足さないと `bind/unowned-file`）。
+- 2026-12-25：`story`・`audio`・`runtime`・`visuals` を足した（所有と、`story` の `browser_stack` の禁止）。
 - 2026-12-14：`packages/recognition-engines` ができたので、`recognition_engines`（所有だけ）を足し、`harness/**` を `[ael] ignore` に足した。
 - **`.ael/` を編集した作業ツリーでは、コミットするまで `ael check` が `model/readonly-spec` で落ちる**（基準は HEAD）。`but commit` は、`git -c ael.architect=true` の受け入れの印を付けないため、コミットが、そのまま受け入れになる。`.ael/` の変更は、利用者が、コミットの差分を見て確かめる。
 
