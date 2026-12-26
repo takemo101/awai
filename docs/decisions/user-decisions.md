@@ -60,3 +60,4 @@
 | 効果音のモデルの使い分け | **電子的な効果音は MOSS・物理的な効果音は Stable Audio 3** を併用する（候補を聞いた結果） | 2026-12-26（[ADR-0012](0012-sfx-engine-per-sound.md)） |
 | 効果音のモデルの割り当て | 2 つのモデルを音ごとに聞き比べて、**いまの割り当て（`sfx.json` の `engine`。S14 は Stable Audio 3・S15 は MOSS を含む）で確定**する | 2026-12-26（[ADR-0012](0012-sfx-engine-per-sound.md)） |
 | 効果音の組み込み | 候補の 1 本目を仮に組み込み、**音量は場面に合わせる**。あとで差し替える | 2026-12-26（[ADR-0013](0013-sound-cues-as-data.md)） |
+| BGM とエンディングテーマ | ゲームに入れる。必要な曲の指定を作る（エンディングテーマは決定済みの曲） | 2026-12-26（[scenarios/streamer/bgm.md](../../scenarios/streamer/bgm.md)） |
