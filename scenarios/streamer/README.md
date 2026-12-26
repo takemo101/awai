@@ -11,7 +11,8 @@
 | [design-notes.md](design-notes.md) | 設定・役の割り当て・選択肢の言葉・変数・長さの見積もり・配慮・未決 |
 | [music-plan.md](music-plan.md) | 音楽の置き場所の案（曲は、あとで足す。成功の結末に、エンディングテーマ） |
 | [sound-list.md](sound-list.md) | 必要な音の一覧（曲・環境音・効果音・加工と、用意の仕方・優先） |
-| [sfx.json](sfx.json) | 効果音・環境音を生成する指定（`tools/sfx/generate.py`） |
+| [sounds.json](sounds.json) | カードごとの環境音・始まりの音・台本の「（音）」の行の音と、音量（[ADR-0013](../../docs/decisions/0013-sound-cues-as-data.md)）。**rikai の書き出しでは上書きされない**。行の文が台本と合わないと、読み込みで止まる |
+| [sfx.json](sfx.json) | 効果音・環境音を生成する指定（`tools/sfx/generate.py`）と、ゲームで使う候補（`pick`） |
 | [SOURCE.json](SOURCE.json) | 書き出した rikai の資料と、ページごとの版 |
 
 ## 台本の条件の書き方

@@ -5,7 +5,7 @@
  * 戻ると起こし直されるので、途中の台詞は最初から鳴り直し、待ち時間は数え直す。
  * そのため、値の初期化は entry ではなく遷移に置く（entry は、戻ったときにも実行される）。
  */
-import { type CardView, type Cue, choiceKey, type Story } from "@sound-adv/story";
+import { type CardView, type Cue, choiceKey, type SoundCue, type Story } from "@sound-adv/story";
 import { assign, emit, fromCallback, not, raise, setup } from "xstate";
 import type { AudioPort, VoiceEvent, VoicePort } from "./ports";
 import {
@@ -71,6 +71,10 @@ interface PlayInput {
 }
 
 const cueAt = (c: MachineContext): Cue | undefined => c.cues[c.cursor];
+const soundsAt = (c: MachineContext): readonly SoundCue[] => {
+  const cue = cueAt(c);
+  return cue?.kind === "sfx" ? cue.sounds : [];
+};
 const lineAt = (c: MachineContext) => {
   const cue = cueAt(c);
   if (cue?.kind !== "line") throw new Error("鳴らす台詞がない");
@@ -105,6 +109,19 @@ export function createSessionMachine(story: Story, audio: AudioPort, voice: Voic
           live = false;
           audio.skip();
         };
+      }),
+      sound: fromCallback<MachineEvent, { sounds: readonly SoundCue[] }>(({ sendBack, input }) => {
+        const stop = new AbortController();
+        const run = async () => {
+          try {
+            await audio.cue(input.sounds, stop.signal);
+            if (!stop.signal.aborted) sendBack({ type: "PLAYED" });
+          } catch (e) {
+            if (!stop.signal.aborted) sendBack({ type: "FAILED", message: e instanceof Error ? e.message : String(e) });
+          }
+        };
+        void run();
+        return () => stop.abort();
       }),
       listen: fromCallback<MachineEvent, { card: CardView }>(({ sendBack, input }) =>
         voice?.listen(input.card.choices, (event) => sendBack({ type: "VOICE", event })),
@@ -150,6 +167,12 @@ export function createSessionMachine(story: Story, audio: AudioPort, voice: Voic
       logPicked: emit(({ context }) => log(`picked:${context.choice}`)),
       rereadFrom: assign({ reading: 0, confirming: null, heard: null, voiceError: null }),
       chime: () => audio.chime(),
+      /** 場面の始まりの音は、鳴り終わりを待たない。鳴らせなければ、失敗にする。 */
+      enterSounds: ({ context, self }) => {
+        audio.cue(cardOf(context).enter).catch((e: unknown) => {
+          self.send({ type: "FAILED", message: e instanceof Error ? e.message : String(e) });
+        });
+      },
       fail: assign(({ event }) => ({ error: event.type === "FAILED" ? event.message : "失敗しました" })),
     },
     delays: {
@@ -212,6 +235,8 @@ export function createSessionMachine(story: Story, audio: AudioPort, voice: Voic
                     };
                   }),
                   emit(({ context }) => log(`card:${context.cardId}`)),
+                  // 場面の番号が同じでも、鳴らし続ける音はカードごとに違う
+                  ({ context }) => audio.setAmbience(cardOf(context).ambience),
                 ],
                 always: [
                   {
@@ -223,19 +248,21 @@ export function createSessionMachine(story: Story, audio: AudioPort, voice: Voic
                 ],
               },
               reveal: {
-                entry: [
-                  assign(({ context }) => ({ scene: cardOf(context).scene, tone: cardOf(context).tone })),
-                  ({ context }) => audio.setAmbience(cardOf(context).ambience),
-                ],
+                entry: assign(({ context }) => ({ scene: cardOf(context).scene, tone: cardOf(context).tone })),
                 after: { [REVEAL_MS]: "lead" },
               },
-              lead: { after: { [SCENE_LEAD_MS]: "lines" } },
+              lead: { entry: "enterSounds", after: { [SCENE_LEAD_MS]: "lines" } },
               lines: {
                 initial: "next",
                 states: {
                   next: {
                     always: [
                       { guard: ({ context }) => cueAt(context) === undefined, target: "done" },
+                      {
+                        guard: ({ context }) => soundsAt(context).length > 0,
+                        target: "sound",
+                        actions: emit(({ context }) => log(`sound:${cueAt(context)?.text}`)),
+                      },
                       {
                         guard: ({ context }) => cueAt(context)?.kind === "sfx",
                         target: "sfx",
@@ -257,6 +284,22 @@ export function createSessionMachine(story: Story, audio: AudioPort, voice: Voic
                     entry: assign({ activity: "idle" }),
                     after: {
                       [SFX_MS]: { target: "next", actions: assign(({ context }) => ({ cursor: context.cursor + 1 })) },
+                    },
+                  },
+                  /** 音の指定のある行は、鳴り終わるまで待つ（飛ばせる） */
+                  sound: {
+                    entry: assign({ activity: "speaking" }),
+                    always: { guard: "skipPending", target: "soundEnd", actions: assign({ skipPending: false }) },
+                    invoke: { src: "sound", input: ({ context }) => ({ sounds: soundsAt(context) }) },
+                    on: { PLAYED: "soundEnd", SKIP: "soundEnd" },
+                  },
+                  soundEnd: {
+                    entry: assign({ activity: "idle" }),
+                    after: {
+                      [roleGapMs.N]: {
+                        target: "next",
+                        actions: assign(({ context }) => ({ cursor: context.cursor + 1 })),
+                      },
                     },
                   },
                   speaking: {
@@ -498,7 +541,7 @@ export function createSessionMachine(story: Story, audio: AudioPort, voice: Voic
                       target: "enter",
                       actions: assign(({ context }) => ({ cardId: story.next(context.cardId, context.choice) ?? "" })),
                     },
-                    { target: "#ended", actions: emit(log("end")) },
+                    { target: "#ended", actions: [() => audio.setAmbience([]), emit(log("end"))] },
                   ],
                 },
               },

@@ -5,8 +5,9 @@
 ## 動かす
 
 ```bash
+uv run tools/sfx/generate.py scenarios/streamer/sfx.json   # 効果音・環境音を端末内で作る（初回はモデル約 10GB。tools/sfx/out/）
 bun tools/gen-voices.ts        # 台詞の声を macOS の say で作る（apps/web/public/voices/。git に入れない）
-./tools/setup-web-assets.sh    # Vosk のモデル（spikes/recognition で取得したもの）をリンクする
+./tools/setup-web-assets.sh    # Vosk のモデル（spikes/recognition で取得したもの）をリンクし、効果音を置く（public/sfx/）
 pnpm --filter @sound-adv/web dev   # http://127.0.0.1:5180/
 ```
 

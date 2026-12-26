@@ -11,10 +11,16 @@ export interface Route {
   scatter?: boolean;
 }
 
-/** 場面ごとの環境音（ノイズの帯域と音量）。 */
-export interface Ambience {
-  freq: number;
-  gain: number;
+/** 鳴らし続ける音の 1 層。`db` は、素材の音量からの増減。 */
+export interface Layer {
+  id: string;
+  db: number;
+}
+
+/** 一度だけ鳴らす音。`at` 秒後に始め、`seconds` があれば、その長さで消え入る。 */
+export interface OneShot extends Layer {
+  at: number;
+  seconds: number | null;
 }
 
 export interface Mixer<Bus extends string> {
@@ -26,7 +32,10 @@ export interface Mixer<Bus extends string> {
   play(bus: Bus, id: string, pan?: number): Promise<void>;
   /** 流れている声を、飛ばす。 */
   skip(): void;
-  setAmbience(a: Ambience): void;
+  /** 鳴らし続ける音を、この組に入れ替える。続く層は音量だけを変え、ほかは溶かして入れ替える。空なら、消える。 */
+  setAmbience(layers: readonly Layer[]): void;
+  /** 効果音を鳴らし、すべて鳴り終わるか、`signal` で止まるまで待つ。読み込んでいない id は例外。 */
+  cue(sounds: readonly OneShot[], signal?: AbortSignal): Promise<void>;
   /** 選択を受け付ける合図の短い音（小さく）。 */
   chime(): void;
   /** 声が聞こえた合図（発声が終わった瞬間。結果を待たずに鳴らす。F4）／聞き取れなかった合図（低く短く）。 */
@@ -42,6 +51,12 @@ export interface Mixer<Bus extends string> {
 }
 
 const db = (x: number) => 10 ** (x / 20);
+
+/** 鳴らし続ける音を入れ替えるときの、溶かす時間の定数（秒）。止めるまで、その数倍を待つ。 */
+const AMBIENCE_FADE = 0.5;
+/** 効果音を途中で切るとき・止めるときの、消え入る秒。 */
+const CUE_FADE = 0.3;
+const CUE_STOP = 0.04;
 
 /** 残響の長さと、直接音に対する混ぜ具合。 */
 const REVERB_SECONDS = 1.4;
@@ -101,29 +116,34 @@ export function createMixer<Bus extends string>(routes: Record<Bus, Route>): Mix
     buses.set(name, { input, scatter: r.scatter ?? false });
   }
 
-  // 環境音：白色ノイズを、帯域で削る
-  const noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
-  const data = noise.getChannelData(0);
-  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-  const noiseSource = ctx.createBufferSource();
-  noiseSource.buffer = noise;
-  noiseSource.loop = true;
-  const ambFilter = ctx.createBiquadFilter();
-  ambFilter.type = "lowpass";
-  ambFilter.frequency.value = 500;
-  const ambGain = ctx.createGain();
-  ambGain.gain.value = 0;
-  noiseSource.connect(ambFilter).connect(ambGain).connect(master);
-  noiseSource.start();
+  // 鳴らし続ける音（環境音・心拍など）は、まとめて 1 つの経路へ
+  const bed = ctx.createGain();
+  bed.connect(master);
+  const layers = new Map<string, { source: AudioBufferSourceNode; gain: GainNode }>();
 
   const buffers = new Map<string, AudioBuffer>();
   let current: AudioBufferSourceNode | null = null;
-  let ambLevel = 0.03;
   let speaking = 0;
 
   // 声が鳴る間は、環境音を下げる（ダッキング）
-  const applyAmbience = () => {
-    ambGain.gain.setTargetAtTime(ambLevel * (speaking > 0 ? 0.45 : 1), ctx.currentTime, 0.4);
+  const duck = () => {
+    bed.gain.setTargetAtTime(speaking > 0 ? 0.45 : 1, ctx.currentTime, 0.4);
+  };
+
+  const loaded = (id: string): AudioBuffer => {
+    const buf = buffers.get(id);
+    if (!buf) throw new Error(`読み込んでいない音声：${id}`);
+    return buf;
+  };
+
+  /** バッファを、自分の音量を持つ音源にする */
+  const sourceOf = (buffer: AudioBuffer, volume: number, to: AudioNode) => {
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    const gain = ctx.createGain();
+    gain.gain.value = volume;
+    source.connect(gain).connect(to);
+    return { source, gain };
   };
 
   /** 立ち上がって指数で消える、短い合図の音 */
@@ -161,8 +181,7 @@ export function createMixer<Bus extends string>(routes: Record<Bus, Route>): Mix
     },
 
     play(bus, id, pan) {
-      const buf = buffers.get(id);
-      if (!buf) throw new Error(`読み込んでいない音声：${id}`);
+      const buf = loaded(id);
       const route = buses.get(bus);
       if (!route) throw new Error(`知らない経路：${bus}`);
       const src = ctx.createBufferSource();
@@ -174,12 +193,12 @@ export function createMixer<Bus extends string>(routes: Record<Bus, Route>): Mix
       src.onended = () => {
         if (current === src) current = null;
         speaking = Math.max(0, speaking - 1);
-        applyAmbience();
+        duck();
         resolve();
       };
       current = src;
       speaking++;
-      applyAmbience();
+      duck();
       src.start();
       return promise;
     },
@@ -188,10 +207,58 @@ export function createMixer<Bus extends string>(routes: Record<Bus, Route>): Mix
       current?.stop();
     },
 
-    setAmbience(a) {
-      ambLevel = a.gain;
-      ambFilter.frequency.setTargetAtTime(a.freq, ctx.currentTime, 0.8);
-      applyAmbience();
+    setAmbience(next) {
+      // 先にすべての音を確かめてから、入れ替える（途中で失敗して、半端な組にしない）
+      const wanted = new Map(next.map((l) => [l.id, { buffer: loaded(l.id), volume: db(l.db) }]));
+      const now = ctx.currentTime;
+      for (const [id, layer] of layers) {
+        if (wanted.has(id)) continue;
+        layer.gain.gain.setTargetAtTime(0, now, AMBIENCE_FADE);
+        layer.source.stop(now + AMBIENCE_FADE * 6);
+        layers.delete(id);
+      }
+      for (const [id, { buffer, volume }] of wanted) {
+        let layer = layers.get(id);
+        if (!layer) {
+          layer = sourceOf(buffer, 0, bed);
+          layer.source.loop = true;
+          layer.source.start();
+          layers.set(id, layer);
+        }
+        layer.gain.gain.setTargetAtTime(volume, now, AMBIENCE_FADE);
+      }
+    },
+
+    async cue(sounds, signal) {
+      if (signal?.aborted) return;
+      const now = ctx.currentTime;
+      const voices = sounds.map((s) => {
+        const buffer = loaded(s.id);
+        const volume = db(s.db);
+        const { source, gain } = sourceOf(buffer, volume, master);
+        const { promise, resolve } = Promise.withResolvers<void>();
+        source.onended = () => resolve();
+        const start = now + s.at;
+        source.start(start);
+        if (s.seconds !== null && s.seconds < buffer.duration) {
+          const end = start + s.seconds;
+          gain.gain.setValueAtTime(volume, Math.max(start, end - CUE_FADE));
+          gain.gain.linearRampToValueAtTime(0, end);
+          source.stop(end);
+        }
+        return { source, gain, ended: promise };
+      });
+      const halt = () => {
+        const at = ctx.currentTime;
+        for (const { source, gain } of voices) {
+          gain.gain.cancelScheduledValues(at);
+          gain.gain.setTargetAtTime(0, at, CUE_STOP / 4);
+          source.stop(at + CUE_STOP);
+        }
+      };
+      signal?.addEventListener("abort", halt, { once: true });
+      await Promise.all(voices.map((v) => v.ended));
+      signal?.removeEventListener("abort", halt);
     },
 
     chime() {

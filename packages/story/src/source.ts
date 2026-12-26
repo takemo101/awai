@@ -1,4 +1,4 @@
-/** シナリオの JSON（flow・stage・vocabulary）の形の検査。読み込みの境界で一度だけ行う。 */
+/** シナリオの JSON（flow・stage・vocabulary・sounds）の形の検査。読み込みの境界で一度だけ行う。 */
 
 export interface VoiceForms {
   /** Vosk のグラマー（モデルの語彙の分かち書き。語はすべて、モデルの語彙にある） */
@@ -7,9 +7,26 @@ export interface VoiceForms {
   aliases: readonly string[];
 }
 
-export interface Ambience {
-  freq: number;
-  gain: number;
+/** 鳴らし続ける音の 1 層。`id` は効果音の id（sfx.json）。`db` は、素材の音量からの増減。 */
+export interface AmbienceLayer {
+  id: string;
+  db: number;
+}
+
+/** 一度だけ鳴らす音。`at` は鳴らし始めるまでの秒。`seconds` があれば、その長さで消え入る。 */
+export interface SoundCue {
+  id: string;
+  db: number;
+  at: number;
+  seconds: number | null;
+}
+
+export interface CardSounds {
+  ambience: readonly AmbienceLayer[];
+  /** 場面の始まりに鳴らす（終わるのを待たない） */
+  enter: readonly SoundCue[];
+  /** 台本の音の行（「（音）…」の全文）→ 鳴らす音（終わるまで待つ） */
+  lines: ReadonlyMap<string, readonly SoundCue[]>;
 }
 
 export interface Edge {
@@ -40,7 +57,6 @@ export interface Stage {
   confirm: ReadonlyMap<string, readonly string[]>;
   /** 確かめるときに読み上げる文（`{label}` に言葉が入る） */
   confirmPrompt: string;
-  ambience: ReadonlyMap<number, Ambience>;
 }
 
 const fail = (where: string, what: string): never => {
@@ -90,13 +106,6 @@ export function parseStage(raw: unknown, flow: Flow): Stage {
   const start = string(stage.start, "stage.json の start");
   if (!range.includes(start)) fail("stage.json の start", `「${start}」が range にない`);
 
-  const ambience = new Map<number, Ambience>();
-  for (const [key, v] of Object.entries(record(stage.ambience, "stage.json の ambience"))) {
-    const where = `stage.json の ambience["${key}"]`;
-    const a = record(v, where);
-    ambience.set(Number(key), { freq: number(a.freq, `${where}.freq`), gain: number(a.gain, `${where}.gain`) });
-  }
-
   const cards = record(stage.cards, "stage.json の cards");
   const scenes = new Map<string, number>();
   const tones = new Map<string, Tone>();
@@ -107,7 +116,6 @@ export function parseStage(raw: unknown, flow: Flow): Stage {
     const card = record(cards[id], where);
     const scene = number(card.scene, `${where}.scene`);
     if (card.confirm !== undefined) confirm.set(id, strings(card.confirm, `${where}.confirm`));
-    if (!ambience.has(scene)) fail(where, `場面 ${scene} の環境音（ambience）がない`);
     if (card.tone !== undefined) {
       const tone = string(card.tone, `${where}.tone`);
       if (!isTone(tone)) fail(`${where}.tone`, `知らない意味「${tone}」（${TONES.join("・")}）`);
@@ -125,8 +133,52 @@ export function parseStage(raw: unknown, flow: Flow): Stage {
     tones,
     confirm,
     confirmPrompt,
-    ambience,
   };
+}
+
+/** 音量の増減の幅（dB）。大きくしすぎない（N5）。 */
+const DB_RANGE = { min: -60, max: 6 };
+
+const gain = (v: unknown, where: string): number => {
+  const db = number(v, where);
+  return db >= DB_RANGE.min && db <= DB_RANGE.max ? db : fail(where, `${DB_RANGE.min}〜${DB_RANGE.max} dB の外`);
+};
+
+const soundCues = (v: unknown, where: string): SoundCue[] =>
+  array(v, where).map((x, i) => {
+    const at = `${where}[${i}]`;
+    const cue = record(x, at);
+    const start = cue.at === undefined ? 0 : number(cue.at, `${at}.at`);
+    if (start < 0) fail(`${at}.at`, "負の値");
+    const seconds = cue.seconds === undefined ? null : number(cue.seconds, `${at}.seconds`);
+    if (seconds !== null && seconds <= 0) fail(`${at}.seconds`, "0 以下");
+    return { id: string(cue.id, `${at}.id`), db: gain(cue.db, `${at}.db`), at: start, seconds };
+  });
+
+/** 範囲のすべてのカードに指定がある（音を置かないカードも、`ambience: []` と書く）。 */
+export function parseSounds(raw: unknown, range: readonly string[]): ReadonlyMap<string, CardSounds> {
+  const cards = record(record(raw, "sounds.json").cards, "sounds.json の cards");
+  for (const id of Object.keys(cards))
+    if (!range.includes(id)) fail("sounds.json の cards", `「${id}」が range にない`);
+  const out = new Map<string, CardSounds>();
+  for (const id of range) {
+    const where = `sounds.json の cards["${id}"]`;
+    const card = record(cards[id], where);
+    const ambience = array(card.ambience, `${where}.ambience`).map((x, i) => {
+      const at = `${where}.ambience[${i}]`;
+      const layer = record(x, at);
+      return { id: string(layer.id, `${at}.id`), db: gain(layer.db, `${at}.db`) };
+    });
+    if (new Set(ambience.map((l) => l.id)).size !== ambience.length) fail(`${where}.ambience`, "同じ音が重複している");
+    const enter = card.enter === undefined ? [] : soundCues(card.enter, `${where}.enter`);
+    const lines = new Map<string, readonly SoundCue[]>();
+    if (card.lines !== undefined) {
+      for (const [text, v] of Object.entries(record(card.lines, `${where}.lines`)))
+        lines.set(text, soundCues(v, `${where}.lines["${text}"]`));
+    }
+    out.set(id, { ambience, enter, lines });
+  }
+  return out;
 }
 
 export function parseVocabulary(raw: unknown): ReadonlyMap<string, VoiceForms> {

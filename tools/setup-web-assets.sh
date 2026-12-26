@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 声での選択の配布物（Vosk のモデル）を用意する（git 管理外）。スパイク A（spikes/recognition）で用意済みのものを、リンクする。
+# ゲーム本体が使う配布物（git 管理外）を用意する：声での選択の Vosk のモデル（スパイク A で用意済みのものをリンクする）と、効果音。
 set -euo pipefail
 cd "$(dirname "$0")/.."
 MODEL=vosk-model-small-ja-0.22.tar.gz
@@ -8,3 +8,4 @@ SOURCE="spikes/recognition/web/public/models/$MODEL"
 mkdir -p apps/web/public/models
 ln -sfn "$PWD/$SOURCE" "apps/web/public/models/$MODEL"
 ls -L apps/web/public/models
+bun tools/setup-sfx.ts

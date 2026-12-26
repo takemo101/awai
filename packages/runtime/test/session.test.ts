@@ -16,7 +16,8 @@ const card = (id: string, scene: number, choices: Choice[]): CardView => ({
   title: id,
   scene,
   tone: null,
-  ambience: { freq: 100 * (scene + 1), gain: 0.02 },
+  ambience: [{ id: `bed-${id}`, db: -10 }],
+  enter: [],
   choices,
 });
 
@@ -34,11 +35,13 @@ const story: Story = {
     if (!c) throw new Error(id);
     return c;
   },
-  before: (id) => (id === "a" ? [line("N", "one"), line("C", "two"), { kind: "sfx", text: "(息)" }] : [line("I", "q")]),
+  before: (id) =>
+    id === "a" ? [line("N", "one"), line("C", "two"), { kind: "sfx", text: "(息)", sounds: [] }] : [line("I", "q")],
   after: (id, history) =>
     id === "b" ? [line("N", history.has("b=x") ? "chose x" : history.has("b=y") ? "chose y" : "none")] : [],
   next: (id) => (id === "a" ? "b" : null),
   clips: () => [],
+  sounds: () => [],
 };
 
 /** 鳴らした音を記録し、テストが終わらせる（skip は、本物と同じく、待ちを解く）。 */
@@ -58,7 +61,16 @@ function fakeAudio() {
       pending?.();
       pending = null;
     },
-    setAmbience: (a) => calls.push(`ambience:${a.freq}`),
+    setAmbience: (layers) => calls.push(`ambience:${layers.map((l) => l.id).join("+")}`),
+    cue(sounds, signal) {
+      if (sounds.length === 0) return Promise.resolve();
+      const ids = sounds.map((s) => s.id).join("+");
+      calls.push(`cue:${ids}`);
+      const { promise, resolve } = Promise.withResolvers<void>();
+      pending = resolve;
+      signal?.addEventListener("abort", () => calls.push(`cue-stop:${ids}`));
+      return promise;
+    },
     chime: () => calls.push("chime"),
     tick: (kind) => calls.push(`tick:${kind}`),
   };
@@ -369,6 +381,7 @@ describe("場面の切り替え", () => {
       story: {
         start: "a",
         cards: ["a", "b"],
+        sounds: () => [],
         card: (id) => two.find((c) => c.id === id) as CardView,
         before: (id) => [line("N", `in ${id}`)],
         after: () => [],
@@ -383,5 +396,67 @@ describe("場面の切り替え", () => {
     await h.finish();
     await h.wait(1500); // 余韻
     expect(h.session.view()).toMatchObject({ scene: 0, tone: "memory" });
+  });
+});
+
+describe("音の指定と環境音", () => {
+  const ping: Cue = { kind: "sfx", text: "（音）通知", sounds: [{ id: "S1", db: -9, at: 0, seconds: null }] };
+  // 2 枚は、画面の場面の番号が同じで、鳴らし続ける音が違う
+  const sounding: Story = {
+    ...story,
+    card: (id) => card(id, 0, []),
+    before: (id) => (id === "a" ? [ping, line("N", "after")] : [line("I", "next")]),
+    next: (id) => (id === "a" ? "b" : null),
+  };
+  const atCue = async () => {
+    const h = harness({ story: sounding });
+    h.session.start();
+    await h.wait(REVEAL_MS);
+    await h.wait(3000);
+    return h;
+  };
+
+  test("音の行は、鳴り終わるまで次の台詞へ進まない", async () => {
+    const h = await atCue();
+    await h.wait(60000);
+    expect(h.audio.calls).toContain("cue:S1");
+    expect(h.audio.clips()).toEqual([]);
+    await h.finish();
+    expect(h.audio.clips()).toEqual(["after"]);
+  });
+
+  test("鳴っている音も「飛ばす」で止めて、次へ進める", async () => {
+    const h = await atCue();
+    h.session.skip();
+    await h.wait(700);
+    expect(h.audio.calls).toContain("cue-stop:S1");
+    expect(h.audio.clips()).toEqual(["after"]);
+  });
+
+  test("止めると音も止まり、再開で鳴らし直す", async () => {
+    const h = await atCue();
+    h.session.pause();
+    expect(h.audio.calls).toContain("cue-stop:S1");
+    await h.wait(60000);
+    expect(h.audio.clips()).toEqual([]);
+    h.session.resume();
+    await h.wait(0);
+    expect(h.audio.calls.filter((c) => c === "cue:S1")).toHaveLength(2);
+  });
+
+  test("場面の番号が同じでも、鳴らし続ける音はカードごとに入れ替え、終わったら消す", async () => {
+    const h = await atCue();
+    await h.finish();
+    await h.finish(); // after
+    await h.wait(1500);
+    await h.wait(3000);
+    await h.finish(); // next
+    await h.wait(1500);
+    expect(h.session.view().phase).toBe("ended");
+    expect(h.audio.calls.filter((c) => c.startsWith("ambience:"))).toEqual([
+      "ambience:bed-a",
+      "ambience:bed-b",
+      "ambience:",
+    ]);
   });
 });

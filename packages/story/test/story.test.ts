@@ -9,6 +9,7 @@ const source: StorySource = {
   flow: JSON.parse(read("flow.json")),
   stage: JSON.parse(read("stage.json")),
   vocabulary: JSON.parse(read("vocabulary.json")),
+  sounds: JSON.parse(read("sounds.json")),
   scripts: Object.fromEntries(
     readdirSync(new URL("script/", root)).map((f) => [f.replace(/\.md$/, ""), read(`script/${f}`)]),
   ),
@@ -24,7 +25,12 @@ const everything = new Set(story.cards.flatMap((id) => story.card(id).choices.ma
 const all = (s: Story, id: string) => [...s.before(id, everything), ...s.after(id, everything)];
 
 /** 1 枚だけの物語。台本の読み方を、小さな入力で確かめる */
-const tiny = (script: string, edges: unknown[] = [], vocabulary: unknown = {}): StorySource => ({
+const tiny = (
+  script: string,
+  edges: unknown[] = [],
+  vocabulary: unknown = {},
+  sounds: unknown = { cards: { a: { ambience: [] } } },
+): StorySource => ({
   flow: {
     cards: [
       { id: "a", title: "A" },
@@ -38,9 +44,9 @@ const tiny = (script: string, edges: unknown[] = [], vocabulary: unknown = {}): 
     oldName: "ゆず",
     confirmPrompt: "{label}で、いいですか",
     cards: { a: { scene: 0 } },
-    ambience: { "0": { freq: 1, gain: 0.01 } },
   },
   vocabulary,
+  sounds,
   scripts: { a: script },
 });
 
@@ -230,6 +236,39 @@ describe("選択による分かれ方", () => {
   });
 });
 
+describe("効果音の指定", () => {
+  const script = "- （音）通知がひとつ。\n- （音）沈黙。";
+  const card = (a: unknown) => tiny(script, [], {}, { cards: { a } });
+
+  test("台本の音の行に音を結ぶ。指定のない行は、間だけ", () => {
+    const s = loadStory(card({ ambience: [], lines: { "（音）通知がひとつ。": [{ id: "S1", db: -9 }] } }));
+    expect(s.before("a", new Set()).map((c) => (c.kind === "sfx" ? c.sounds : null))).toEqual([
+      [{ id: "S1", db: -9, at: 0, seconds: null }],
+      [],
+    ]);
+    expect(s.sounds()).toEqual(["S1"]);
+  });
+
+  test("台本を直して行の文が変わったら、音が黙って消えず、読み込みで止まる", () => {
+    const bad = card({ ambience: [], lines: { "（音）通知がふたつ。": [{ id: "S1", db: -9 }] } });
+    expect(() => loadStory(bad)).toThrow("台本にない音の行");
+  });
+
+  test("大きすぎる音量は、読み込まない（N5）", () => {
+    expect(() => loadStory(card({ ambience: [{ id: "E1", db: 12 }] }))).toThrow("dB の外");
+  });
+
+  test("指定のないカードは、黙って無音にせず、止まる", () => {
+    expect(() => loadStory(tiny(script, [], {}, { cards: {} }))).toThrow('cards["a"]');
+  });
+
+  test("実際のシナリオの音は、すべて素材の指定（sfx.json と耳鳴り）にある", () => {
+    const sfx = JSON.parse(read("sfx.json")) as { sounds: { id: string }[] };
+    const made = new Set([...sfx.sounds.map((x) => x.id), "S9"]);
+    expect(story.sounds().filter((id) => !made.has(id))).toEqual([]);
+  });
+});
+
 describe("声の id", () => {
   const clips = story.clips();
 
@@ -275,9 +314,8 @@ describe("読み込みの検査", () => {
     expect(() => loadStory(tiny("", [{ from: "a", to: "zzz" }]))).toThrow("知らないカード「zzz」");
   });
 
-  test("範囲のカードに、台本か、場面の環境音がなければ、止まる", () => {
+  test("範囲のカードに、台本がなければ、止まる", () => {
     expect(() => loadStory({ ...source, scripts: {} })).toThrow("台本がない");
-    expect(() => loadStory({ ...source, stage: { ...(source.stage as object), ambience: {} } })).toThrow("環境音");
   });
 
   test("形の違うデータは、止まる", () => {

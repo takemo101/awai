@@ -3,7 +3,7 @@ import { createMixer, type Mixer } from "@sound-adv/audio";
 import { createSession, type Session, type SessionView } from "@sound-adv/runtime";
 import type { Role, Story } from "@sound-adv/story";
 import { mount, type Tone as SceneTone, type Signals, type Visual } from "@sound-adv/visuals";
-import { fetchRecorded, loadClips, webgpuUnavailable } from "./assets";
+import { fetchRecorded, loadClips, loadSounds, webgpuUnavailable } from "./assets";
 import { createStage } from "./game/stage-state.svelte";
 import { nextMode, type TextMode } from "./game/text";
 import type { Params } from "./params";
@@ -113,6 +113,7 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
     audioReady = true;
 
     const recorded = params.useRecordings ? await fetchRecorded() : new Set<string>();
+    await loadSounds(audio, loadedStory.sounds());
     const { count, summary } = await loadClips(audio, loadedStory, recorded, report);
     report(summary);
     debugCards = loadedStory.cards;

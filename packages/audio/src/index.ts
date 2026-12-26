@@ -1,2 +1,2 @@
 export { clipSource, type FrameSource, openMic } from "./mic";
-export { type Ambience, createMixer, type Mixer, type Route } from "./mixer";
+export { createMixer, type Layer, type Mixer, type OneShot, type Route } from "./mixer";

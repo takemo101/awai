@@ -1,12 +1,14 @@
-import type { Ambience } from "@sound-adv/audio";
-import type { Choice, Role } from "@sound-adv/story";
+import type { AmbienceLayer, Choice, Role, SoundCue } from "@sound-adv/story";
 
 /** 進行が音に頼むこと。`audio` の Mixer<Role> が、そのまま満たす。 */
 export interface AudioPort {
   /** 鳴り終わるか、飛ばされるまで待つ。 */
   play(role: Role, clip: string, pan?: number): Promise<void>;
   skip(): void;
-  setAmbience(a: Ambience): void;
+  /** 鳴らし続ける音を、この層の組に入れ替える（溶かして）。空なら、消える。 */
+  setAmbience(layers: readonly AmbienceLayer[]): void;
+  /** 効果音を鳴らし、鳴り終わるか、`signal` で止まるまで待つ。 */
+  cue(sounds: readonly SoundCue[], signal?: AbortSignal): Promise<void>;
   chime(): void;
   tick(kind: "heard" | "rejected"): void;
 }

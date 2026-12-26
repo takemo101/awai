@@ -1,10 +1,10 @@
 // 範囲の台詞（すべての選択の分かれ方）と選択肢の言葉を、役ごとの声で、macOS の `say` で合成して、
 // apps/web/public/voices/ に置く（生成物。git に入れない）。同じ役・速さ・台詞は同じ id なので、変わっていないものは作り直さない。
 // 使い方（リポジトリのルートで）: bun tools/gen-voices.ts
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { loadStory, type Role } from "../packages/story/src/index";
+import type { Role } from "../packages/story/src/index";
+import { loadScenario, root } from "./scenario";
 
 /** 試作の合成音声。声の種類は、あとで差し替える（声優・録音）。速さは、声の id に含まれるので story 側が持つ。 */
 const SAY_VOICE: Record<Role, string> = {
@@ -19,20 +19,7 @@ const SAY_VOICE: Record<Role, string> = {
   選択: "Sandy (日本語（日本）)",
 };
 
-const root = fileURLToPath(new URL("../", import.meta.url));
-const scenario = join(root, "scenarios/streamer");
-const readJson = (file: string): unknown => JSON.parse(readFileSync(join(scenario, file), "utf8"));
-const story = loadStory({
-  flow: readJson("flow.json"),
-  stage: readJson("stage.json"),
-  vocabulary: readJson("vocabulary.json"),
-  scripts: Object.fromEntries(
-    readdirSync(join(scenario, "script")).map((f) => [
-      f.replace(/\.md$/, ""),
-      readFileSync(join(scenario, "script", f), "utf8"),
-    ]),
-  ),
-});
+const story = loadScenario();
 
 const dir = join(root, "apps/web/public/voices");
 mkdirSync(dir, { recursive: true });

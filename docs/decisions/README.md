@@ -29,3 +29,4 @@
 | [0010](0010-local-sfx-generation.md) | 2026-12-26 | 効果音と環境音の候補は、端末内の生成モデルで作る | [F17](../features/narrative.md#f17-音の優先順位とミキシング)・[F30](../features/narrative.md#f30-配信者シナリオ約-15-分) |
 | [0011](0011-stereo-sfx-with-stable-audio.md) | 2026-12-26 | 効果音と環境音の候補に、Stable Audio 3 Small-SFX（ステレオ）を使う（0010 を一部変更） | [F17](../features/narrative.md#f17-音の優先順位とミキシング)・[F30](../features/narrative.md#f30-配信者シナリオ約-15-分) |
 | [0012](0012-sfx-engine-per-sound.md) | 2026-12-26 | 効果音のモデルは、音の性質で使い分け、音ごとに指定する（0011 を一部変更） | [F17](../features/narrative.md#f17-音の優先順位とミキシング)・[F30](../features/narrative.md#f30-配信者シナリオ約-15-分) |
+| [0013](0013-sound-cues-as-data.md) | 2026-12-26 | 効果音と環境音は、sounds.json で、カードと台本の行に結ぶ | [F17](../features/narrative.md#f17-音の優先順位とミキシング)・[F30](../features/narrative.md#f30-配信者シナリオ約-15-分) |

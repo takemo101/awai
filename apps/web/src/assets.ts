@@ -1,4 +1,4 @@
-/** 始める前の環境の確認と、声の読み込み。 */
+/** 始める前の環境の確認と、声・効果音の読み込み。 */
 import type { Mixer } from "@sound-adv/audio";
 import type { Role, Story } from "@sound-adv/story";
 
@@ -19,6 +19,19 @@ export async function fetchRecorded(): Promise<ReadonlySet<string>> {
     // 収録がなければ、合成音声だけで進む
   }
   return new Set();
+}
+
+/** 物語で鳴らす効果音を、すべて読み込む。 */
+export async function loadSounds(mixer: Mixer<Role>, ids: readonly string[]): Promise<void> {
+  await Promise.all(
+    ids.map(async (id) => {
+      try {
+        await mixer.load(id, `/sfx/${id}.wav`);
+      } catch (e) {
+        throw new Error(`${e instanceof Error ? e.message : String(e)}。bun tools/setup-sfx.ts で置く`);
+      }
+    }),
+  );
 }
 
 /** 物語の範囲の声を、すべて読み込む（収録があれば、合成音声より優先）。準備できたことを伝える文を返す。 */
