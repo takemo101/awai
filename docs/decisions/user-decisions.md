@@ -65,3 +65,4 @@
 | Git の進め方 | **次回からは、rikai と同じ but フロー**（専用 branch → `but commit` → PR → `main` へ normal merge → `but pull`）。PR の作成と merge は、毎回の確認なし | 2026-12-26（[開発手順](../development.md#git-と-gitbutler)） |
 | BGM の素材 | 用意した zip（`awai-piano-ambient-M1-M6.zip`：M1〜M6）を、ゲームで使う | 2026-12-26（[ADR-0014](0014-music-single-channel.md)） |
 | スマホの振動音 | **S10 は MOSS の候補を使う**（使い分けの例外。聞いた結果） | 2026-12-27（[scenarios/streamer/sfx.json](../../scenarios/streamer/sfx.json)） |
+| 場面を飛ばすキー | **PC では、Tab でシーンを飛ばせるようにする** | 2026-12-27（[ADR-0015](0015-tab-skips-card.md)） |

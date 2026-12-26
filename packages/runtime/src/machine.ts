@@ -28,6 +28,7 @@ export type MachineEvent =
   | { type: "CHOOSE"; index: number; by: ChoiceBy }
   | { type: "REPEAT" }
   | { type: "SKIP" }
+  | { type: "SKIP_SCENE" }
   | { type: "PAUSE" }
   | { type: "RESUME" }
   | { type: "PLAYED" }
@@ -87,6 +88,8 @@ const cardOf = (c: MachineContext): CardView => {
 const log = (text: string): SessionEvent => ({ type: "log", text });
 
 export function createSessionMachine(story: Story, audio: AudioPort, voice: VoicePort | null) {
+  /** 鳴らしている「場面の始まりの音」。場面を飛ばすときに止める */
+  let entered: AbortController | null = null;
   return setup({
     types: {
       context: {} as MachineContext,
@@ -167,6 +170,18 @@ export function createSessionMachine(story: Story, audio: AudioPort, voice: Voic
       logPicked: emit(({ context }) => log(`picked:${context.choice}`)),
       rereadFrom: assign({ reading: 0, confirming: null, heard: null, voiceError: null }),
       chime: () => audio.chime(),
+      clearHeard: assign({ reading: null, heard: null }),
+      logListening: emit(log("listening")),
+      /**
+       * 場面の残りの台詞と音を飛ばす。場面の始まりの音を止め、飛ばした行の曲の変化は、最後のものだけ当てる
+       *（テープ停止やエンディングの開始を、取りこぼさない）。`from` は、まだ曲を当てていない最初の行。
+       */
+      skipRest: assign(({ context }, params: { from: number }) => {
+        entered?.abort();
+        const change = context.cues.slice(params.from).findLast((c) => c.music)?.music;
+        if (change) audio.setMusic(change);
+        return { cursor: context.cues.length, skipPending: false };
+      }),
       /** 行に曲の変化があれば、その行に来たところで替える。 */
       lineMusic: ({ context }) => {
         const change = cueAt(context)?.music;
@@ -174,7 +189,10 @@ export function createSessionMachine(story: Story, audio: AudioPort, voice: Voic
       },
       /** 場面の始まりの音は、鳴り終わりを待たない。鳴らせなければ、失敗にする。 */
       enterSounds: ({ context, self }) => {
-        audio.cue(cardOf(context).enter).catch((e: unknown) => {
+        // 一時停止からの再開で鳴らし直すときに、二重にならず、飛ばすときに全部止まるように
+        entered?.abort();
+        entered = new AbortController();
+        audio.cue(cardOf(context).enter, entered.signal).catch((e: unknown) => {
           self.send({ type: "FAILED", message: e instanceof Error ? e.message : String(e) });
         });
       },
@@ -259,10 +277,21 @@ export function createSessionMachine(story: Story, audio: AudioPort, voice: Voic
               reveal: {
                 entry: assign(({ context }) => ({ scene: cardOf(context).scene, tone: cardOf(context).tone })),
                 after: { [REVEAL_MS]: "lead" },
+                on: { SKIP_SCENE: { target: "lines", actions: { type: "skipRest", params: { from: 0 } } } },
               },
-              lead: { entry: "enterSounds", after: { [SCENE_LEAD_MS]: "lines" } },
+              lead: {
+                entry: "enterSounds",
+                after: { [SCENE_LEAD_MS]: "lines" },
+                on: { SKIP_SCENE: { target: "lines", actions: { type: "skipRest", params: { from: 0 } } } },
+              },
               lines: {
                 initial: "next",
+                on: {
+                  SKIP_SCENE: {
+                    target: ".next",
+                    actions: { type: "skipRest", params: ({ context }) => ({ from: context.cursor + 1 }) },
+                  },
+                },
                 states: {
                   next: {
                     entry: "lineMusic",
@@ -319,7 +348,18 @@ export function createSessionMachine(story: Story, audio: AudioPort, voice: Voic
                       src: "play",
                       input: ({ context }) => ({ role: lineAt(context).role, clip: lineAt(context).clip }),
                     },
-                    on: { PLAYED: "gap", SKIP: "gap" },
+                    on: {
+                      PLAYED: "gap",
+                      SKIP: "gap",
+                      // 途中で抜けるので、ここで台詞の終わりを知らせる（字幕が残らないように）
+                      SKIP_SCENE: {
+                        target: "next",
+                        actions: [
+                          emit(({ context }) => ({ type: "lineEnd", role: lineAt(context).role })),
+                          { type: "skipRest", params: ({ context }) => ({ from: context.cursor + 1 }) },
+                        ],
+                      },
+                    },
                   },
                   gap: {
                     entry: [
@@ -382,6 +422,8 @@ export function createSessionMachine(story: Story, audio: AudioPort, voice: Voic
                 },
                 states: {
                   reading: {
+                    // 場面を飛ばしても、選ぶのは利用者。読み上げだけを飛ばして、声の窓を開く
+                    on: { SKIP_SCENE: { target: "#listening", actions: ["chime", "clearHeard", "logListening"] } },
                     id: "reading",
                     initial: "option",
                     states: {
@@ -409,10 +451,7 @@ export function createSessionMachine(story: Story, audio: AudioPort, voice: Voic
                               target: "option",
                               actions: assign(({ context }) => ({ reading: (context.reading ?? 0) + 1 })),
                             },
-                            {
-                              target: "#listening",
-                              actions: ["chime", assign({ reading: null, heard: null }), emit(log("listening"))],
-                            },
+                            { target: "#listening", actions: ["chime", "clearHeard", "logListening"] },
                           ],
                         },
                       },
@@ -421,6 +460,7 @@ export function createSessionMachine(story: Story, audio: AudioPort, voice: Voic
                   /** 確かめの文を読み上げてから、もう一度聞く（飛ばせる） */
                   asking: {
                     initial: "prompt",
+                    on: { SKIP_SCENE: { target: "#listening", actions: ["chime", "clearHeard", "logListening"] } },
                     states: {
                       prompt: {
                         entry: assign({ activity: "speaking" }),
@@ -440,7 +480,7 @@ export function createSessionMachine(story: Story, audio: AudioPort, voice: Voic
                         after: {
                           [roleGapMs.選択]: {
                             target: "#listening",
-                            actions: ["chime", assign({ heard: null }), emit(log("listening"))],
+                            actions: ["chime", "clearHeard", "logListening"],
                           },
                         },
                       },

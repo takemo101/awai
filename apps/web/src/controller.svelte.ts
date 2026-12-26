@@ -310,6 +310,13 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
       session?.choose(index);
     },
 
+    /** いまの場面を飛ばす。遊んでいる画面でなければ、何もせず false（キーの元の動きを残す）。 */
+    skipScene(repeat: boolean): boolean {
+      if (settingsOpen || screen !== "game" || !session) return false;
+      if (!repeat) session.skipScene();
+      return true;
+    },
+
     key(key: string): void {
       if (settingsOpen) return;
       if (key === "t" || key === "T") {

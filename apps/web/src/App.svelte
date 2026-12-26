@@ -7,10 +7,19 @@
   let { app }: { app: Controller } = $props();
 
   const chosen = $derived(encodeURIComponent(app.params.chosen));
+
+  function onkeydown(e: KeyboardEvent): void {
+    // Tab は場面を飛ばす。Shift+Tab は、ボタンへの移動（設定を開くなど）に残す
+    if (e.key === "Tab" && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      if (app.skipScene(e.repeat)) e.preventDefault();
+      return;
+    }
+    // 押しっぱなしの自動の繰り返しで、確かめの要る選択が決まらないようにする
+    if (!e.repeat) app.key(e.key);
+  }
 </script>
 
-<!-- 押しっぱなしの自動の繰り返しで、確かめの要る選択が決まらないようにする -->
-<svelte:window onkeydown={(e) => !e.repeat && app.key(e.key)} />
+<svelte:window {onkeydown} />
 <svelte:document onvisibilitychange={() => app.visible()} />
 
 <canvas id="gl" aria-hidden="true" {@attach (canvas) => app.mountVisual(canvas)}></canvas>
