@@ -54,7 +54,7 @@
         <label class="card"><input type="radio" name="text" value="full" checked={app.mode === "full"} onchange={() => app.setMode("full")} /><span class="mini" aria-hidden="true"><i class="c">こんばんは、ほしです</i></span><b>全文</b><small>すべての台詞</small></label>
       </fieldset>
       <p class="meta">あとから、右上の歯車で変えられます</p>
-      <p class="meta keys">キー：1・2・3 で選ぶ／R もう一度／S 声を飛ばす／Tab 場面を飛ばす／T 文字</p>
+      <p class="meta keys"><span>キー：1・2・3 で選ぶ</span> <span>R もう一度</span> <span>S 声を飛ばす</span> <span>Tab 場面を飛ばす</span> <span>T 文字</span></p>
       <div class="row">
         <button type="button" class="quiet" onclick={() => app.navigate("back")}>戻る</button>
         <button type="button" class="primary" id="go" disabled={!app.ready || app.starting} onclick={() => app.go()}>物語を始める</button>

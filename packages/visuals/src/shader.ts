@@ -309,11 +309,30 @@ export const POST = `#version 300 es
   in vec2 vUv; out vec4 outc;
   uniform sampler2D uTex; uniform vec2 uRes; uniform float uTime;
   uniform float uBloom; uniform float uStreak; uniform float uAb; uniform float uGrain; uniform float uVig;
+  // 場面を飛ばした合図：uSkip は絵を横へ流す強さ（動きを減らす設定では 0）、uMark は早送りの印の濃さ
+  uniform float uSkip; uniform float uMark;
   float hash(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
+  // 右向きの三角（左の辺の位置 x0）。座標は、短い辺を 1 とする
+  float arrow(vec2 p, float x0){
+    float k = (p.x - x0)/.055;
+    float aa = 1.5/min(uRes.x, uRes.y);
+    return smoothstep(-aa, aa, .036*(1.-k) - abs(p.y)) * step(0., k) * step(k, 1.);
+  }
   void main(){
     vec2 uv = vUv;
     vec2 d = uv - .5;
+    if(uSkip > 0.){
+      // 早送り：少し寄りながら、横の帯ごとにずれる
+      uv = .5 + d*(1. - .07*uSkip);
+      uv.x += (hash(vec2(floor(uv.y*36.), 7.)) - .5) * .06 * uSkip;
+    }
     vec3 col = vec3(textureLod(uTex, uv + d*uAb, 0.).r, textureLod(uTex, uv, 0.).g, textureLod(uTex, uv - d*uAb, 0.).b);
+    if(uSkip > 0.){
+      // 横に尾を引く（平均するだけで、明るさは増やさない）
+      vec3 smear = vec3(0.);
+      for(int i=1;i<=8;i++) smear += textureLod(uTex, uv + vec2(float(i)/8.*.16*uSkip, 0.), 1.).rgb;
+      col = mix(col, smear/8., .75*uSkip);
+    }
     vec3 b = textureLod(uTex, uv, 3.).rgb*.30 + textureLod(uTex, uv, 4.).rgb*.30
            + textureLod(uTex, uv, 5.).rgb*.25 + textureLod(uTex, uv, 6.).rgb*.20;
     col += b * uBloom;
@@ -324,5 +343,10 @@ export const POST = `#version 300 es
     col *= mix(1.-uVig, 1., vig);
     col += (hash(uv*uRes + floor(uTime*24.)) - .5) * uGrain;
     col = col / (1. + col*.35);
-    outc = vec4(pow(max(col,0.), vec3(1./1.05)), 1.);
+    col = pow(max(col,0.), vec3(1./1.05));
+    if(uMark > 0.){
+      vec2 p = (vUv - .5) * vec2(uRes.x/uRes.y, 1.) / min(uRes.x/uRes.y, 1.);
+      col = mix(col, vec3(.95), (arrow(p, -.057) + arrow(p, .002)) * .7 * uMark);
+    }
+    outc = vec4(col, 1.);
   }`;

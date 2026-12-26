@@ -72,6 +72,7 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
     mode: () => mode,
     reducedMotion,
     showScene: (scene, tone) => visual?.setScene(scene, tone),
+    showSkip: () => visual?.skip(),
     finished(view: SessionView) {
       screen = view.phase === "failed" ? "failed" : "end";
       if (view.phase === "failed") {

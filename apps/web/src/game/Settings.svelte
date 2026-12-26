@@ -61,7 +61,7 @@
         }}>この声を飛ばす</button
       >
     </div>
-    <p class="meta keys">キー：1・2・3 で選ぶ／R もう一度／S 声を飛ばす／Tab 場面を飛ばす／T 文字（Shift+Tab でボタンへ移動）</p>
+    <p class="meta keys"><span>キー：1・2・3 で選ぶ</span> <span>R もう一度</span> <span>S 声を飛ばす</span> <span>Tab 場面を飛ばす</span> <span>T 文字</span> <span>Shift+Tab でボタンへ移動</span></p>
     <!-- 開いたら、「物語に戻る」に移る（押せばすぐ続きが聞ける） -->
     <!-- svelte-ignore a11y_autofocus -->
     <form method="dialog" class="row"><button class="primary" autofocus>物語に戻る</button></form>
