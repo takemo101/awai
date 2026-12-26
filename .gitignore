@@ -5,3 +5,5 @@ dist/
 **/eval/real/
 **/tmp/
 *.log
+# 曲の zip（大きいので、git に入れない。tools/setup-bgm.ts）
+/*.zip

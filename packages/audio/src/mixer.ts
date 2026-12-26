@@ -23,6 +23,17 @@ export interface OneShot extends Layer {
   seconds: number | null;
 }
 
+/** 曲。`muffle` は低域通過の周波数（Hz）、`rate` は再生の速さ、`wobble` は音の高さを揺らす幅（セント）。 */
+export interface Track extends Layer {
+  loop: boolean;
+  muffle: number | null;
+  rate: number;
+  wobble: number;
+}
+
+/** 曲を替える・止める。`cut` はぴたりと、`tape` はテープが止まるように下がって消える。 */
+export type TrackChange = { play: Track } | { stop: "fade" | "cut" | "tape" };
+
 export interface Mixer<Bus extends string> {
   readonly context: AudioContext;
   resume(): Promise<void>;
@@ -34,6 +45,12 @@ export interface Mixer<Bus extends string> {
   skip(): void;
   /** 鳴らし続ける音を、この組に入れ替える。続く層は音量だけを変え、ほかは溶かして入れ替える。空なら、消える。 */
   setAmbience(layers: readonly Layer[]): void;
+  /** 曲は 1 本ずつ。替えるときは、前の曲を溶かして消す。同じ曲（音量のほか）は、続けて流す。読み込んでいない id は例外。 */
+  setMusic(change: TrackChange): void;
+  /** 物語の終わり。繰り返す曲は消し、一度だけの曲は最後まで流す。 */
+  finishMusic(): void;
+  /** 声の窓が開いている間は、曲を下げる。 */
+  setListening(on: boolean): void;
   /** 効果音を鳴らし、すべて鳴り終わるか、`signal` で止まるまで待つ。読み込んでいない id は例外。 */
   cue(sounds: readonly OneShot[], signal?: AbortSignal): Promise<void>;
   /** 選択を受け付ける合図の短い音（小さく）。 */
@@ -57,6 +74,12 @@ const AMBIENCE_FADE = 0.5;
 /** 効果音を途中で切るとき・止めるときの、消え入る秒。 */
 const CUE_FADE = 0.3;
 const CUE_STOP = 0.04;
+/** 曲を入れ替えるとき・ぴたりと止めるときの、溶かす時間の定数（秒）と、テープが止まるまでの秒。 */
+const MUSIC_FADE = 0.5;
+const MUSIC_CUT = 0.02;
+const TAPE_STOP = 1.4;
+/** 調子外れの揺れの速さ（Hz） */
+const WOBBLE_HZ = 0.7;
 
 /** 残響の長さと、直接音に対する混ぜ具合。 */
 const REVERB_SECONDS = 1.4;
@@ -125,9 +148,22 @@ export function createMixer<Bus extends string>(routes: Record<Bus, Route>): Mix
   let current: AudioBufferSourceNode | null = null;
   let speaking = 0;
 
-  // 声が鳴る間は、環境音を下げる（ダッキング）
+  // 曲の経路。いま流れている 1 本を持つ
+  const score = ctx.createGain();
+  score.connect(master);
+  let track: {
+    key: string;
+    loop: boolean;
+    source: AudioBufferSourceNode;
+    gain: GainNode;
+    lfo: OscillatorNode | null;
+  } | null = null;
+  let listening = false;
+
+  // 声が鳴る間は、環境音と曲を下げる（ダッキング）。声の窓の間は、曲をさらに下げる
   const duck = () => {
     bed.gain.setTargetAtTime(speaking > 0 ? 0.45 : 1, ctx.currentTime, 0.4);
+    score.gain.setTargetAtTime(speaking > 0 ? 0.5 : listening ? 0.35 : 1, ctx.currentTime, 0.4);
   };
 
   const loaded = (id: string): AudioBuffer => {
@@ -162,6 +198,72 @@ export function createMixer<Bus extends string>(routes: Record<Bus, Route>): Mix
     osc.connect(g).connect(to);
     osc.start(at);
     osc.stop(at + stop);
+  };
+
+  const stopMusic = (how: "fade" | "cut" | "tape") => {
+    if (!track) return;
+    const { source, gain, lfo } = track;
+    track = null;
+    const now = ctx.currentTime;
+    let end: number;
+    if (how === "tape") {
+      const volume = gain.gain.value;
+      gain.gain.cancelScheduledValues(now);
+      gain.gain.setValueAtTime(volume, now);
+      gain.gain.linearRampToValueAtTime(0, now + TAPE_STOP);
+      source.playbackRate.setValueAtTime(source.playbackRate.value, now);
+      source.playbackRate.linearRampToValueAtTime(0.05, now + TAPE_STOP);
+      end = now + TAPE_STOP;
+    } else {
+      const fade = how === "cut" ? MUSIC_CUT : MUSIC_FADE;
+      gain.gain.setTargetAtTime(0, now, fade);
+      end = now + fade * 6;
+    }
+    source.stop(end);
+    lfo?.stop(end);
+  };
+
+  const startMusic = ({ id, db: level, loop, muffle, rate, wobble }: Track) => {
+    const key = [id, loop, muffle, rate, wobble].join();
+    const volume = db(level);
+    if (track?.key === key) {
+      track.gain.gain.setTargetAtTime(volume, ctx.currentTime, MUSIC_FADE);
+      return;
+    }
+    const buffer = loaded(id);
+    stopMusic("fade");
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.loop = loop;
+    source.playbackRate.value = rate;
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    let head: AudioNode = source;
+    if (muffle !== null) {
+      const lowpass = ctx.createBiquadFilter();
+      lowpass.type = "lowpass";
+      lowpass.frequency.value = muffle;
+      head = source.connect(lowpass);
+    }
+    head.connect(gain).connect(score);
+    let lfo: OscillatorNode | null = null;
+    if (wobble > 0) {
+      lfo = ctx.createOscillator();
+      lfo.frequency.value = WOBBLE_HZ;
+      const depth = ctx.createGain();
+      depth.gain.value = wobble;
+      lfo.connect(depth).connect(source.detune);
+      lfo.start();
+    }
+    source.onended = () => {
+      if (track?.source !== source) return;
+      track = null;
+      lfo?.stop();
+    };
+    source.start();
+    // 繰り返す曲は溶かして入れる。一度だけの曲は、頭を欠かさない
+    gain.gain.setTargetAtTime(volume, ctx.currentTime, loop ? MUSIC_FADE : 0.05);
+    track = { key, loop, source, gain, lfo };
   };
 
   return {
@@ -227,6 +329,20 @@ export function createMixer<Bus extends string>(routes: Record<Bus, Route>): Mix
         }
         layer.gain.gain.setTargetAtTime(volume, now, AMBIENCE_FADE);
       }
+    },
+
+    setMusic(change) {
+      if ("play" in change) startMusic(change.play);
+      else stopMusic(change.stop);
+    },
+
+    finishMusic() {
+      if (track?.loop) stopMusic("fade");
+    },
+
+    setListening(on) {
+      listening = on;
+      duck();
     },
 
     async cue(sounds, signal) {

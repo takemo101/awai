@@ -21,17 +21,17 @@ export async function fetchRecorded(): Promise<ReadonlySet<string>> {
   return new Set();
 }
 
-/** 物語で鳴らす効果音を、すべて読み込む。 */
-export async function loadSounds(mixer: Mixer<Role>, ids: readonly string[]): Promise<void> {
-  await Promise.all(
+/** 物語で鳴らす効果音と曲を、すべて読み込む。 */
+export async function loadSounds(mixer: Mixer<Role>, story: Story): Promise<void> {
+  const load = (ids: readonly string[], dir: string) =>
     ids.map(async (id) => {
       try {
-        await mixer.load(id, `/sfx/${id}.wav`);
+        await mixer.load(id, `/${dir}/${id}.wav`);
       } catch (e) {
-        throw new Error(`${e instanceof Error ? e.message : String(e)}。bun tools/setup-sfx.ts で置く`);
+        throw new Error(`${e instanceof Error ? e.message : String(e)}。bun tools/setup-${dir}.ts で置く`);
       }
-    }),
-  );
+    });
+  await Promise.all([...load(story.sounds(), "sfx"), ...load(story.music(), "bgm")]);
 }
 
 /** 物語の範囲の声を、すべて読み込む（収録があれば、合成音声より優先）。準備できたことを伝える文を返す。 */
