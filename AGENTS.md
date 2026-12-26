@@ -53,7 +53,7 @@
 
 作業状態は **mikan で管理する**（rikai と同じ運用。利用者の判断：2026-12-14）。**初期化済み**（`mikan init -k SAD -n sound-adv`。Issue の ID は `SAD-<番号>`）。`.mikan/` は Git 対象外（`.git/info/exclude`）で、配下を直接参照・編集せず、文書のリンク対象にしない。Issue の作成・読取り・Status 遷移・Report 追加は MCP だけで行う。運用は [開発手順](docs/development.md#mikan-の-issue-進行) に従う（`backlog → ready → active → completed`、active の実装 Issue は最大 1 件、Report に対象・検証・レビュー・PR・同期・未実施を残す）。
 
-Git は **GitButler で進める**（同上）。**ローカルのリポジトリは作ってある**（`but init`。基本のブランチは `main`）。**GitHub のリモートは、まだない**：公開・push・`but pr` は、利用者の依頼があるときだけ。規則は [開発手順](docs/development.md#git-と-gitbutler) に従う。
+Git は **GitButler で進める**（同上）。**ローカルのリポジトリは作ってある**（`but init`。基本のブランチは `main`）。**GitHub の非公開リポジトリ `takemo101/sound-adv`**（`origin`）がある：公開範囲の変更・push・`but pr` は、利用者の依頼があるときだけ。規則は [開発手順](docs/development.md#git-と-gitbutler) に従う。
 
 - Git の書込みは `but`（raw Git の `add`・`commit`・`checkout`・`merge`・`rebase`・`push` は使わない。読取りは可）。変更は専用 branch に `but commit -b <branch> -m <message> <ids…>`。`main` へ直接 commit しない（**例外：最初のコミットだけ**。コミットのないリポジトリでは `-b` が拒否されるので、`main` に直接作った）。同期は `but pull`（リモートができてから）。
 - PR は、依頼があるときだけ。admin・force・保護の迂回をしない。

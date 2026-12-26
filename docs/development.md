@@ -226,9 +226,9 @@ scenarios/<name>/
 
 ## Git と GitButler
 
-**ローカルのリポジトリは作ってある**（2026-12-14。`but init`。基本のブランチは `main`）。**GitHub のリモートは、まだない**（`origin/main` がないので、`but pull`・`but pr` は、リモートができてから）。公開・push・リモートの設定は、利用者の依頼があるときだけ。運用は、rikai と同じ（利用者の判断：2026-12-14）。**最初のコミットだけ**は、コミットのないリポジトリでは `-b` が拒否されるので、`main` に直接作った。以降は、次の規則に従う。
+**ローカルのリポジトリは作ってある**（2026-12-14。`but init`。基本のブランチは `main`）。**GitHub の非公開リポジトリ `takemo101/sound-adv`** を `origin` にしている（2026-12-26。利用者の依頼）。**push・公開範囲の変更は、利用者の依頼があるときだけ**。`main` に**アップストリームは設定しない**（設定すると、`but merge` のたびに GitHub へ送られる）。`main` を送るときは `git push origin main`（`but` は、基点のブランチそのものを送れないので、これだけは raw Git）。運用は、rikai と同じ（利用者の判断：2026-12-14）。**最初のコミットだけ**は、コミットのないリポジトリでは `-b` が拒否されるので、`main` に直接作った。以降は、次の規則に従う。
 
-- 基本のブランチは `main`、target は `origin/main`。**Git の書込みは `but`**（raw Git の `add`・`commit`・`checkout`・`merge`・`rebase`・`push` で書き込まない。読取りは可）。変更は、専用の branch に `but commit -b <branch> -m <message> <ids…>`。`main` へ直接 commit しない。新しい branch は `but branch new <名前>`。
+- 基本のブランチは `main`、target も `main`（ローカル）。**Git の書込みは `but`**（raw Git の `add`・`commit`・`checkout`・`merge`・`rebase`・`push` で書き込まない。読取りは可）。変更は、専用の branch に `but commit -b <branch> -m <message> <ids…>`。`main` へ直接 commit しない。新しい branch は `but branch new <名前>`。
 - 変更の確認：`but diff`・`but status`。ID は、直前の出力からそのまま写す。
 - 同期：`but pull`。**PR を merge したら、毎回、すぐに同期する**（`but pull` → `but status`）。同期が済むまで、次の作業・PR を始めない。`gitbutler/workspace` は手で動かさない。
 - PR：依頼されたときだけ（`but pr new`）。説明に、変更の内容・確認した範囲・**確認していない範囲（人間の確認待ち）**を書く。admin・force・保護の迂回をしない。
