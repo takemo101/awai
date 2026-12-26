@@ -4,34 +4,41 @@
 #   "moss-sfx-mlx @ git+https://github.com/xocialize/moss-soundeffect-mlx@4e8e3e36d4d9c991d16a3e65a4b7099d406b9ed8",
 #   "ftfy",
 #   "huggingface-hub",
+#   "mlx",
 #   "mlx-lm",
 #   "tqdm",
 #   "numpy",
 #   "regex",
+#   "sentencepiece",
 # ]
 # ///
-"""シナリオの効果音・環境音の候補を、端末の中で生成する（MOSS-SoundEffect v2.0・Apache-2.0・Apple Silicon）。
+"""シナリオの効果音・環境音の候補を、端末の中で生成する（Apple Silicon）。
 
-  uv run tools/sfx/generate.py scenarios/streamer/sfx.json            # 足りない分を生成して、整える
-  uv run tools/sfx/generate.py scenarios/streamer/sfx.json --only S1  # 一部だけ
-  open tools/sfx/out/index.html                                        # 聞き比べる
+  uv run tools/sfx/generate.py scenarios/streamer/sfx.json                 # Stable Audio 3（ステレオ）
+  uv run tools/sfx/generate.py scenarios/streamer/sfx.json --engine moss   # MOSS-SoundEffect（モノラル）
+  uv run tools/sfx/generate.py scenarios/streamer/sfx.json --only S1       # 一部だけ
+  open tools/sfx/out/sa3/index.html                                         # 聞き比べる
 
-初回は、モデル（約 8.4GB）を Hugging Face から取得する。生成した音は out/（Git の対象外）に置く。
+初回は、モデル（sa3 は約 1.7GB・moss は約 8.4GB）を Hugging Face から取得する。
+生成した音は out/<engine>/（Git の対象外）に置く。
 """
 
 import argparse
 import hashlib
 import html
+import io
 import json
+import subprocess
+import sys
+import tarfile
 import time
+import urllib.request
 import wave
 from pathlib import Path
 
 import numpy as np
 
-MODEL = "mlx-community/MOSS-SoundEffect-v2.0-bf16"
-REVISION = "71a08a420dcac61b73fc1f721d56ac41078973bf"
-RATE = 48_000
+HERE = Path(__file__).resolve().parent
 # 大きな音を急に出さない（SPEC N5）。ゲーム内の音量は、この先の混ぜ方で決める
 PEAK = 10 ** (-6 / 20)
 LOOP_RMS = 10 ** (-30 / 20)
@@ -42,56 +49,140 @@ EXTRA_SEEDS = 5
 MIN_SECONDS = 0.1
 
 
+def base_prompt(sound: dict, engine: str) -> str:
+    """モデルによって指定が合わないときだけ、`promptFor` で差し替える。"""
+    return sound.get("promptFor", {}).get(engine, sound["prompt"])
+
+
+def read_wav(path: Path) -> tuple[np.ndarray, int]:
+    """(チャンネル, サンプル) の浮動小数と、サンプル周波数を返す。16bit の WAV だけを読む。"""
+    with wave.open(str(path), "rb") as w:
+        data = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(np.float32) / 32767.0
+        return data.reshape(-1, w.getnchannels()).T, w.getframerate()
+
+
+def write_wav(path: Path, samples: np.ndarray, rate: int) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(samples.shape[0])
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes((np.clip(samples, -1.0, 1.0) * 32767.0).astype(np.int16).T.tobytes())
+
+
+class Moss:
+    """MOSS-SoundEffect v2.0（Apache-2.0・48kHz モノラル）。"""
+
+    name = "moss"
+    repo = "mlx-community/MOSS-SoundEffect-v2.0-bf16"
+    revision = "71a08a420dcac61b73fc1f721d56ac41078973bf"
+    steps = 50
+    version = f"{steps}|{revision}"
+    margin = 0.0
+    pipe = None
+
+    def prompt(self, sound: dict) -> str:
+        return base_prompt(sound, self.name) + "".join(f", no {word}" for word in sound.get("exclude", []))
+
+    def generate(self, prompt: str, seconds: float, seed: int, path: Path) -> None:
+        if self.pipe is None:
+            from huggingface_hub import snapshot_download
+            from moss_sfx_mlx.pipeline_mlx import MossSoundEffectPipeline
+
+            self.pipe = MossSoundEffectPipeline.from_pretrained(snapshot_download(self.repo, revision=self.revision))
+        audio = self.pipe(prompt=prompt, seconds=seconds, seed=seed, num_inference_steps=self.steps)
+        samples = np.array(audio[0]).astype(np.float32)
+        write_wav(path, samples / max(1.0, float(np.abs(samples).max())), 48_000)
+
+
+class Sa3:
+    """Stable Audio 3 Small-SFX（Stability AI Community License・44.1kHz ステレオ）。公式の MLX 版を呼ぶ。"""
+
+    name = "sa3"
+    code = "4007b6f2987bcb760626c2b4ae3e3541753984e9"
+    repo = "stabilityai/stable-audio-3-optimized"
+    revision = "30cb2644da54bfa63275d1bc7f1fa67fc718680f"
+    weights = ("dit_sm-sfx_f16.npz", "same_s_decoder_f32.npz", "t5gemma_f16.npz")
+    # このモデルは、端をフェードすることがある。ループは、前後に余白を付けて作り、切り落としてから継ぐ
+    margin = 1.0
+    version = f"{code}|{revision}|{margin}"
+    script: Path | None = None
+
+    def prompt(self, sound: dict) -> str:
+        # 否定の語は、混ざる原因になるので入れない。末尾の札は、公式の指針（効果音）
+        return f"{base_prompt(sound, self.name)}. TrackType: SFX"
+
+    def install(self) -> Path:
+        """固定した版の推論コードと重みを、手元に置く（初回だけ）。"""
+        from huggingface_hub import hf_hub_download
+
+        root = HERE / ".vendor" / f"stable-audio-3-{self.code}"
+        mlx = root / "optimized" / "mlx"
+        script = mlx / "scripts" / "sa3_mlx.py"
+        if not script.exists():
+            url = f"https://github.com/Stability-AI/stable-audio-3/archive/{self.code}.tar.gz"
+            with urllib.request.urlopen(url) as response:
+                archive = tarfile.open(fileobj=io.BytesIO(response.read()), mode="r:gz")
+            prefix = f"stable-audio-3-{self.code}/optimized/mlx/"
+            archive.extractall(root.parent, [m for m in archive if m.name.startswith(prefix)], filter="data")
+        for name in self.weights:
+            target = mlx / "models" / "mlx" / name
+            if not target.exists():
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.unlink(missing_ok=True)
+                target.symlink_to(hf_hub_download(self.repo, f"MLX/{name}", revision=self.revision))
+        return script
+
+    def generate(self, prompt: str, seconds: float, seed: int, path: Path) -> None:
+        if self.script is None:
+            self.script = self.install()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        command = [sys.executable, str(self.script), "--prompt", prompt, "--dit", "sm-sfx", "--decoder", "same-s",
+                   "--seconds", str(seconds), "--seed", str(seed), "--out", str(path.resolve())]
+        done = subprocess.run(command, capture_output=True, text=True)
+        if done.returncode != 0:
+            raise RuntimeError(f"sa3 の生成に失敗した: {done.stderr[-2000:]}")
+
+
+ENGINES = {engine.name: engine for engine in (Sa3, Moss)}
+
+
 def seed_pool(seeds: list[int]) -> list[int]:
     """指定のシードのあとに、無音だったときの代わりを足す。"""
     return seeds + [max(seeds) + n for n in range(1, EXTRA_SEEDS + 1)]
 
 
-def read_wav(path: Path) -> np.ndarray:
-    with wave.open(str(path), "rb") as w:
-        return np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(np.float32) / 32767.0
-
-
-def write_wav(path: Path, samples: np.ndarray) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with wave.open(str(path), "wb") as w:
-        w.setnchannels(1)
-        w.setsampwidth(2)
-        w.setframerate(RATE)
-        w.writeframes((np.clip(samples, -1.0, 1.0) * 32767.0).astype(np.int16).tobytes())
-
-
-def fade(samples: np.ndarray, head: float, tail: float) -> np.ndarray:
+def fade(samples: np.ndarray, rate: int, head: float, tail: float) -> np.ndarray:
     out = samples.copy()
-    for n, part in ((int(head * RATE), slice(None)), (int(tail * RATE), slice(None, None, -1))):
-        n = min(n, len(out))
+    for seconds, part in ((head, slice(None)), (tail, slice(None, None, -1))):
+        n = min(int(seconds * rate), out.shape[1])
         if n:
-            out[part][:n] *= np.linspace(0.0, 1.0, n, dtype=np.float32)
+            out[:, part][:, :n] *= np.linspace(0.0, 1.0, n, dtype=np.float32)
     return out
 
 
-def finish(samples: np.ndarray, kind: str) -> np.ndarray:
-    """単発は前後の無音を削る。ループは末尾を先頭に重ねて、継ぎ目をなくす。"""
-    samples = samples - samples.mean()
+def finish(samples: np.ndarray, rate: int, kind: str) -> np.ndarray:
+    """単発は前後の無音を削る。ループは末尾を先頭に重ねて、継ぎ目をなくす。左右の比は変えない。"""
+    samples = samples - samples.mean(axis=1, keepdims=True)
     peak = float(np.abs(samples).max())
     if peak == 0.0:
         return samples
     if kind == "oneshot":
-        loud = np.flatnonzero(np.abs(samples) > peak * 10 ** (-45 / 20))
-        start = max(0, loud[0] - int(0.01 * RATE))
-        end = min(len(samples), loud[-1] + int(0.15 * RATE))
-        return fade(samples[start:end] * (PEAK / peak), 0.005, 0.05)
-    n = int(CROSSFADE * RATE)
+        loud = np.flatnonzero(np.abs(samples).max(axis=0) > peak * 10 ** (-45 / 20))
+        start = max(0, loud[0] - int(0.01 * rate))
+        end = min(samples.shape[1], loud[-1] + int(0.15 * rate))
+        return fade(samples[:, start:end] * (PEAK / peak), rate, 0.005, 0.05)
+    n = int(CROSSFADE * rate)
     ramp = np.linspace(0.0, np.pi / 2, n, dtype=np.float32)
-    body = samples[n:].copy()
-    body[-n:] = body[-n:] * np.cos(ramp) + samples[:n] * np.sin(ramp)
+    body = samples[:, n:].copy()
+    body[:, -n:] = body[:, -n:] * np.cos(ramp) + samples[:, :n] * np.sin(ramp)
     rms = float(np.sqrt(np.mean(body**2)))
     return body * min(LOOP_RMS / rms, PEAK / float(np.abs(body).max()))
 
 
-def page(sounds: list[tuple[dict, list[Path]]]) -> str:
+def page(title: str, sounds: list[tuple[dict, str, list[Path]]]) -> str:
     rows = []
-    for sound, files in sounds:
+    for sound, prompt, files in sounds:
         players = "".join(
             f'<figure><figcaption>{f.stem}</figcaption>'
             f'<audio controls preload="none" src="{f.name}"{" loop" if sound["kind"] == "loop" else ""}></audio></figure>'
@@ -100,14 +191,15 @@ def page(sounds: list[tuple[dict, list[Path]]]) -> str:
         loop = "（繰り返し）" if sound["kind"] == "loop" else ""
         rows.append(
             f'<section><h2>{sound["id"]} {html.escape(sound["name"])}{loop}</h2>'
-            f'<p>{html.escape(sound["prompt"])}</p><div>{players}</div></section>'
+            f"<p>{html.escape(prompt)}</p><div>{players}</div></section>"
         )
     return (
         '<!doctype html><html lang="ja"><meta charset="utf-8"><title>効果音の候補</title>'
         "<style>body{font:15px/1.7 sans-serif;max-width:60rem;margin:2rem auto;padding:0 1rem;background:#111;color:#eee}"
         "h2{margin:2rem 0 0;font-size:1.1rem}p{margin:.2rem 0;color:#999;font-size:.85rem}"
         "div{display:flex;flex-wrap:wrap;gap:1rem}figure{margin:0}figcaption{font-size:.8rem}</style>"
-        "<h1>効果音の候補</h1><p>各音で、使うものの名前（例：S1-2）を選ぶ。合うものがなければ、直してほしい点を伝える。</p>"
+        f"<h1>効果音の候補（{html.escape(title)}）</h1>"
+        "<p>各音で、使うものの名前（例：S1-2）を選ぶ。合うものがなければ、直してほしい点を伝える。</p>"
         + "".join(rows)
         + "<script>addEventListener('play',e=>{for(const a of document.querySelectorAll('audio'))if(a!==e.target)a.pause()},true)</script>"
     )
@@ -116,9 +208,8 @@ def page(sounds: list[tuple[dict, list[Path]]]) -> str:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("spec", type=Path)
-    ap.add_argument("--out", type=Path, default=Path(__file__).parent / "out")
+    ap.add_argument("--engine", choices=list(ENGINES), default="sa3")
     ap.add_argument("--only", nargs="*", default=None)
-    ap.add_argument("--steps", type=int, default=50)
     args = ap.parse_args()
 
     spec = json.loads(args.spec.read_text())
@@ -126,48 +217,45 @@ def main() -> None:
     if unknown:
         ap.error(f"指定にない id: {', '.join(sorted(unknown))}")
 
-    pipe = None
-    listing = [(sound, []) for sound in spec["sounds"]]
-    pools = {sound["id"]: seed_pool(sound.get("seeds", spec["seeds"])) for sound, _ in listing}
-    args.out.mkdir(parents=True, exist_ok=True)
+    engine = ENGINES[args.engine]()
+    folder = HERE / "out" / engine.name
+    folder.mkdir(parents=True, exist_ok=True)
+    listing = [(sound, engine.prompt(sound), []) for sound in spec["sounds"]]
+    pools = {sound["id"]: seed_pool(sound.get("seeds", spec["seeds"])) for sound in spec["sounds"]}
     # 全部の音の 1 候補目を先にそろえ、そのあと候補を増やす。途中でも聞き比べられる
     for index in range(max(map(len, pools.values()))):
-        for sound, files in listing:
+        for sound, prompt, files in listing:
             pool = pools[sound["id"]]
             if index >= len(pool) or len(files) >= len(sound.get("seeds", spec["seeds"])):
                 continue
             seed = pool[index]
-            # 指定を変えたら、作り直す（名前に指定のハッシュを入れる）
-            key = hashlib.sha1(f'{sound["prompt"]}|{sound["seconds"]}|{args.steps}|{REVISION}'.encode()).hexdigest()[:8]
-            raw = args.out / "raw" / f'{sound["id"]}-{seed}-{key}.wav'
-            out = args.out / f'{sound["id"]}-{seed}.wav'
+            # 指定や版を変えたら、作り直す（名前に指定のハッシュを入れる）
+            key = hashlib.sha1(f'{prompt}|{sound["seconds"]}|{engine.version}'.encode()).hexdigest()[:8]
+            raw = folder / "raw" / f'{sound["id"]}-{seed}-{key}.wav'
+            out = folder / f'{sound["id"]}-{seed}.wav'
             if not raw.exists() and (args.only is None or sound["id"] in args.only):
-                if pipe is None:
-                    from huggingface_hub import snapshot_download
-                    from moss_sfx_mlx.pipeline_mlx import MossSoundEffectPipeline
-
-                    pipe = MossSoundEffectPipeline.from_pretrained(snapshot_download(MODEL, revision=REVISION))
                 started = time.monotonic()
-                # ループは、重ねる分だけ長く作る
-                seconds = sound["seconds"] + (CROSSFADE if sound["kind"] == "loop" else 0)
-                audio = pipe(prompt=sound["prompt"], seconds=seconds, seed=seed, num_inference_steps=args.steps)
-                samples = np.array(audio[0, 0]).astype(np.float32)
-                write_wav(raw, samples / max(1.0, float(np.abs(samples).max())))
+                # ループは、重ねる分と、切り落とす余白のぶん長く作る
+                seconds = sound["seconds"] + (CROSSFADE + 2 * engine.margin if sound["kind"] == "loop" else 0)
+                engine.generate(prompt, seconds, seed, raw)
                 print(f'{sound["id"]} seed={seed}: {time.monotonic() - started:.0f}s', flush=True)
             if not raw.exists():
                 continue
-            samples = read_wav(raw)
-            done = finish(samples, sound["kind"])
-            if float(np.abs(samples).max()) < SILENT or len(done) < MIN_SECONDS * RATE:
+            samples, rate = read_wav(raw)
+            if sound["kind"] == "loop" and engine.margin:
+                edge = int(engine.margin * rate)
+                samples = samples[:, edge:-edge]
+            done = finish(samples, rate, sound["kind"])
+            if float(np.abs(samples).max()) < SILENT or done.shape[1] < MIN_SECONDS * rate:
                 print(f'{sound["id"]} seed={seed}: 無音か短すぎるため除外', flush=True)
                 out.unlink(missing_ok=True)
                 continue
-            write_wav(out, done)
+            write_wav(out, done, rate)
             files.append(out)
-            (args.out / "index.html").write_text(page(listing))
+            (folder / "index.html").write_text(page(engine.name, listing))
     # 指定を変える前の出力は、残さない（一覧にないファイルを、候補と取り違えない）
-    kept = {f for _, files in listing for f in files}
-    for stale in set(args.out.glob("*.wav")) - kept:
+    kept = {f for _, _, files in listing for f in files}
+    for stale in set(folder.glob("*.wav")) - kept:
         stale.unlink()
 
 

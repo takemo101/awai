@@ -27,3 +27,4 @@
 | [0008](0008-session-runtime-and-story-module.md) | 2026-12-25 | 進行は XState の 1 つの機械にまとめ、一時停止は深い履歴で表す。物語は、当面いまの形式のまま `story` の入口に隠す | [F13](../features/narrative.md#f13-シナリオを-ink-で書ける)・[F28](../features/voice.md#f28-選択肢を音だけで伝える)・[F30](../features/narrative.md#f30-配信者シナリオ約-15-分) |
 | [0009](0009-scene-tone-drives-transitions.md) | 2026-12-26 | 場面の切り替えは、シナリオの「意味」から、画面が見せ方を決める | [F22](../features/visuals.md#f22-音に反応する雰囲気だけの演出)・[F30](../features/narrative.md#f30-配信者シナリオ約-15-分) |
 | [0010](0010-local-sfx-generation.md) | 2026-12-26 | 効果音と環境音の候補は、端末内の生成モデルで作る | [F17](../features/narrative.md#f17-音の優先順位とミキシング)・[F30](../features/narrative.md#f30-配信者シナリオ約-15-分) |
+| [0011](0011-stereo-sfx-with-stable-audio.md) | 2026-12-26 | 効果音と環境音の候補に、Stable Audio 3 Small-SFX（ステレオ）を使う（0010 を一部変更） | [F17](../features/narrative.md#f17-音の優先順位とミキシング)・[F30](../features/narrative.md#f30-配信者シナリオ約-15-分) |

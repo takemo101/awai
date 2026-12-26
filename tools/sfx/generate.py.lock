@@ -6,10 +6,12 @@ requires-python = ">=3.12, <3.13"
 requirements = [
     { name = "ftfy" },
     { name = "huggingface-hub" },
+    { name = "mlx" },
     { name = "mlx-lm" },
     { name = "moss-sfx-mlx", git = "https://github.com/xocialize/moss-soundeffect-mlx?rev=4e8e3e36d4d9c991d16a3e65a4b7099d406b9ed8" },
     { name = "numpy" },
     { name = "regex" },
+    { name = "sentencepiece" },
     { name = "tqdm" },
 ]
 
