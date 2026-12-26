@@ -28,7 +28,7 @@
   {/each}
 </div>
 <div id="cap" class:on={app.stage.caption.on} class:inner={app.stage.caption.inner} role="status" aria-live="polite">{app.stage.caption.text}</div>
-<div id="words" hidden={!wordsVisible(choices !== null, app.mode, app.voiceOn)} aria-hidden="true">
+<div id="words" class:listening={view?.listening} hidden={!wordsVisible(choices !== null, app.mode, app.voiceOn)} aria-hidden="true">
   {#each choices ?? [] as label, i}
     <!-- キーでは、数字と矢印で選ぶ（window で受ける）。読み上げは、声が担う -->
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->

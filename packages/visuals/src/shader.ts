@@ -108,26 +108,26 @@ export const FRAG = `#version 300 es
     } else if(sc==3){ // 記憶：炎上の夜（色は後段で褪せさせる）
       float r = uRing + .01*sin(t*.4);
       vec2 f = ringField(p, r, .006, .06, t*.5);
-      col += vec3(.9,.8,.65)*(f.x*.4+f.y*.12);
-      col += vec3(.07,.05,.04)*exp(-length(p)*2.);
-      col += halo(p, r, vec3(.9,.8,.65), .6);
+      col += vec3(.9,.8,.65)*(f.x*.65+f.y*.2);
+      col += vec3(.1,.07,.055)*exp(-length(p)*2.);
+      col += halo(p, r, vec3(.9,.8,.65), .8);
     } else if(sc==4){ // 職場：冷たい格子と、ほとんど消えた輪
       vec2 g = abs(fract(p*7.)-.5);
       float grid = smoothstep(.485,.5,max(g.x,g.y));
       float flick = .85 + .15*sin(t*1.6 + sin(t*.37)*2.);  // 1 秒に 3 回未満
-      col += vec3(.45,.6,.75)*grid*.07*flick;
+      col += vec3(.45,.6,.75)*grid*.14*flick;
       float band = exp(-pow((p.y-.36)/.012, 2.)) * smoothstep(.9,.0,abs(p.x));
       col += vec3(.75,.88,1.)*band*.35*flick;
       vec2 f = ringField(p, uRing, .003, .025, t);
-      col += vec3(.8,.9,1.)*(f.x*.12+f.y*.03)*(.35+lv*1.2);
-      col += vec3(.02,.03,.05);
+      col += vec3(.8,.9,1.)*(f.x*.24+f.y*.06)*(.5+lv*1.2);
+      col += vec3(.025,.038,.062);
     } else if(sc==5){ // 山場：輪だけ
       vec2 f = ringField(p, uRing+.01*lv, .004, .02, t);
       col += vec3(.95,.9,.85)*(f.x*.5+f.y*.14);
       col += halo(p, uRing+.01*lv, vec3(.95,.9,.85), .8);
     } else if(sc==6){ // 成功の結末：朝の光
-      float ang = atan(p.y, p.x+.0001);
-      float rays = fbm(vec2(ang*3.+t*.05, length(p)*1.5-t*.04));
+      vec2 dir = p / max(length(p), .001);
+      float rays = fbm(dir*3. + vec2(t*.05, length(p)*1.5-t*.04));
       float rise = smoothstep(-.6,.5,p.y*-1.+.15) ;
       float k = smoothstep(.0,1.,uFade);
       col += vec3(1.,.8,.5)*pow(rays,2.)*.35*k*smoothstep(.9,0.,length(p-vec2(0.,-.55)));
@@ -150,9 +150,9 @@ export const FRAG = `#version 300 es
         vec2 c = vec2(-.6+fi*.38+.1*sin(fi*3.1), .22*sin(fi*5.3));
         c.x *= min(1., max(uRes.x/uRes.y, 1.)/1.4);        // 狭い画面では、内側へ寄せる
         float on = smoothstep(.0,.6, sin(t*.35+fi*1.9));
-        col += vec3(.45,.6,.9)*exp(-length(p-c)*60.)*(.15+.5*on);
+        col += vec3(.45,.6,.9)*exp(-length(p-c)*42.)*(.3+.75*on);
       }
-      col += vec3(1.,.95,.85)*.05*exp(-pow((p.y-.45)/.006,2.))*smoothstep(0.,.6,sin(t*.2));
+      col += vec3(1.,.95,.85)*.09*exp(-pow((p.y-.45)/.006,2.))*smoothstep(0.,.6,sin(t*.2));
     } else { // 9 消費される：切り貼りの棒
       float cols = 28.;
       float x = floor((p.x+.8)*cols/1.6);
@@ -220,8 +220,9 @@ export const BLEND = `#version 300 es
   in vec2 vUv; out vec4 outc;
   uniform sampler2D uFrom; uniform sampler2D uTo;
   uniform vec2 uRes; uniform float uK; uniform int uKind;
-  uniform vec2 uRing;   // 前・次の輪の半径。0 なら、つながない
   const float PI = 3.14159265;
+
+  float hash(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
 
   vec3 at(sampler2D s, vec2 uv){ return textureLod(s, uv, 0.).rgb; }
   // ぼかし：半径 r（画面の高さを 1 とする）の円を、縮小版から拾う
@@ -236,26 +237,31 @@ export const BLEND = `#version 300 es
     return c/12.;
   }
 
+  // 絵が細かい粒にほどけて、外へ散る（s：ほどけ具合。0 で元の絵、1 で消える）。
+  // 粒ごとに違う場所を読むので、明るい輪は、砂のように広がる（背景に穴は開かない）
+  vec3 scattered(sampler2D tex, vec2 uv, float s){
+    vec2 cell = floor(uv*uRes/3.);
+    vec2 jitter = vec2(hash(cell), hash(cell + 17.3)) - .5;
+    vec2 out_ = normalize(uv - .5 + .0001) * (.3 + .7*hash(cell + 5.1));
+    return at(tex, uv - (out_*.11 + jitter*.14)*s*s)*(1. - smoothstep(.45, 1., s));
+  }
+
   void main(){
     vec2 uv = vUv;
     vec2 c = uv - .5;
+    vec2 aspect = vec2(uRes.x/uRes.y, 1.)/min(uRes.x/uRes.y, 1.);
+    vec2 p = c*aspect;            // 短い辺を 1 とする座標（場面のシェーダーと同じ）
     float k = uK;
     float e = smoothstep(0., 1., k);
-    vec2 uvA = uv, uvB = uv;
-    if(uRing.x > 0. && uRing.y > 0.){       // 前後の輪が、同じ半径に重なるように、絵を拡げ縮める
-      float r = mix(uRing.x, uRing.y, e);
-      uvA = .5 + c*(uRing.x/r); uvB = .5 + c*(uRing.y/r);
-    }
     vec3 col;
     if(uKind == ${TRANSITIONS.memoryIn.id}){
-      vec2 p = c*vec2(uRes.x/uRes.y, 1.)/min(uRes.x/uRes.y, 1.);
       float len = max(length(p), .001);
       float ripple = sin(len*38. - k*24.)*.035*sin(k*PI)*smoothstep(0., .12, len);
       vec2 ua = .5 + c*(1. + k*k*2.5) + c/len*ripple;
-      float inside = 1. - smoothstep(.22, .5, length(ua - .5));   // 縮む絵の端は、丸くぼかす（四角い枠を見せない）
+      float inside = 1. - smoothstep(.3, .62, length((ua - .5)*aspect));   // 縮む絵の端は、丸くぼかす（四角い枠を見せない）
       vec3 a = at(uFrom, ua) * mix(1., inside, smoothstep(0., .25, k));
       a = mix(a, vec3(dot(a, vec3(.3,.55,.15))), e);          // 色が抜ける
-      col = a*(1. - smoothstep(.35, .75, k)) + at(uTo, uv + c/len*ripple)*smoothstep(.45, 1., k);
+      col = a*(1. - smoothstep(.45, .85, k)) + at(uTo, uv + c/len*ripple*.2)*smoothstep(.3, .85, k);
       col *= 1. - .25*sin(k*PI)*(.5 + .5*sin(uv.y*uRes.y*1.6));  // 走査線
     } else if(uKind == ${TRANSITIONS.memoryOut.id}){
       col = soft(uFrom, uv, .05*k)*(1. - smoothstep(.15, .6, k))
@@ -263,10 +269,14 @@ export const BLEND = `#version 300 es
     } else if(uKind == ${TRANSITIONS.dawn.id}){
       float front = mix(-.4, 1.5, e);
       float y = uv.y + c.x*c.x*.7;                             // 中央が先に昇る、弧の形の前線
-      col = mix(at(uFrom, uvA), at(uTo, uvB), 1. - smoothstep(front-.35, front+.15, y));
+      col = mix(at(uFrom, uv), at(uTo, uv), 1. - smoothstep(front-.35, front+.15, y));
       col += vec3(1.,.74,.42)*.09*exp(-pow((y-front+.1)/.22, 2.))*sin(k*PI);
+    } else if(uKind == ${TRANSITIONS.scatter.id}){
+      col = scattered(uFrom, uv, k) + at(uTo, uv)*smoothstep(.25, 1., k);
+    } else if(uKind == ${TRANSITIONS.gather.id}){
+      col = at(uFrom, uv)*(1. - smoothstep(0., .75, k)) + scattered(uTo, uv, 1. - k);
     } else {                                                   // morph・fade
-      col = mix(at(uFrom, uvA), at(uTo, uvB), e);
+      col = mix(at(uFrom, uv), at(uTo, uv), e);
     }
     outc = vec4(col, 1.);
   }`;

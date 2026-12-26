@@ -33,7 +33,7 @@ const LOOK: Record<number, Look> = {
   3: { ring: 0.19, decay: 0.55, bloom: 0.3, streak: 0.1, ab: 0.002 },
   4: { ring: 0.12, decay: 0.45, bloom: 0.25, streak: 0.05, ab: 0.001 },
   5: { ring: 0.09, decay: 0.9, bloom: 0.38, streak: 0.4, ab: 0.002 },
-  6: { ring: 0.2, decay: 0.93, bloom: 0.6, streak: 0.9, ab: 0.002 },
+  6: { ring: 0.2, decay: 0.93, bloom: 0.6, streak: 0.6, ab: 0.002 },
   7: { ring: 0.2, decay: 0.9, bloom: 0.45, streak: 0.45, ab: 0.003 },
   8: { ring: 0, decay: 0.85, bloom: 0.6, streak: 0, ab: 0.001 },
   9: { ring: 0, decay: 0, bloom: 0.15, streak: 0, ab: 0 },
@@ -111,7 +111,6 @@ export function mount(canvas: HTMLCanvasElement, signals: Signals, options: { re
     res: uni(progBlend, "uRes"),
     k: uni(progBlend, "uK"),
     kind: uni(progBlend, "uKind"),
-    ring: uni(progBlend, "uRing"),
   };
   const F = {
     scene: uni(progFeed, "uScene"),
@@ -218,7 +217,7 @@ export function mount(canvas: HTMLCanvasElement, signals: Signals, options: { re
   observer.observe(canvas);
   resize();
 
-  const drawScene = (target: Target, id: number, fade: number, f: ReactiveFrame, time: number) => {
+  const drawScene = (target: Target, id: number, ring: number, fade: number, f: ReactiveFrame, time: number) => {
     gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
     gl.useProgram(progScene);
     gl.uniform2f(S.res, rtW, rtH);
@@ -226,7 +225,7 @@ export function mount(canvas: HTMLCanvasElement, signals: Signals, options: { re
     gl.uniform1f(S.level, f.level);
     gl.uniform1i(S.scene, id);
     gl.uniform1f(S.fade, fade);
-    gl.uniform1f(S.ring, lookOf(id).ring);
+    gl.uniform1f(S.ring, ring);
     gl.uniform1fv(S.spec, f.bins);
     gl.uniform1f(S.bass, f.bass);
     gl.uniform1f(S.mid, f.mid);
@@ -269,10 +268,13 @@ export function mount(canvas: HTMLCanvasElement, signals: Signals, options: { re
     // 1) 場面（切り替えの間は、前と次を描いて、重ねる）
     gl.viewport(0, 0, rtW, rtH);
     if (!transition || !spec) {
-      drawScene(sceneRT, scene, fade, f, time);
+      drawScene(sceneRT, scene, to.ring, fade, f, time);
     } else {
-      drawScene(blendRT.from, transition.from, 1, f, time);
-      drawScene(blendRT.to, scene, fade, f, time);
+      // 輪をつなぐ見せ方では、前後の場面を、同じ半径の輪で描く
+      const join = spec.joinRing && from.ring > 0 && to.ring > 0;
+      const ring = mix(from.ring, to.ring, k * k * (3 - 2 * k));
+      drawScene(blendRT.from, transition.from, join ? ring : from.ring, 1, f, time);
+      drawScene(blendRT.to, scene, join ? ring : to.ring, fade, f, time);
       gl.bindFramebuffer(gl.FRAMEBUFFER, sceneRT.fbo);
       gl.useProgram(progBlend);
       [blendRT.from, blendRT.to].forEach((t, unit) => {
@@ -285,8 +287,6 @@ export function mount(canvas: HTMLCanvasElement, signals: Signals, options: { re
       gl.uniform2f(B.res, rtW, rtH);
       gl.uniform1f(B.k, k);
       gl.uniform1i(B.kind, spec.id);
-      const join = spec.joinRing && from.ring > 0 && to.ring > 0;
-      gl.uniform2f(B.ring, join ? from.ring : 0, join ? to.ring : 0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
 
@@ -337,7 +337,9 @@ export function mount(canvas: HTMLCanvasElement, signals: Signals, options: { re
     setScene(s, nextTone) {
       if (s === scene && nextTone === tone) return;
       const now = performance.now();
-      transition = { from: scene, kind: transitionFor(tone, nextTone, reduceMotion), start: now };
+      const before = { tone, ring: lookOf(scene).ring > 0 };
+      const after = { tone: nextTone, ring: lookOf(s).ring > 0 };
+      transition = { from: scene, kind: transitionFor(before, after, reduceMotion), start: now };
       scene = s;
       tone = nextTone;
       sceneStart = now;

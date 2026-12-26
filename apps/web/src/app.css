@@ -131,11 +131,15 @@ body {
   user-select: none;
   -webkit-user-select: none;
   font-size: clamp(20px, 4.2vmin, 32px);
-  color: rgba(235, 230, 220, 0.32);
+  color: rgba(235, 230, 220, 0.55); /* 読む前も、背景との比 4.5:1 以上 */
   transition:
     color 0.4s,
     text-shadow 0.4s;
   cursor: pointer;
+}
+/* 答えを待つ間は、どの言葉も読める明るさにする */
+#words.listening span {
+  color: rgba(240, 236, 226, 0.82);
 }
 #words span.on {
   color: rgba(255, 250, 240, 0.98);
@@ -627,7 +631,7 @@ body:has(#settings[open]) .cm {
   bottom: calc(env(safe-area-inset-bottom) + 3.5%);
   text-align: center;
   font-size: 13px;
-  color: rgba(200, 196, 188, 0.55);
+  color: rgba(200, 196, 188, 0.75);
   pointer-events: none;
   min-height: 1.5em;
 }
