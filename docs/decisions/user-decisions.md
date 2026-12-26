@@ -57,3 +57,4 @@
 | 場面の切り替えの映像 | 暗転ではなく、意味に合わせた見せ方にする（輪がつながる・記憶に入る／戻る・朝の結末）。実装は、ハードコードせず、`docs/` の設計の原則に沿って汎用にする | 2026-12-26（[ADR-0009](0009-scene-tone-drives-transitions.md)） |
 | 効果音の作り方 | ローカルで動く生成モデル（Stable Audio 3 Small-SFX・MOSS-SoundEffect v2.0・Woosh の情報を提示）で、効果音を作る | 2026-12-26（[ADR-0010](0010-local-sfx-generation.md)） |
 | 効果音のステレオ化 | **Stable Audio 3 Small-SFX** を使う（モノラルではなく、ステレオで出したい） | 2026-12-26（[ADR-0011](0011-stereo-sfx-with-stable-audio.md)） |
+| 効果音のモデルの使い分け | **電子的な効果音は MOSS・物理的な効果音は Stable Audio 3** を併用する（候補を聞いた結果） | 2026-12-26（[ADR-0012](0012-sfx-engine-per-sound.md)） |

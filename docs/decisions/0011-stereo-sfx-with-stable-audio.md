@@ -1,5 +1,7 @@
 # ADR-0011 効果音と環境音の候補に、Stable Audio 3 Small-SFX（ステレオ）を使う
 
+> → [ADR-0012](0012-sfx-engine-per-sound.md) で変更（モデルは音ごとに指定する。`--engine` はなくした）。
+
 - 日付：2026-12-26
 - 種別：AI の設計の判断
 - 関連の機能：[F17](../features/narrative.md#f17-音の優先順位とミキシング)・[F30](../features/narrative.md#f30-配信者シナリオ約-15-分)

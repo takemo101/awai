@@ -14,11 +14,11 @@
 # ///
 """シナリオの効果音・環境音の候補を、端末の中で生成する（Apple Silicon）。
 
-  uv run tools/sfx/generate.py scenarios/streamer/sfx.json                 # Stable Audio 3（ステレオ）
-  uv run tools/sfx/generate.py scenarios/streamer/sfx.json --engine moss   # MOSS-SoundEffect（モノラル）
-  uv run tools/sfx/generate.py scenarios/streamer/sfx.json --only S1       # 一部だけ
-  open tools/sfx/out/sa3/index.html                                         # 聞き比べる
+  uv run tools/sfx/generate.py scenarios/streamer/sfx.json             # 足りない分を生成して、整える
+  uv run tools/sfx/generate.py scenarios/streamer/sfx.json --only S1   # 一部だけ
+  open tools/sfx/out/index.html                                         # 聞き比べる
 
+使うモデルは、音ごとに指定の `engine` で決める（電子音は moss＝モノラル、物理音は sa3＝ステレオ）。
 初回は、モデル（sa3 は約 1.7GB・moss は約 8.4GB）を Hugging Face から取得する。
 生成した音は out/<engine>/（Git の対象外）に置く。
 """
@@ -49,11 +49,6 @@ EXTRA_SEEDS = 5
 MIN_SECONDS = 0.1
 
 
-def base_prompt(sound: dict, engine: str) -> str:
-    """モデルによって指定が合わないときだけ、`promptFor` で差し替える。"""
-    return sound.get("promptFor", {}).get(engine, sound["prompt"])
-
-
 def read_wav(path: Path) -> tuple[np.ndarray, int]:
     """(チャンネル, サンプル) の浮動小数と、サンプル周波数を返す。16bit の WAV だけを読む。"""
     with wave.open(str(path), "rb") as w:
@@ -82,7 +77,7 @@ class Moss:
     pipe = None
 
     def prompt(self, sound: dict) -> str:
-        return base_prompt(sound, self.name) + "".join(f", no {word}" for word in sound.get("exclude", []))
+        return sound["prompt"] + "".join(f", no {word}" for word in sound.get("exclude", []))
 
     def generate(self, prompt: str, seconds: float, seed: int, path: Path) -> None:
         if self.pipe is None:
@@ -110,7 +105,7 @@ class Sa3:
 
     def prompt(self, sound: dict) -> str:
         # 否定の語は、混ざる原因になるので入れない。末尾の札は、公式の指針（効果音）
-        return f"{base_prompt(sound, self.name)}. TrackType: SFX"
+        return f'{sound["prompt"]}. TrackType: SFX'
 
     def install(self) -> Path:
         """固定した版の推論コードと重みを、手元に置く（初回だけ）。"""
@@ -180,26 +175,26 @@ def finish(samples: np.ndarray, rate: int, kind: str) -> np.ndarray:
     return body * min(LOOP_RMS / rms, PEAK / float(np.abs(body).max()))
 
 
-def page(title: str, sounds: list[tuple[dict, str, list[Path]]]) -> str:
+def page(sounds: list[tuple[dict, str, list[Path]]]) -> str:
     rows = []
     for sound, prompt, files in sounds:
         players = "".join(
             f'<figure><figcaption>{f.stem}</figcaption>'
-            f'<audio controls preload="none" src="{f.name}"{" loop" if sound["kind"] == "loop" else ""}></audio></figure>'
+            f'<audio controls preload="none" src="{sound["engine"]}/{f.name}"{" loop" if sound["kind"] == "loop" else ""}>'
+            "</audio></figure>"
             for f in files
         )
         loop = "（繰り返し）" if sound["kind"] == "loop" else ""
         rows.append(
-            f'<section><h2>{sound["id"]} {html.escape(sound["name"])}{loop}</h2>'
+            f'<section><h2>{sound["id"]} {html.escape(sound["name"])}{loop} <small>{sound["engine"]}</small></h2>'
             f"<p>{html.escape(prompt)}</p><div>{players}</div></section>"
         )
     return (
         '<!doctype html><html lang="ja"><meta charset="utf-8"><title>効果音の候補</title>'
         "<style>body{font:15px/1.7 sans-serif;max-width:60rem;margin:2rem auto;padding:0 1rem;background:#111;color:#eee}"
-        "h2{margin:2rem 0 0;font-size:1.1rem}p{margin:.2rem 0;color:#999;font-size:.85rem}"
+        "h2{margin:2rem 0 0;font-size:1.1rem}small{color:#777;font-weight:400}p{margin:.2rem 0;color:#999;font-size:.85rem}"
         "div{display:flex;flex-wrap:wrap;gap:1rem}figure{margin:0}figcaption{font-size:.8rem}</style>"
-        f"<h1>効果音の候補（{html.escape(title)}）</h1>"
-        "<p>各音で、使うものの名前（例：S1-2）を選ぶ。合うものがなければ、直してほしい点を伝える。</p>"
+        "<h1>効果音の候補</h1><p>各音で、使うものの名前（例：S1-2）を選ぶ。合うものがなければ、直してほしい点を伝える。</p>"
         + "".join(rows)
         + "<script>addEventListener('play',e=>{for(const a of document.querySelectorAll('audio'))if(a!==e.target)a.pause()},true)</script>"
     )
@@ -208,20 +203,23 @@ def page(title: str, sounds: list[tuple[dict, str, list[Path]]]) -> str:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("spec", type=Path)
-    ap.add_argument("--engine", choices=list(ENGINES), default="sa3")
     ap.add_argument("--only", nargs="*", default=None)
     args = ap.parse_args()
 
     spec = json.loads(args.spec.read_text())
-    unknown = set(args.only or []) - {s["id"] for s in spec["sounds"]}
+    sounds = spec["sounds"]
+    unknown = set(args.only or []) - {s["id"] for s in sounds}
     if unknown:
         ap.error(f"指定にない id: {', '.join(sorted(unknown))}")
+    wrong = [s["id"] for s in sounds if s.get("engine") not in ENGINES]
+    if wrong:
+        ap.error(f"engine が {' か '.join(ENGINES)} でない: {', '.join(wrong)}")
 
-    engine = ENGINES[args.engine]()
-    folder = HERE / "out" / engine.name
-    folder.mkdir(parents=True, exist_ok=True)
-    listing = [(sound, engine.prompt(sound), []) for sound in spec["sounds"]]
-    pools = {sound["id"]: seed_pool(sound.get("seeds", spec["seeds"])) for sound in spec["sounds"]}
+    engines = {name: engine() for name, engine in ENGINES.items()}
+    root = HERE / "out"
+    root.mkdir(parents=True, exist_ok=True)
+    listing = [(sound, engines[sound["engine"]].prompt(sound), []) for sound in sounds]
+    pools = {sound["id"]: seed_pool(sound.get("seeds", spec["seeds"])) for sound in sounds}
     # 全部の音の 1 候補目を先にそろえ、そのあと候補を増やす。途中でも聞き比べられる
     for index in range(max(map(len, pools.values()))):
         for sound, prompt, files in listing:
@@ -229,6 +227,8 @@ def main() -> None:
             if index >= len(pool) or len(files) >= len(sound.get("seeds", spec["seeds"])):
                 continue
             seed = pool[index]
+            engine = engines[sound["engine"]]
+            folder = root / engine.name
             # 指定や版を変えたら、作り直す（名前に指定のハッシュを入れる）
             key = hashlib.sha1(f'{prompt}|{sound["seconds"]}|{engine.version}'.encode()).hexdigest()[:8]
             raw = folder / "raw" / f'{sound["id"]}-{seed}-{key}.wav'
@@ -252,11 +252,11 @@ def main() -> None:
                 continue
             write_wav(out, done, rate)
             files.append(out)
-            (folder / "index.html").write_text(page(engine.name, listing))
-    # 指定を変える前の出力は、残さない（一覧にないファイルを、候補と取り違えない）
-    kept = {f for _, _, files in listing for f in files}
-    for stale in set(folder.glob("*.wav")) - kept:
-        stale.unlink()
+            (root / "index.html").write_text(page(listing))
+    # 指定を変える前の出力は、残さない（一覧にないファイルを、候補と取り違えない）。別のモデルの出力は残す
+    for sound, _, files in listing:
+        for stale in set((root / sound["engine"]).glob(f'{sound["id"]}-*.wav')) - set(files):
+            stale.unlink()
 
 
 if __name__ == "__main__":
