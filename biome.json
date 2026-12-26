@@ -13,6 +13,7 @@
       "!**/harness/out",
       "!apps/web/public",
       "!tools/board/mock.html",
+      "!tools/sfx/out",
       "!pnpm-lock.yaml",
       "!**/*.svelte"
     ]

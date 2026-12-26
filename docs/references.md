@@ -93,4 +93,5 @@
 
 | 項目 | 内容 | 確認の状況 |
 |---|---|---|
+| MOSS-SoundEffect v2.0（MLX 版） | テキストから 48kHz の効果音（最長 30 秒）。Apache-2.0。効果音の候補の生成に使う（[ADR-0010](decisions/0010-local-sfx-generation.md)） | 端末内で生成できることを確認（[検証記録](verification.md)）。音の良し悪しは、人間の確認待ち |
 | ael 0.2.0 | TypeScript の境界の違反を検出し、判断と却下した案を出した。`.svelte`・`.ink` は解析されない | 試用（[検証記録](verification.md#ael-の試用)） |
