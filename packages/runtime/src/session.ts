@@ -101,7 +101,7 @@ export function createSession({ story, audio, voice, clock }: SessionDeps): Sess
       return () => sub.unsubscribe();
     },
     on(fn) {
-      const subs = (["line", "lineEnd", "log"] as const).map((type) => actor.on(type, fn));
+      const subs = (["line", "lineEnd", "sceneSkipped", "log"] as const).map((type) => actor.on(type, fn));
       return () => {
         for (const sub of subs) sub.unsubscribe();
       };

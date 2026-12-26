@@ -14,6 +14,7 @@ export interface StageDeps {
   mode(): TextMode;
   reducedMotion: boolean;
   showScene(scene: number, tone: SessionView["tone"]): void;
+  showSkip(): void;
   /** 物語が終わった（または、続けられなくなった） */
   finished(view: SessionView): void;
 }
@@ -66,6 +67,8 @@ export function createStage(deps: StageDeps) {
       else if (as !== null) showCaption(e.text, as === "inner");
     } else if (e.type === "lineEnd") {
       if (!isPublicVoice(e.role)) hideCaption();
+    } else if (e.type === "sceneSkipped") {
+      deps.showSkip();
     } else {
       deps.note(e.text);
     }

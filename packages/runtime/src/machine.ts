@@ -38,6 +38,8 @@ export type MachineEvent =
 export type SessionEvent =
   | { type: "line"; role: Extract<Cue, { kind: "line" }>["role"]; text: string }
   | { type: "lineEnd"; role: Extract<Cue, { kind: "line" }>["role"] }
+  /** 場面を飛ばした（飛ばすものがないときは出ない） */
+  | { type: "sceneSkipped" }
   | { type: "log"; text: string };
 
 export interface MachineContext {
@@ -171,6 +173,9 @@ export function createSessionMachine(story: Story, audio: AudioPort, voice: Voic
       rereadFrom: assign({ reading: 0, confirming: null, heard: null, voiceError: null }),
       chime: () => audio.chime(),
       clearHeard: assign({ reading: null, heard: null }),
+      /** 飛ばしたことを、音と画面で分かるようにする */
+      skipCue: () => audio.tick("skip"),
+      skipped: emit({ type: "sceneSkipped" }),
       logListening: emit(log("listening")),
       /**
        * 場面の残りの台詞と音を飛ばす。場面の始まりの音を止め、飛ばした行の曲の変化は、最後のものだけ当てる
@@ -277,19 +282,33 @@ export function createSessionMachine(story: Story, audio: AudioPort, voice: Voic
               reveal: {
                 entry: assign(({ context }) => ({ scene: cardOf(context).scene, tone: cardOf(context).tone })),
                 after: { [REVEAL_MS]: "lead" },
-                on: { SKIP_SCENE: { target: "lines", actions: { type: "skipRest", params: { from: 0 } } } },
+                on: {
+                  SKIP_SCENE: {
+                    target: "lines",
+                    actions: ["skipCue", "skipped", { type: "skipRest", params: { from: 0 } }],
+                  },
+                },
               },
               lead: {
                 entry: "enterSounds",
                 after: { [SCENE_LEAD_MS]: "lines" },
-                on: { SKIP_SCENE: { target: "lines", actions: { type: "skipRest", params: { from: 0 } } } },
+                on: {
+                  SKIP_SCENE: {
+                    target: "lines",
+                    actions: ["skipCue", "skipped", { type: "skipRest", params: { from: 0 } }],
+                  },
+                },
               },
               lines: {
                 initial: "next",
                 on: {
                   SKIP_SCENE: {
                     target: ".next",
-                    actions: { type: "skipRest", params: ({ context }) => ({ from: context.cursor + 1 }) },
+                    actions: [
+                      "skipCue",
+                      "skipped",
+                      { type: "skipRest", params: ({ context }) => ({ from: context.cursor + 1 }) },
+                    ],
                   },
                 },
                 states: {
@@ -356,6 +375,8 @@ export function createSessionMachine(story: Story, audio: AudioPort, voice: Voic
                         target: "next",
                         actions: [
                           emit(({ context }) => ({ type: "lineEnd", role: lineAt(context).role })),
+                          "skipCue",
+                          "skipped",
                           { type: "skipRest", params: ({ context }) => ({ from: context.cursor + 1 }) },
                         ],
                       },
@@ -423,7 +444,12 @@ export function createSessionMachine(story: Story, audio: AudioPort, voice: Voic
                 states: {
                   reading: {
                     // 場面を飛ばしても、選ぶのは利用者。読み上げだけを飛ばして、声の窓を開く
-                    on: { SKIP_SCENE: { target: "#listening", actions: ["chime", "clearHeard", "logListening"] } },
+                    on: {
+                      SKIP_SCENE: {
+                        target: "#listening",
+                        actions: ["skipCue", "skipped", "chime", "clearHeard", "logListening"],
+                      },
+                    },
                     id: "reading",
                     initial: "option",
                     states: {
@@ -460,7 +486,12 @@ export function createSessionMachine(story: Story, audio: AudioPort, voice: Voic
                   /** 確かめの文を読み上げてから、もう一度聞く（飛ばせる） */
                   asking: {
                     initial: "prompt",
-                    on: { SKIP_SCENE: { target: "#listening", actions: ["chime", "clearHeard", "logListening"] } },
+                    on: {
+                      SKIP_SCENE: {
+                        target: "#listening",
+                        actions: ["skipCue", "skipped", "chime", "clearHeard", "logListening"],
+                      },
+                    },
                     states: {
                       prompt: {
                         entry: assign({ activity: "speaking" }),

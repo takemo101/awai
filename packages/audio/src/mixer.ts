@@ -55,8 +55,8 @@ export interface Mixer<Bus extends string> {
   cue(sounds: readonly OneShot[], signal?: AbortSignal): Promise<void>;
   /** 選択を受け付ける合図の短い音（小さく）。 */
   chime(): void;
-  /** 声が聞こえた合図（発声が終わった瞬間。結果を待たずに鳴らす。F4）／聞き取れなかった合図（低く短く）。 */
-  tick(kind: "heard" | "rejected"): void;
+  /** 声が聞こえた合図（発声が終わった瞬間。結果を待たずに鳴らす。F4）／聞き取れなかった合図（低く短く）／場面を飛ばした合図（早送りの音）。 */
+  tick(kind: "heard" | "rejected" | "skip"): void;
   /** 全体の音量（利得）。上限は 0.8（N5）。 */
   setVolume(gain: number): void;
   /** ヘッドホンの左右を確かめる短い音。side は -1 が左、1 が右。 */
@@ -78,6 +78,9 @@ const CUE_STOP = 0.04;
 const MUSIC_FADE = 0.5;
 const MUSIC_CUT = 0.02;
 const TAPE_STOP = 1.4;
+/** 場面を飛ばした合図（早送りの音）の長さと大きさ */
+const SKIP_SECONDS = 0.4;
+const SKIP_PEAK = 0.35;
 /** 調子外れの揺れの速さ（Hz） */
 const WOBBLE_HZ = 0.7;
 
@@ -198,6 +201,26 @@ export function createMixer<Bus extends string>(routes: Record<Bus, Route>): Mix
     osc.connect(g).connect(to);
     osc.start(at);
     osc.stop(at + stop);
+  };
+
+  // 早送りの音：雑音を、低い方から高い方へ、こすり上げる
+  const whirr = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * SKIP_SECONDS), ctx.sampleRate);
+  for (let i = 0, d = whirr.getChannelData(0); i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const whoosh = () => {
+    const at = ctx.currentTime;
+    const source = ctx.createBufferSource();
+    source.buffer = whirr;
+    const band = ctx.createBiquadFilter();
+    band.type = "bandpass";
+    band.Q.value = 2;
+    band.frequency.setValueAtTime(500, at);
+    band.frequency.exponentialRampToValueAtTime(5000, at + SKIP_SECONDS);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0, at);
+    gain.gain.linearRampToValueAtTime(SKIP_PEAK, at + SKIP_SECONDS * 0.4);
+    gain.gain.linearRampToValueAtTime(0, at + SKIP_SECONDS);
+    source.connect(band).connect(gain).connect(master);
+    source.start(at);
   };
 
   const stopMusic = (how: "fade" | "cut" | "tape") => {
@@ -382,6 +405,10 @@ export function createMixer<Bus extends string>(routes: Record<Bus, Route>): Mix
     },
 
     tick(kind) {
+      if (kind === "skip") {
+        whoosh();
+        return;
+      }
       tone(kind === "heard" ? 1320 : 330, ctx.currentTime, { peak: 0.07, attack: 0.01, decay: 0.16, stop: 0.2 });
     },
 

@@ -1,5 +1,6 @@
 import { BINS, Reactive, type ReactiveFrame } from "./reactive";
 import { BLEND, FEED, FRAG, POST, VERT } from "./shader";
+import { skipStartAt, skipStrength } from "./skip";
 import { type Tone, TRANSITIONS, type TransitionKind, transitionFor } from "./transition";
 
 /** 画面効果が受け取る音の信号。ゲームの状態は渡さない（N3） */
@@ -13,6 +14,8 @@ export interface Signals {
 export interface Visual {
   /** 場面を替える。見せ方は、前後の tone の違いで決まる（transition.ts） */
   setScene(scene: number, tone: Tone | null): void;
+  /** 場面を飛ばした合図。早送りの印を出し、動きを許す設定では、絵も横に流す */
+  skip(): void;
   /** フレームの描画の平均（ms）を、直近 1 秒ごとに知らせる */
   onFrameStats(cb: (avgMs: number) => void): void;
   dispose(): void;
@@ -129,6 +132,8 @@ export function mount(canvas: HTMLCanvasElement, signals: Signals, options: { re
     ab: uni(progPost, "uAb"),
     grain: uni(progPost, "uGrain"),
     vig: uni(progPost, "uVig"),
+    skip: uni(progPost, "uSkip"),
+    mark: uni(progPost, "uMark"),
   };
 
   let rtW = 2;
@@ -174,6 +179,7 @@ export function mount(canvas: HTMLCanvasElement, signals: Signals, options: { re
   let tone: Tone | null = null;
   let transition: { from: number; kind: TransitionKind; start: number } | null = null;
   let sceneStart = performance.now();
+  let skipStart = -Infinity;
   const calm: ReactiveFrame = {
     bins: new Float32Array(BINS),
     level: 0.25,
@@ -327,6 +333,9 @@ export function mount(canvas: HTMLCanvasElement, signals: Signals, options: { re
     gl.uniform1f(P.ab, ab * (1 + 2 * f.pulse) * motion);
     gl.uniform1f(P.grain, 0.008);
     gl.uniform1f(P.vig, 0.45);
+    const skipped = skipStrength(now - skipStart);
+    gl.uniform1f(P.skip, skipped * motion);
+    gl.uniform1f(P.mark, skipped);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     feed = { read: write, write: read };
     raf = requestAnimationFrame(frame);
@@ -343,6 +352,9 @@ export function mount(canvas: HTMLCanvasElement, signals: Signals, options: { re
       scene = s;
       tone = nextTone;
       sceneStart = now;
+    },
+    skip() {
+      skipStart = skipStartAt(skipStart, performance.now());
     },
     onFrameStats(cb) {
       statsCb = cb;
