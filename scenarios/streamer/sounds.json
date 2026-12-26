@@ -8,8 +8,14 @@
         "（音）通知がひとつ。": [{ "id": "S1", "db": -9 }]
       }
     },
-    "open": { "ambience": [{ "id": "E2", "db": -12 }], "enter": [{ "id": "S6", "db": -11 }] },
+    "open": {
+      "music": { "id": "M2", "db": -7 },
+      "ambience": [{ "id": "E2", "db": -12 }],
+      "enter": [{ "id": "S6", "db": -11 }]
+    },
     "comment": {
+      "music": { "id": "M2", "db": -7 },
+      "musicAt": { "……え？": { "stop": "fade" } },
       "ambience": [{ "id": "E2", "db": -22 }],
       "lines": {
         "（音）接続の通知音が、ひとつ、鳴る。もうひとつ。": [{ "id": "S1", "db": -10 }, { "id": "S1", "db": -10, "at": 1.2 }]
@@ -17,6 +23,8 @@
     },
     "react": { "ambience": [{ "id": "E2", "db": -16 }, { "id": "S8", "db": -8 }] },
     "spread": {
+      "music": { "id": "M2", "db": -7, "rate": 1.05, "wobble": 40 },
+      "musicAt": { "翌朝。通知は、三桁を超えていた。": { "stop": "fade" } },
       "ambience": [{ "id": "E2", "db": -12 }],
       "enter": [
         { "id": "S1", "db": -14 },
@@ -30,6 +38,8 @@
       "enter": [{ "id": "S9", "db": -6 }]
     },
     "flash-flame": {
+      "music": { "id": "M3", "db": -8 },
+      "musicAt": { "（音）配信終了。": { "stop": "tape" } },
       "ambience": [{ "id": "E2", "db": -14 }],
       "lines": {
         "（音）配信終了。": [{ "id": "S7", "db": -11 }],
@@ -55,6 +65,7 @@
       }
     },
     "numb": {
+      "music": { "id": "M2", "db": -6, "muffle": 900, "rate": 0.9 },
       "ambience": [{ "id": "E2", "db": -16 }],
       "lines": { "（音）画面の数字が、ひとつ、減る。": [{ "id": "S15", "db": -6 }] }
     },
@@ -63,8 +74,18 @@
       "ambience": [{ "id": "E2", "db": -14 }],
       "enter": [{ "id": "E4", "db": -12, "at": 1.5, "seconds": 2.5 }]
     },
-    "dm-offer": { "ambience": [{ "id": "E2", "db": -12 }], "enter": [{ "id": "S2", "db": -9, "at": 1 }] },
+    "dm-offer": {
+      "musicAt": {
+        "再生数は、こちらで保証します。注目は、すぐに戻ります": { "id": "M5", "db": -8, "loop": false }
+      },
+      "ambience": [{ "id": "E2", "db": -12 }],
+      "enter": [{ "id": "S2", "db": -9, "at": 1 }]
+    },
     "night-wait": {
+      "musicAt": {
+        "（音）古い配信。こもった音。当時の BGM。": { "id": "M3", "db": -5, "muffle": 1200 },
+        "（音）再生が止まる。": { "stop": "cut" }
+      },
       "ambience": [{ "id": "E2", "db": -14 }],
       "lines": {
         "（音）古い配信。こもった音。当時の BGM。": [{ "id": "S14a", "db": -6 }],
@@ -76,13 +97,26 @@
       "ambience": [{ "id": "E3", "db": -14 }],
       "enter": [{ "id": "S7", "db": -11 }, { "id": "S1", "db": -14, "at": 1.8 }, { "id": "S1", "db": -16, "at": 3 }]
     },
-    "fan-dm": { "ambience": [{ "id": "E3", "db": -14 }], "enter": [{ "id": "S2", "db": -14, "at": 1 }] },
-    "persona": { "ambience": [{ "id": "E2", "db": -12 }], "enter": [{ "id": "S7", "db": -11 }] },
+    "fan-dm": {
+      "musicAt": { "……私、誰かの、役に立ってたんだ": { "id": "M6", "db": -4, "loop": false } },
+      "ambience": [{ "id": "E3", "db": -14 }],
+      "enter": [{ "id": "S2", "db": -14, "at": 1 }]
+    },
+    "persona": {
+      "musicAt": { "はーい、こんばんはー！": { "id": "M4", "db": -9 } },
+      "ambience": [{ "id": "E2", "db": -12 }],
+      "enter": [{ "id": "S7", "db": -11 }]
+    },
     "mask-test": {
+      "music": { "id": "M4", "db": -9 },
+      "musicAt": { "……その声、作ってるでしょ。前はもっと、低くなかった？": { "stop": "cut" } },
       "ambience": [{ "id": "E2", "db": -12 }],
       "lines": { "（音）常連の名前が、接続の一覧から、静かに消える。": [{ "id": "S13", "db": -12 }] }
     },
-    "confess": { "ambience": [{ "id": "E2", "db": -10 }] },
+    "confess": {
+      "musicAt": { "でも、配信は好きなんです。ここでだけ、息ができるから": { "id": "M6", "db": -6, "loop": false } },
+      "ambience": [{ "id": "E2", "db": -10 }]
+    },
     "chat-split": {
       "ambience": [{ "id": "E2", "db": -12 }],
       "enter": [{ "id": "S1", "db": -12 }, { "id": "S1", "db": -12, "at": 1.6 }]
@@ -92,6 +126,15 @@
       "lines": { "（音）配信終了の音。→ 結末：閉じた部屋（言い切って切った版）。短い確認を挟む。": [{ "id": "S7", "db": -11 }] }
     },
     "end-voice": {
+      "musicAt": {
+        "（音）冒頭の雑談に戻る。": { "id": "M2", "db": -7 },
+        "（音）配信終了音。カーテンを、少しだけ開ける音。": { "stop": "fade" },
+        "（音）**エンディングテーマ**が、始まる。クレジットまで流れる。（成功の結末だけ。曲は、あとで足す）": {
+          "id": "M1",
+          "db": -3,
+          "loop": false
+        }
+      },
       "ambience": [{ "id": "E2", "db": -16 }, { "id": "E5", "db": -8 }],
       "lines": {
         "（音）クリック。短い操作音。": [{ "id": "S11", "db": -6 }],
@@ -99,6 +142,7 @@
       }
     },
     "end-mask": {
+      "music": { "id": "M4", "db": -8 },
       "ambience": [{ "id": "E3", "db": -14 }],
       "lines": {
         "（音）配信終了音。母への音声メッセージを録音する音。": [{ "id": "S7", "db": -11 }, { "id": "S12a", "db": -12, "at": 1.4 }],
@@ -132,6 +176,7 @@
       }
     },
     "end-consumed": {
+      "music": { "id": "M5", "db": -10 },
       "ambience": [{ "id": "E2", "db": -16 }, { "id": "S5", "db": -12 }],
       "lines": { "（音）再生数の通知音。止まらない。": [{ "id": "S5", "db": -8, "seconds": 3 }] }
     }

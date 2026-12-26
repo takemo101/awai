@@ -269,6 +269,38 @@ describe("効果音の指定", () => {
   });
 });
 
+describe("曲の指定", () => {
+  const script = "- **ほし**：「こんにちは」\n- （音）通知がひとつ。";
+  const card = (a: unknown) => tiny(script, [], {}, { cards: { a: { ambience: [], ...(a as object) } } });
+
+  test("場面の始まりの曲と、台詞・音の行での変化を結ぶ", () => {
+    const s = loadStory(
+      card({
+        music: { id: "M2", db: -7 },
+        musicAt: { こんにちは: { stop: "tape" }, "（音）通知がひとつ。": { id: "M5", db: -8, loop: false } },
+      }),
+    );
+    expect(s.card("a").music).toEqual({ id: "M2", db: -7, loop: true, muffle: null, rate: 1, wobble: 0 });
+    expect(s.before("a", new Set()).map((c) => c.music)).toEqual([
+      { stop: "tape" },
+      { play: { id: "M5", db: -8, loop: false, muffle: null, rate: 1, wobble: 0 } },
+    ]);
+    expect(s.music().toSorted()).toEqual(["M2", "M5"]);
+  });
+
+  test("台本を直して行の文が変わったら、曲の変化が黙って消えず、読み込みで止まる", () => {
+    expect(() => loadStory(card({ musicAt: { こんばんは: { stop: "cut" } } }))).toThrow("台本にない");
+  });
+
+  test.each([
+    [{ music: { id: "M2", db: 12 } }, "dB の外"],
+    [{ music: { id: "M2", db: -7, rate: 0 } }, "0.5〜2 の外"],
+    [{ musicAt: { こんにちは: { stop: "halt" } } }, "どれでもない"],
+  ])("おかしな指定 %j は、読み込まない", (spec, message) => {
+    expect(() => loadStory(card(spec))).toThrow(message);
+  });
+});
+
 describe("声の id", () => {
   const clips = story.clips();
 

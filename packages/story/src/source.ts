@@ -21,7 +21,32 @@ export interface SoundCue {
   seconds: number | null;
 }
 
+/** 曲（1 本ずつ鳴る）。同じ指定（音量のほか）が続けば、途切れない。 */
+export interface Music {
+  id: string;
+  db: number;
+  /** 繰り返すか。繰り返さない曲は、物語が終わっても最後まで流れる */
+  loop: boolean;
+  /** こもらせる（低域通過の周波数 Hz）。null なら、そのまま */
+  muffle: number | null;
+  /** 再生の速さ（音の高さも変わる）。1 はそのまま */
+  rate: number;
+  /** 音の高さを揺らす幅（セント）。0 は揺らさない */
+  wobble: number;
+}
+
+export const MUSIC_STOPS = ["fade", "cut", "tape"] as const;
+export type MusicStop = (typeof MUSIC_STOPS)[number];
+const isStop = (s: string): s is MusicStop => (MUSIC_STOPS as readonly string[]).includes(s);
+
+/** 曲を替える・止める。 */
+export type MusicChange = { play: Music } | { stop: MusicStop };
+
 export interface CardSounds {
+  /** 場面の始まりの曲。null なら、曲を消す */
+  music: Music | null;
+  /** 台本の行（台詞・音の行の全文）に来たときの、曲の変化 */
+  musicAt: ReadonlyMap<string, MusicChange>;
   ambience: readonly AmbienceLayer[];
   /** 場面の始まりに鳴らす（終わるのを待たない） */
   enter: readonly SoundCue[];
@@ -155,6 +180,26 @@ const soundCues = (v: unknown, where: string): SoundCue[] =>
     return { id: string(cue.id, `${at}.id`), db: gain(cue.db, `${at}.db`), at: start, seconds };
   });
 
+const music = (v: unknown, where: string): Music => {
+  const m = record(v, where);
+  const loop = m.loop === undefined ? true : m.loop;
+  if (typeof loop !== "boolean") return fail(`${where}.loop`, "true か false ではない");
+  const muffle = m.muffle === undefined ? null : number(m.muffle, `${where}.muffle`);
+  if (muffle !== null && muffle <= 0) fail(`${where}.muffle`, "0 以下");
+  const rate = m.rate === undefined ? 1 : number(m.rate, `${where}.rate`);
+  if (rate < 0.5 || rate > 2) fail(`${where}.rate`, "0.5〜2 の外");
+  const wobble = m.wobble === undefined ? 0 : number(m.wobble, `${where}.wobble`);
+  if (wobble < 0 || wobble > 100) fail(`${where}.wobble`, "0〜100 の外");
+  return { id: string(m.id, `${where}.id`), db: gain(m.db, `${where}.db`), loop, muffle, rate, wobble };
+};
+
+const musicChange = (v: unknown, where: string): MusicChange => {
+  const change = record(v, where);
+  if (change.stop === undefined) return { play: music(change, where) };
+  const stop = string(change.stop, `${where}.stop`);
+  return isStop(stop) ? { stop } : fail(`${where}.stop`, `${MUSIC_STOPS.join("・")} のどれでもない`);
+};
+
 /** 範囲のすべてのカードに指定がある（音を置かないカードも、`ambience: []` と書く）。 */
 export function parseSounds(raw: unknown, range: readonly string[]): ReadonlyMap<string, CardSounds> {
   const cards = record(record(raw, "sounds.json").cards, "sounds.json の cards");
@@ -176,7 +221,13 @@ export function parseSounds(raw: unknown, range: readonly string[]): ReadonlyMap
       for (const [text, v] of Object.entries(record(card.lines, `${where}.lines`)))
         lines.set(text, soundCues(v, `${where}.lines["${text}"]`));
     }
-    out.set(id, { ambience, enter, lines });
+    const musicAt = new Map<string, MusicChange>();
+    if (card.musicAt !== undefined) {
+      for (const [text, v] of Object.entries(record(card.musicAt, `${where}.musicAt`)))
+        musicAt.set(text, musicChange(v, `${where}.musicAt["${text}"]`));
+    }
+    const start = card.music === undefined ? null : music(card.music, `${where}.music`);
+    out.set(id, { music: start, musicAt, ambience, enter, lines });
   }
   return out;
 }

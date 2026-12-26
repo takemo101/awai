@@ -3,6 +3,8 @@ import { choiceKey, parseScript, type Role, type ScriptCue, splitAtChoice } from
 import {
   type AmbienceLayer,
   type CardSounds,
+  type Music,
+  type MusicChange,
   parseFlow,
   parseSounds,
   parseStage,
@@ -12,10 +14,14 @@ import {
   type VoiceForms,
 } from "./source";
 
-export type Cue =
+export type Cue = (
   | { kind: "line"; role: Role; text: string; dir: string; rate: number; clip: string }
   /** 音の指定・沈黙。`sounds` が空なら、間だけ置く */
-  | { kind: "sfx"; text: string; sounds: readonly SoundCue[] };
+  | { kind: "sfx"; text: string; sounds: readonly SoundCue[] }
+) & {
+  /** この行に来たときの、曲の変化 */
+  music?: MusicChange;
+};
 
 export interface Choice {
   label: string;
@@ -31,6 +37,8 @@ export interface CardView {
   scene: number;
   /** 場面の意味（stage.json の tone）。なければ null */
   tone: Tone | null;
+  /** 場面の始まりの曲。null なら、曲を消す */
+  music: Music | null;
   /** 場面の間、鳴らし続ける音 */
   ambience: readonly AmbienceLayer[];
   /** 場面の始まりに鳴らす音 */
@@ -66,6 +74,8 @@ export interface Story {
   clips(): readonly ClipSpec[];
   /** 範囲で鳴らしうる効果音の id（重複なし） */
   sounds(): readonly string[];
+  /** 範囲で鳴らしうる曲の id（重複なし） */
+  music(): readonly string[];
 }
 
 export interface StorySource {
@@ -91,11 +101,14 @@ interface Loaded {
 /** 選択肢の読み上げの clip（役は「選択」） */
 const CHOICE_ROLE: Role = "選択";
 
-const toCue = (c: ScriptCue, lines: ReadonlyMap<string, readonly SoundCue[]>): Conditional => {
-  if (c.kind === "sfx") return { when: c.when, cue: { kind: "sfx", text: c.text, sounds: lines.get(c.text) ?? [] } };
+const toCue = (c: ScriptCue, { lines, musicAt }: CardSounds): Conditional => {
+  const music = musicAt.get(c.text);
+  const change = music === undefined ? {} : { music };
+  if (c.kind === "sfx")
+    return { when: c.when, cue: { kind: "sfx", text: c.text, sounds: lines.get(c.text) ?? [], ...change } };
   const { role, text, dir } = c;
   const rate = rateFor(role, dir);
-  return { when: c.when, cue: { kind: "line", role, text, dir, rate, clip: clipId(role, text, rate) } };
+  return { when: c.when, cue: { kind: "line", role, text, dir, rate, clip: clipId(role, text, rate), ...change } };
 };
 
 const applicable = (cues: readonly Conditional[], history: ReadonlySet<string>): Cue[] =>
@@ -108,6 +121,7 @@ export function loadStory(src: StorySource): Story {
   const vocabulary = parseVocabulary(src.vocabulary);
   const sounds = parseSounds(src.sounds, stage.range);
   const soundIds = new Set<string>();
+  const musicIds = new Set<string>();
 
   // 台本の条件が指せる選択（カードから出る、言葉のある線）
   const keys = new Set(flow.edges.flatMap((e) => (e.label === null ? [] : [choiceKey(e.from, e.label)])));
@@ -154,18 +168,25 @@ export function loadStory(src: StorySource): Story {
       [...labels].map((label) => choiceKey(id, label)),
     );
     // parseSounds が範囲のすべてのカードを確かめているので、欠けることはない
-    const { ambience, enter, lines } = sounds.get(id) as CardSounds;
+    const spec = sounds.get(id) as CardSounds;
+    const { music, musicAt, ambience, enter, lines } = spec;
     for (const text of lines.keys()) {
       if (!script.some((c) => c.kind === "sfx" && c.text === text))
         throw new Error(`sounds.json の cards["${id}"]：台本にない音の行「${text}」`);
     }
+    for (const text of musicAt.keys()) {
+      if (!script.some((c) => c.text === text))
+        throw new Error(`sounds.json の cards["${id}"]：曲を変える行が、台本にない「${text}」`);
+    }
     for (const sound of [...ambience, ...enter, ...[...lines.values()].flat()]) soundIds.add(sound.id);
-    const before = split.before.map((c) => toCue(c, lines));
-    const after = split.after.map((c) => toCue(c, lines));
+    for (const change of musicAt.values()) if ("play" in change) musicIds.add(change.play.id);
+    if (music) musicIds.add(music.id);
+    const before = split.before.map((c) => toCue(c, spec));
+    const after = split.after.map((c) => toCue(c, spec));
     // parseStage が range と flow の一致を確かめているので、見出しは必ずある
     const title = flow.cards.get(id) as string;
     const tone = stage.tones.get(id) ?? null;
-    cards.set(id, { view: { id, title, scene, tone, ambience, enter, choices }, before, after });
+    cards.set(id, { view: { id, title, scene, tone, music, ambience, enter, choices }, before, after });
 
     for (const { when, cue } of [...before, ...after]) {
       if (cue.kind !== "line") continue;
@@ -184,6 +205,7 @@ export function loadStory(src: StorySource): Story {
   };
   const clipList = [...clips.values()];
   const soundList = [...soundIds];
+  const musicList = [...musicIds];
 
   return {
     start: stage.start,
@@ -199,5 +221,6 @@ export function loadStory(src: StorySource): Story {
     },
     clips: () => clipList,
     sounds: () => soundList,
+    music: () => musicList,
   };
 }

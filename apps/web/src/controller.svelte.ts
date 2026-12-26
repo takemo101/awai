@@ -113,7 +113,7 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
     audioReady = true;
 
     const recorded = params.useRecordings ? await fetchRecorded() : new Set<string>();
-    await loadSounds(audio, loadedStory.sounds());
+    await loadSounds(audio, loadedStory);
     const { count, summary } = await loadClips(audio, loadedStory, recorded, report);
     report(summary);
     debugCards = loadedStory.cards;

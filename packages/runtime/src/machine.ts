@@ -167,6 +167,11 @@ export function createSessionMachine(story: Story, audio: AudioPort, voice: Voic
       logPicked: emit(({ context }) => log(`picked:${context.choice}`)),
       rereadFrom: assign({ reading: 0, confirming: null, heard: null, voiceError: null }),
       chime: () => audio.chime(),
+      /** 行に曲の変化があれば、その行に来たところで替える。 */
+      lineMusic: ({ context }) => {
+        const change = cueAt(context)?.music;
+        if (change) audio.setMusic(change);
+      },
       /** 場面の始まりの音は、鳴り終わりを待たない。鳴らせなければ、失敗にする。 */
       enterSounds: ({ context, self }) => {
         audio.cue(cardOf(context).enter).catch((e: unknown) => {
@@ -237,6 +242,10 @@ export function createSessionMachine(story: Story, audio: AudioPort, voice: Voic
                   emit(({ context }) => log(`card:${context.cardId}`)),
                   // 場面の番号が同じでも、鳴らし続ける音はカードごとに違う
                   ({ context }) => audio.setAmbience(cardOf(context).ambience),
+                  ({ context }) => {
+                    const { music } = cardOf(context);
+                    audio.setMusic(music ? { play: music } : { stop: "fade" });
+                  },
                 ],
                 always: [
                   {
@@ -256,6 +265,7 @@ export function createSessionMachine(story: Story, audio: AudioPort, voice: Voic
                 initial: "next",
                 states: {
                   next: {
+                    entry: "lineMusic",
                     always: [
                       { guard: ({ context }) => cueAt(context) === undefined, target: "done" },
                       {
@@ -439,7 +449,8 @@ export function createSessionMachine(story: Story, audio: AudioPort, voice: Voic
                   listening: {
                     id: "listening",
                     initial: "settling",
-                    entry: assign({ activity: "listening" }),
+                    entry: [assign({ activity: "listening" }), () => audio.setListening(true)],
+                    exit: () => audio.setListening(false),
                     always: {
                       guard: "repeatPending",
                       target: "reading",
@@ -541,7 +552,10 @@ export function createSessionMachine(story: Story, audio: AudioPort, voice: Voic
                       target: "enter",
                       actions: assign(({ context }) => ({ cardId: story.next(context.cardId, context.choice) ?? "" })),
                     },
-                    { target: "#ended", actions: [() => audio.setAmbience([]), emit(log("end"))] },
+                    {
+                      target: "#ended",
+                      actions: [() => audio.setAmbience([]), () => audio.finishMusic(), emit(log("end"))],
+                    },
                   ],
                 },
               },

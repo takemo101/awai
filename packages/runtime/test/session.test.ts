@@ -16,6 +16,7 @@ const card = (id: string, scene: number, choices: Choice[]): CardView => ({
   title: id,
   scene,
   tone: null,
+  music: null,
   ambience: [{ id: `bed-${id}`, db: -10 }],
   enter: [],
   choices,
@@ -42,6 +43,7 @@ const story: Story = {
   next: (id) => (id === "a" ? "b" : null),
   clips: () => [],
   sounds: () => [],
+  music: () => [],
 };
 
 /** 鳴らした音を記録し、テストが終わらせる（skip は、本物と同じく、待ちを解く）。 */
@@ -62,6 +64,9 @@ function fakeAudio() {
       pending = null;
     },
     setAmbience: (layers) => calls.push(`ambience:${layers.map((l) => l.id).join("+")}`),
+    setMusic: (change) => calls.push("play" in change ? `music:${change.play.id}` : `music-stop:${change.stop}`),
+    finishMusic: () => calls.push("music-finish"),
+    setListening: (on) => calls.push(`listening:${on}`),
     cue(sounds, signal) {
       if (sounds.length === 0) return Promise.resolve();
       const ids = sounds.map((s) => s.id).join("+");
@@ -382,6 +387,7 @@ describe("場面の切り替え", () => {
         start: "a",
         cards: ["a", "b"],
         sounds: () => [],
+        music: () => [],
         card: (id) => two.find((c) => c.id === id) as CardView,
         before: (id) => [line("N", `in ${id}`)],
         after: () => [],
@@ -396,6 +402,54 @@ describe("場面の切り替え", () => {
     await h.finish();
     await h.wait(1500); // 余韻
     expect(h.session.view()).toMatchObject({ scene: 0, tone: "memory" });
+  });
+});
+
+describe("曲", () => {
+  const track = { id: "M2", db: -7, loop: true, muffle: null, rate: 1, wobble: 0 };
+  // a は曲つきで、2 つ目の台詞でぴたりと止まる。b は曲なし
+  const scored: Story = {
+    ...story,
+    card: (id) => ({ ...card(id, 0, []), music: id === "a" ? track : null }),
+    before: (id) =>
+      id === "a" ? [line("N", "first"), { ...line("N", "second"), music: { stop: "cut" } }] : [line("I", "next")],
+    next: (id) => (id === "a" ? "b" : null),
+  };
+  const music = (calls: readonly string[]) => calls.filter((c) => c.startsWith("music"));
+
+  test("場面の始まりの曲を鳴らし、指定の行に来て初めて変え、曲のない場面では消し、終わりを伝える", async () => {
+    const h = harness({ story: scored });
+    h.session.start();
+    await h.wait(REVEAL_MS);
+    await h.wait(3000);
+    expect(h.audio.clips()).toEqual(["first"]);
+    expect(music(h.audio.calls)).toEqual(["music:M2"]);
+    await h.finish();
+    expect(h.audio.clips()).toEqual(["first", "second"]);
+    expect(music(h.audio.calls)).toEqual(["music:M2", "music-stop:cut"]);
+    await h.finish(); // second
+    await h.wait(1500);
+    await h.wait(3000);
+    await h.finish(); // next
+    await h.wait(1500);
+    expect(h.session.view().phase).toBe("ended");
+    expect(music(h.audio.calls)).toEqual(["music:M2", "music-stop:cut", "music-stop:fade", "music-finish"]);
+  });
+
+  test("声の窓が開いている間だけ、曲を下げる（止めている間は、戻す）", async () => {
+    const h = await (async () => {
+      const x = harness();
+      await x.toListening();
+      return x;
+    })();
+    const listening = () => h.audio.calls.filter((c) => c.startsWith("listening:"));
+    expect(listening()).toEqual(["listening:true"]);
+    h.session.pause();
+    expect(listening()).toEqual(["listening:true", "listening:false"]);
+    h.session.resume();
+    await h.wait(0);
+    h.session.choose(1);
+    expect(listening()).toEqual(["listening:true", "listening:false", "listening:true", "listening:false"]);
   });
 });
 
