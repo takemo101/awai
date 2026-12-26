@@ -38,6 +38,8 @@ export interface Session {
   choose(index: number): void;
   repeat(): void;
   skip(): void;
+  /** いまの場面の残りを飛ばす。選択肢の読み上げ中は、読み上げだけを飛ばす（選ばない） */
+  skipScene(): void;
   pause(): void;
   resume(): void;
   view(): SessionView;
@@ -90,6 +92,7 @@ export function createSession({ story, audio, voice, clock }: SessionDeps): Sess
     choose: (index) => actor.send({ type: "CHOOSE", index, by: "key" }),
     repeat: () => actor.send({ type: "REPEAT" }),
     skip: () => actor.send({ type: "SKIP" }),
+    skipScene: () => actor.send({ type: "SKIP_SCENE" }),
     pause: () => actor.send({ type: "PAUSE" }),
     resume: () => actor.send({ type: "RESUME" }),
     view: () => viewOf(actor.getSnapshot()),

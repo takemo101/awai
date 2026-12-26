@@ -453,6 +453,69 @@ describe("曲", () => {
   });
 });
 
+describe("場面を飛ばす", () => {
+  const sung = (text: string, id: string): Cue => ({
+    ...line("N", text),
+    music: { play: { id, db: 0, loop: false, muffle: null, rate: 1, wobble: 0 } },
+  });
+  const skippable: Story = {
+    ...story,
+    card: (id) => ({ ...card(id, 0, id === "b" ? [choice("x", "sure-x"), choice("y")] : []), enter: [] }),
+    before: (id) => (id === "a" ? [line("I", "one"), sung("two", "M5"), sung("three", "M1"), line("N", "four")] : []),
+  };
+  const start = async () => {
+    const h = harness({ story: skippable });
+    h.session.start();
+    await h.wait(REVEAL_MS);
+    await h.wait(3000);
+    return h;
+  };
+
+  test("残りの台詞を鳴らさずに次の場面へ進み、飛ばした行の曲は最後のものだけ当てて、字幕の終わりを知らせる", async () => {
+    const h = await start();
+    h.session.skipScene();
+    await h.wait(0);
+    expect(h.events.filter((e) => e.type === "lineEnd")).toHaveLength(1);
+    expect(h.audio.calls).toContain("music:M1");
+    expect(h.audio.calls).not.toContain("music:M5");
+    await h.wait(3000);
+    expect(h.audio.clips()).not.toContain("two");
+    expect(h.session.view().card?.id).toBe("b");
+  });
+
+  test("選択肢の読み上げと確かめは飛ばすが、代わりに選ばない", async () => {
+    const h = await start();
+    h.session.skipScene();
+    await h.wait(3000);
+    await h.wait(3000);
+    expect(h.session.view().reading).toBe(0);
+    h.session.skipScene();
+    await h.wait(0);
+    expect(h.session.view()).toMatchObject({ listening: true, picked: null });
+    h.session.choose(0);
+    h.session.skipScene();
+    await h.wait(0);
+    expect(h.session.view()).toMatchObject({ listening: true, picked: null, confirming: 0 });
+  });
+
+  test("場面の始まりの音を止める（再開で鳴らし直しても、残らない）", async () => {
+    const loud: Story = {
+      ...skippable,
+      card: (id) => ({ ...card(id, 0, []), enter: [{ id: "S17", db: 0, at: 0, seconds: null }] }),
+    };
+    const h = harness({ story: loud });
+    h.session.start();
+    await h.wait(REVEAL_MS);
+    h.session.pause();
+    h.session.resume();
+    await h.wait(0);
+    h.session.skipScene();
+    const count = (name: string) => h.audio.calls.filter((c) => c === name).length;
+    expect(count("cue:S17")).toBe(2);
+    expect(count("cue-stop:S17")).toBe(2);
+  });
+});
+
 describe("音の指定と環境音", () => {
   const ping: Cue = { kind: "sfx", text: "（音）通知", sounds: [{ id: "S1", db: -9, at: 0, seconds: null }] };
   // 2 枚は、画面の場面の番号が同じで、鳴らし続ける音が違う
