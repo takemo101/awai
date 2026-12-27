@@ -196,6 +196,9 @@ importers:
       '@sound-adv/visuals':
         specifier: workspace:*
         version: link:../../packages/visuals
+      chibi-runtime:
+        specifier: 0.2.0
+        version: 0.2.0
       svelte:
         specifier: ^5.60.2
         version: 5.60.2
@@ -634,6 +637,10 @@ packages:
   chai@6.3.0:
     resolution: {integrity: sha512-XWAtwJ6OHO+tj0EKCs0Y2UamnyOxseZWltU4x2U2wh8g4AigdjwvtUjvLP2tqkA/avxHEtzxNaqGq/YGNwckKg==}
     engines: {node: '>=18'}
+
+  chibi-runtime@0.2.0:
+    resolution: {integrity: sha512-SZGNz2PpJ8UfgDiFHBqMEDh9gOmuaOQ/32jTEAY0oEy8Z4/eHAdzvpqKtmunE3gxTPgZ2hSv5ibbeW4C7tqlBA==}
+    engines: {node: '>=22'}
 
   chokidar@4.0.3:
     resolution: {integrity: sha512-Qgzu8kfBvo+cA4962jnP1KkS6Dop5NS6g7R5LFYJr4b8Ub94PPQXUksCw9PvXoeXPRRddRNC5C1JQUR2SMGtnA==}
@@ -1194,6 +1201,8 @@ snapshots:
   axobject-query@4.1.0: {}
 
   chai@6.3.0: {}
+
+  chibi-runtime@0.2.0: {}
 
   chokidar@4.0.3:
     dependencies:

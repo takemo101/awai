@@ -9,6 +9,11 @@
   const chosen = $derived(app.params.chosen.join(","));
   const chosenQuery = $derived(encodeURIComponent(chosen));
 
+  // 画面の状態が変わったら、案内を読む（文と間が同じなら、読み直さない）
+  const guideText = $derived(app.guideLine.text);
+  const guideDelay = $derived(app.guideLine.delayMs);
+  $effect(() => app.announce(guideText, guideDelay));
+
   function onkeydown(e: KeyboardEvent): void {
     if (app.onKey(e)) e.preventDefault();
   }

@@ -7,6 +7,8 @@ import { loadClips, loadSounds } from "./assets";
 import { keyCommand } from "./game/keys";
 import { createStage } from "./game/stage-state.svelte";
 import { nextMode, type TextMode } from "./game/text";
+import { createGuide, type Guide } from "./guide/guide";
+import { guideLine, SETTINGS_GUIDE } from "./guide/messages";
 import type { Params } from "./params";
 import { listRecordings } from "./recordings";
 import { ROUTES } from "./routes";
@@ -49,6 +51,8 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
   let unsupportedReason = $state("");
   let failure = $state("");
   let status = $state.raw({ text: "確認しています…", error: false });
+  /** 案内の読み上げが使えない理由。読み込みの状態や失敗の表示を、上書きしない */
+  let guideError = $state("");
   let ready = $state(false);
   let starting = $state(false);
   let setup = $state.raw(initialSetup(params.from === null ? "title" : "text"));
@@ -62,6 +66,7 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
   let engine = $state.raw<Engine | null>(null);
 
   let visual: Visual | null = null;
+  let guide: Guide | null = null;
   let session: Session | null = null;
   let settingsOpen = false;
   let playing = false;
@@ -108,6 +113,11 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
     }
     const story = loadStreamerStory();
     const mixer = createMixer<Role>(ROUTES);
+    if (params.guide)
+      guide = createGuide(mixer, (reason) => {
+        note(`guide:error:${reason}`);
+        guideError = reason;
+      });
     const recognizer = recognizerLoader();
     // async：試験用の声が見つからない例外も、声の準備の失敗として扱う
     const open = async (onReport: (text: string) => void) =>
@@ -158,7 +168,8 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
       return failure;
     },
     get status() {
-      return status;
+      if (!guideError || status.error) return status;
+      return { text: `${status.text}・案内の読み上げは使えません（${guideError}）`, error: true };
     },
     get ready() {
       return ready;
@@ -186,6 +197,13 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
     },
     get debugCards() {
       return debugCards;
+    },
+    /** いまの画面で読む案内 */
+    get guideLine() {
+      return guideLine(screen, setup, stage.view?.card?.title ?? "");
+    },
+    announce(text: string, delayMs: number): void {
+      guide?.say(text, delayMs);
     },
 
     async boot(): Promise<void> {
@@ -226,12 +244,17 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
     async playEarTones(): Promise<void> {
       if (!ready || !engine) return;
       const { mixer } = engine;
+      // 左右を確かめる音に、案内の声を重ねない
+      guide?.hush();
       await mixer.resume();
       // どちらが先かは、毎回変える（聞かずに当てられないように）
       const first: Side = Math.random() < 0.5 ? -1 : 1;
       mixer.sideTone(first);
       mixer.sideTone(first === -1 ? 1 : -1, 0.75);
       send({ type: "tonesPlayed", first });
+      // 鳴らし直しでは、文が変わらないので、画面の側は読み直さない。ここで読む
+      const { text, delayMs } = guideLine(screen, setup, "");
+      guide?.say(text, delayMs);
     },
 
     answerEar(side: Side): void {
@@ -274,6 +297,7 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
       if (!ready || starting || !engine) return;
       const { story, mixer, voice } = engine;
       starting = true;
+      guide?.hush();
       await mixer.resume();
       playing = true;
       void keepAwake();
@@ -331,11 +355,13 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
     openSettings(): void {
       settingsOpen = true;
       session?.pause();
+      guide?.say(SETTINGS_GUIDE);
       note("settings:open");
     },
 
     closedSettings(): void {
       settingsOpen = false;
+      guide?.hush();
       session?.resume();
       note("settings:close");
     },

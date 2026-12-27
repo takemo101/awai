@@ -16,6 +16,10 @@ export interface Mixer<Bus extends string> {
   play(bus: Bus, id: string, pan?: number): Promise<void>;
   /** 流れている声を、飛ばす。 */
   skip(): void;
+  /** 案内の声（物語の外の声。合成した波形）を正面で鳴らす。前の案内は止める。鳴っている間は、曲と環境音を下げる */
+  announce(data: Float32Array<ArrayBuffer>, sampleRate: number): void;
+  /** 案内の声を止める */
+  hush(): void;
   /** 鳴らし続ける音を、この組に入れ替える。続く層は音量だけを変え、ほかは溶かして入れ替える。空なら、消える。 */
   setAmbience(layers: readonly Layer[]): void;
   /** 曲は 1 本ずつ。替えるときは、前の曲を溶かして消す。同じ曲（音量のほか）は、続けて流す。読み込んでいない id は例外。 */
@@ -58,10 +62,20 @@ export function createMixer<Bus extends string>(routes: Record<Bus, Route>): Mix
   let speaking = false;
   let listening = false;
 
+  let guide: AudioBufferSourceNode | null = null;
+
   // 声が鳴る間は、環境音と曲を下げる（ダッキング）。声の窓の間は、曲をさらに下げる
   const duck = () => {
-    bed.gain.setTargetAtTime(speaking ? 0.45 : 1, ctx.currentTime, 0.4);
-    score.gain.setTargetAtTime(speaking ? 0.5 : listening ? 0.35 : 1, ctx.currentTime, 0.4);
+    const voiced = speaking || guide !== null;
+    bed.gain.setTargetAtTime(voiced ? 0.45 : 1, ctx.currentTime, 0.4);
+    score.gain.setTargetAtTime(voiced ? 0.5 : listening ? 0.35 : 1, ctx.currentTime, 0.4);
+  };
+
+  const hush = () => {
+    if (!guide) return;
+    guide.stop();
+    guide = null;
+    duck();
   };
 
   const voices = createVoices(ctx, routes, samples, master, viz, (next) => {
@@ -89,6 +103,25 @@ export function createMixer<Bus extends string>(routes: Record<Bus, Route>): Mix
     load: samples.load,
     play: voices.play,
     skip: voices.skip,
+    hush,
+
+    announce(data, sampleRate) {
+      hush();
+      const buffer = ctx.createBuffer(1, data.length, sampleRate);
+      buffer.copyToChannel(data, 0);
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(master);
+      source.connect(viz);
+      source.onended = () => {
+        if (guide !== source) return;
+        guide = null;
+        duck();
+      };
+      guide = source;
+      duck();
+      source.start();
+    },
     setAmbience,
     setMusic: music.change,
     finishMusic: music.finish,
