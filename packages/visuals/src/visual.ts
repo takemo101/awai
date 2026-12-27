@@ -1,6 +1,6 @@
 // 組み立て：canvas の大きさ、描画の繰り返し、音への反応、フレームの統計。
 import { lookOf, mix } from "./look";
-import { FLOOR, Reactive, type ReactiveFrame } from "./reactive";
+import { BINS, FLOOR, Reactive, type ReactiveFrame } from "./reactive";
 import { createRenderer } from "./renderer";
 import { createTimeline } from "./timeline";
 import type { Tone } from "./transition";
@@ -54,7 +54,7 @@ export function mount(canvas: HTMLCanvasElement, signals: Signals, options: { re
   });
   observer.observe(canvas);
 
-  const calm: ReactiveFrame = { level: FLOOR, bass: 0, treble: 0 };
+  const calm: ReactiveFrame = { bins: new Float32Array(BINS), level: FLOOR, bass: 0, treble: 0 };
   const reactive = new Reactive(signals);
   const spectrum = new Uint8Array(signals.fftSize / 2);
   const react = () => {

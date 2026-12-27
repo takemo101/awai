@@ -4,10 +4,12 @@
 //  - 値は、立ち上がり・立ち下がりを、時定数つきで平滑化する（フレームごとのジャンプなし）。
 //  - 明るさを動かす level と、球のふくらみを動かす帯域は、下がりをゆっくりにして、音節ごとの明滅にしない（1 秒に 3 回を超える光の点滅を出さない）。
 
-const BINS = 32;
+export const BINS = 32;
 export const FLOOR = 0.22; // 声のない間の、球の呼吸の大きさ
 
 export interface ReactiveFrame {
+  /** 周波数（低〜高）ごとの強さ（0〜1）を、ゆっくり追った値。周りの光の針に使う（細い線が、音節ごとに明滅しないように） */
+  bins: Float32Array;
   /** 声の大きさ（FLOOR〜1） */
   level: number;
   /** 低い帯域・高い帯域の強さ（0〜1） */
@@ -27,11 +29,12 @@ const at = (a: ArrayLike<number>, i: number): number => a[i] ?? 0;
 export class Reactive {
   private readonly edges = new Int32Array(BINS + 1);
   private readonly bins = new Float32Array(BINS);
+  private readonly needles = new Float32Array(BINS);
   private level = FLOOR;
   private last = -1;
   /** update の作業用と返り値。毎フレーム作り直さない */
   private readonly raw = new Float32Array(BINS);
-  private readonly frame: ReactiveFrame = { level: FLOOR, bass: 0, treble: 0 };
+  private readonly frame: ReactiveFrame = { bins: this.needles, level: FLOOR, bass: 0, treble: 0 };
 
   constructor(opts: ReactiveOptions) {
     // 声の帯域（90 Hz〜7 kHz）を、対数で BINS 個に割る。edges[i]〜edges[i+1] が、i 番目の周波数の番号
@@ -77,6 +80,9 @@ export class Reactive {
       const target = Math.min(1, (l + 2 * c + r) / 4 + playerBoost * 0.35);
       const cur = at(this.bins, i);
       this.bins[i] = cur + (target - cur) * (target > cur ? tAtk : tRel);
+      const slow = at(this.needles, i);
+      const value = at(this.bins, i);
+      this.needles[i] = slow + (value - slow) * ease(dt, value > slow ? 150 : 900);
     }
     const energy = Math.min(1, (sum / BINS) * 2.2 + playerBoost * 0.6);
     this.level += (energy - this.level) * (energy > this.level ? tAtk : ease(dt, 600));

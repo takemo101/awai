@@ -11,12 +11,14 @@ bun tools/gen-voices.ts        # 台詞の声を置く（apps/web/public/voices/
 pnpm --filter @sound-adv/web dev   # http://127.0.0.1:5180/
 ```
 
-演技のある役（主人公・上司・同僚・事務所）の声は、ElevenLabs で収録して [`scenarios/streamer/voices/`](../../scenarios/streamer/voices/) に置いてある。台本を変えたら、録り直す（有料。鍵は `~/.config/elevenlabs/elevenlabs.key`）。
+本番の声は収録して [`scenarios/streamer/voices/`](../../scenarios/streamer/voices/) に置いてある。演技のある役（主人公・上司・同僚・事務所）は ElevenLabs（有料。鍵は `~/.config/elevenlabs/elevenlabs.key`）、ナレーション・コメント・DM は端末内の VOICEVOX Nemo。台本を変えたら、録り直す。
 
 ```bash
-bun tools/record-voices.ts --dry-run   # 録り直す本数と字数を見る
+bun tools/record-voices.ts --dry-run   # 録り直す本数と、有料の字数を見る
 bun tools/record-voices.ts             # 無い台詞・変わった台詞だけを収録する。聞き直したい台詞は、その mp3 を消してから
 ```
+
+VOICEVOX Nemo の役を録り直すときは、先にエンジンを起動する。[配布物](https://github.com/VOICEVOX/voicevox_nemo_engine/releases)（版は `voices.json` の `voicevox.version`。`.vvpp` は zip）を展開して、`./run --port 50121`。mp3 にするのに ffmpeg が要る。**公開するときは「VOICEVOX Nemo」のクレジット表記が要る**（[利用規約](https://voicevox.hiroshiba.jp/nemo/term/)）。
 
 声と、台本の指示に当てる演技の指定は `scenarios/streamer/voices.json`、読みの指定は `scenarios/streamer/readings.json`。
 

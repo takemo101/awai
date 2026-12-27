@@ -16,7 +16,7 @@ function run(r: Reactive, frames: number, s: Uint8Array, startMs: number, stepMs
   const out = [];
   for (let i = 0; i < frames; i++) {
     const f = r.update(s, 0, t);
-    out.push({ ...f });
+    out.push({ ...f, bins: Float32Array.from(f.bins) });
     t += stepMs;
   }
   return { out, end: t };
@@ -26,7 +26,9 @@ describe("Reactive", () => {
   test("無音では、球の呼吸の大きさのままで、ふくらまない", () => {
     const r = new Reactive(OPTS);
     const { out } = run(r, 200, spec(0), 0);
-    expect(out.at(-1)).toEqual({ level: FLOOR, bass: 0, treble: 0 });
+    const last = out.at(-1);
+    expect(last).toMatchObject({ level: FLOOR, bass: 0, treble: 0 });
+    expect(Math.max(...(last?.bins ?? [1]))).toBe(0);
   });
 
   test("低い声は、低い帯域だけを動かす", () => {
@@ -51,12 +53,12 @@ describe("Reactive", () => {
 
   test("強い発声と無音が細かく入れ替わっても、明るさと球の大きさは大きく明滅しない（N4）", () => {
     const r = new Reactive(OPTS);
-    const seen: { level: number; bass: number; treble: number }[] = [];
+    const seen: { bins: Float32Array; level: number; bass: number; treble: number }[] = [];
     let t = 0;
     for (let i = 0; i < 600; i++) {
       // 100 ms ごとに交互（1 秒に 5 回）。1 フレーム 16 ms
       const f = r.update(Math.floor(t / 100) % 2 === 0 ? spec(255) : spec(0), 0, t);
-      if (t > 3000) seen.push({ ...f });
+      if (t > 3000) seen.push({ ...f, bins: Float32Array.from(f.bins) });
       t += 16;
     }
     // 入力は 0〜1 を行き来するが、明るさの振れは 2 割、ふくらみの振れは 3 割に収まる
@@ -67,6 +69,11 @@ describe("Reactive", () => {
     expect(swing("level")).toBeLessThan(0.2);
     expect(swing("bass")).toBeLessThan(0.3);
     expect(swing("treble")).toBeLessThan(0.3);
+    // 細い光の針は、さらにゆっくり
+    for (let i = 0; i < 32; i++) {
+      const values = seen.map((f) => f.bins[i] ?? 0);
+      expect(Math.max(...values) - Math.min(...values)).toBeLessThan(0.15);
+    }
   });
 
   test("自分のマイクの声も、球を動かす（再生音がなくても）", () => {
