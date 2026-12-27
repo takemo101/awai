@@ -1,15 +1,20 @@
 // 効果音を apps/web/public/sfx/ に置く（git に入れない）。
-// sfx.json の `pick` の候補（tools/sfx/out/。tools/sfx/generate.py で作る）を写し、耳鳴り（S9）は、ここで合成する。
+// sfx.json の `pick` の候補（tools/sfx/out/。tools/sfx/generate.py で作る）を写し、心臓の音（S8）は倍音を足して、
+// 耳鳴り（S9）は、ここで合成する。
 // 使い方（リポジトリのルートで）: bun tools/setup-sfx.ts
-import { copyFileSync, existsSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { emptyPublicDir, loadScenario, readJson, root } from "./scenario";
+import { thicken } from "./wav";
 
 interface Sound {
   id: string;
   engine: string;
   pick: number;
 }
+
+/** 心臓の音：素材はほとんどが 80 Hz より下で、ヘッドホンでも小さく聞こえるので、倍音を足す */
+const HEARTBEAT = { id: "S8", drive: 4, peakDb: -6 } as const;
 
 /** 候補を作らず、ここで合成する音（耳鳴り） */
 const SYNTHESIZED = "S9";
@@ -85,5 +90,9 @@ if (missing.length > 0) {
 
 const dir = emptyPublicDir("sfx");
 for (const s of sounds) copyFileSync(source(s), join(dir, `${s.id}.wav`));
+const heartbeat = join(dir, `${HEARTBEAT.id}.wav`);
+const beat = readFileSync(heartbeat);
+thicken(beat, HEARTBEAT.drive, HEARTBEAT.peakDb);
+writeFileSync(heartbeat, beat);
 writeFileSync(join(dir, `${SYNTHESIZED}.wav`), tinnitus());
 console.log(`効果音 ${sounds.length + 1} 本を置いた：${dir}`);

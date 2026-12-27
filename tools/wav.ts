@@ -1,4 +1,4 @@
-// 16bit・mono・24 kHz の WAV の音量を揃える（本番の声は台詞ごとの音量差が大きい）
+// 16bit の WAV の加工：本番の声の音量を揃える（mono・24 kHz。台詞ごとの音量差が大きい）・効果音に倍音を足す
 
 const RATE = 24000;
 /** 声のある部分の実効値を、この幅に入れる（dBFS）。幅の中の差は残す（小声と大声の差） */
@@ -6,18 +6,36 @@ export const LOUDNESS = { min: -19, max: -16, peak: -1.5 } as const;
 /** 揃え方を変えたら上げる（取り込み済みの音声を作り直す） */
 export const LEVELING = `2|${LOUDNESS.min}|${LOUDNESS.max}|${LOUDNESS.peak}`;
 
-/** WAV の data の中身（afconvert は data の前に詰め物を入れるので、塊をたどる） */
-export function readSamples(wav: Buffer): Int16Array {
+/** WAV の data の場所（afconvert は data の前に詰め物を入れるので、塊をたどる） */
+function dataChunk(wav: Buffer): { start: number; size: number } {
   for (let at = 12; at + 8 <= wav.length; ) {
     const size = wav.readUInt32LE(at + 4);
-    if (wav.toString("ascii", at, at + 4) === "data") {
-      const out = new Int16Array(size >> 1);
-      for (let i = 0; i < out.length; i++) out[i] = wav.readInt16LE(at + 8 + i * 2);
-      return out;
-    }
+    if (wav.toString("ascii", at, at + 4) === "data") return { start: at + 8, size };
     at += 8 + size + (size & 1);
   }
   throw new Error("WAV に data がない");
+}
+
+export function readSamples(wav: Buffer): Int16Array {
+  const { start, size } = dataChunk(wav);
+  const out = new Int16Array(size >> 1);
+  for (let i = 0; i < out.length; i++) out[i] = wav.readInt16LE(start + i * 2);
+  return out;
+}
+
+/**
+ * やわらかく歪ませて倍音を足し、いちばん大きい点を `peakDb` にする（`wav` を書き換える。形式と左右はそのまま）。
+ * 低すぎて聞こえにくい音を、聞こえる帯域にも出して、大きく聞こえるようにする
+ */
+export function thicken(wav: Buffer, drive: number, peakDb: number): void {
+  const { start } = dataChunk(wav);
+  const samples = readSamples(wav);
+  let peak = 0;
+  for (const s of samples) peak = Math.max(peak, Math.abs(s));
+  if (peak === 0) throw new Error("音が入っていない");
+  const scale = (10 ** (peakDb / 20) * 32767) / Math.tanh(drive);
+  for (let i = 0; i < samples.length; i++)
+    wav.writeInt16LE(Math.round(Math.tanh((drive * (samples[i] as number)) / peak) * scale), start + i * 2);
 }
 
 /**

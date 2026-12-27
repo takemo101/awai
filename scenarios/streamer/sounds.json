@@ -21,7 +21,7 @@
         "（音）接続の通知音が、ひとつ、鳴る。もうひとつ。": [{ "id": "S1", "db": -10 }, { "id": "S1", "db": -10, "at": 1.2 }]
       }
     },
-    "react": { "ambience": [{ "id": "E2", "db": -16 }, { "id": "S8", "db": -8 }] },
+    "react": { "ambience": [{ "id": "E2", "db": -16 }, { "id": "S8", "db": -6 }] },
     "spread": {
       "music": { "id": "M2", "db": -7, "rate": 1.05, "wobble": 40 },
       "musicAt": { "翌朝。通知は、三桁を超えていた。": { "stop": "fade" } },
@@ -34,7 +34,7 @@
       ]
     },
     "recall": {
-      "ambience": [{ "id": "E2", "db": -18 }, { "id": "S8", "db": -10 }],
+      "ambience": [{ "id": "E2", "db": -18 }, { "id": "S8", "db": -8 }],
       "enter": [{ "id": "S9", "db": -6 }]
     },
     "flash-flame": {
