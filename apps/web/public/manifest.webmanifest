@@ -1,0 +1,16 @@
+{
+  "name": "あわい — 声で選ぶ、音の物語",
+  "short_name": "あわい",
+  "description": "声だけで配信に戻る、ひとりの女性の物語。別れ道では、言葉を声に出して選びます。",
+  "lang": "ja",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "background_color": "#05050a",
+  "theme_color": "#05050a",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -44,6 +44,10 @@
     <button type="button" class="primary" class:busy={mic === "preparing"} id="mic-start" hidden={mic === "ready"} disabled={mic === "preparing" || mic === "failed"} onclick={() => app.requestMic()}>{mic === "failed" ? "マイクは使えませんでした" : "マイクを使う"}</button>
   </div>
   <div class="meter" class:heard id="meter" hidden={mic !== "ready"} aria-hidden="true" bind:this={meter}></div>
+  {#if mic === "preparing"}
+    <!-- 大きさが分かる間は進み具合、展開などの間は行き来する棒 -->
+    <div class="meter load" class:waiting={app.micProgress === null} role="progressbar" aria-label="声の準備" aria-valuemin="0" aria-valuemax="100" aria-valuenow={app.micProgress === null ? undefined : Math.round(app.micProgress * 100)} style:--level={app.micProgress}></div>
+  {/if}
   <p id="mic-status" role="status">{message}</p>
   <div class="row">
     <button type="button" class="quiet" onclick={() => app.navigate("back")}>戻る</button>

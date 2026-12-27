@@ -46,3 +46,4 @@
 | [0027](0027-recorded-gemini-guide-voice.md) | 2026-12-27 | 案内の声は Gemini で収録して、git に入れる | [F27](../features/accessibility.md#f27-音声案内だけで操作が分かる) |
 | [0028](0028-autosave-by-scene.md) | 2026-12-27 | 続きは、場面の始まりの単位で、端末の中に残す | [F31](../features/onboarding.md#f31-途中から続ける設定を覚える) |
 | [0029](0029-pages-from-local-build.md) | 2026-12-27 | GitHub Pages には、手元でビルドした配信物を置く | [F21](../features/onboarding.md#f21-初回のロードとキャッシュ) |
+| [0030](0030-pwa-with-a-small-service-worker.md) | 2026-12-27 | PWA は、小さな Service Worker を自分で書く | [F32](../features/onboarding.md#f32-ホーム画面に追加して遊ぶ) |

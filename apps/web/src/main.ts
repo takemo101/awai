@@ -16,9 +16,24 @@ function createStageLog(): (entry: string) => void {
   };
 }
 
+const note = createStageLog();
+
+// 配るときだけ。開発中は、置いたものが直した内容を隠すので使わない
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch((e) => note(`sw:error:${String(e)}`));
+  // ワーカーが動き出す前に読んだ分（ページ・プログラム・最初の音）も、置いてもらう
+  void navigator.serviceWorker.ready.then(({ active }) => {
+    active?.postMessage([location.href]);
+    new PerformanceObserver((list) => active?.postMessage(list.getEntries().map((entry) => entry.name))).observe({
+      type: "resource",
+      buffered: true,
+    });
+  });
+}
+
 const app = createController({
   params: readParams(location.search),
-  note: createStageLog(),
+  note,
   reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
 });
 
