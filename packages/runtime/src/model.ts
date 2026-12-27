@@ -18,6 +18,8 @@ export type MachineEvent =
   | VoiceEvent;
 
 export type SessionEvent =
+  /** 場面に入った。history は、そこまでの選択の鍵（続きから始めるのに、この 2 つで足りる） */
+  | { type: "card"; card: string; history: readonly string[] }
   | { type: "line"; role: Role; text: string }
   | { type: "lineEnd"; role: Role }
   /** 場面を飛ばした（飛ばすものがないときは出ない） */
