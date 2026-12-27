@@ -1,10 +1,6 @@
 // 画面の時間の状態：いまの場面、切り替えの進み具合、飛ばした・飛ばせない合図。DOM・GL を使わない純粋な計算。
-import { lookOf } from "./look";
 import { shakeOffset, skipStartAt, skipStrength } from "./skip";
 import { type Tone, TRANSITIONS, type TransitionSpec, transitionFor } from "./transition";
-
-/** 場面の頭から、ゆっくり現れる時間（ms） */
-const FADE_MS = 6000;
 
 /** ある時刻に、何を描くか。 */
 export interface Moment {
@@ -19,8 +15,6 @@ export interface Moment {
   held: number;
   /** 切り替えの進み具合（0〜1。切り替えていなければ 1） */
   k: number;
-  /** 場面の頭からの、現れ具合（uFade） */
-  fade: number;
   /** 早送りの印の強さ（0〜1） */
   skip: number;
   /** 飛ばせない印の強さ（0〜1） */
@@ -38,27 +32,23 @@ export interface Timeline {
   at(now: number): Readonly<Moment>;
 }
 
-export function createTimeline(reducedMotion: boolean, now: number): Timeline {
+export function createTimeline(reducedMotion: boolean): Timeline {
   let scene = 0;
   let tone: Tone | null = null;
   let transition: { from: number; spec: TransitionSpec; start: number } | null = null;
-  let sceneStart = now;
   let skipStart = -Infinity;
   let blockedStart = -Infinity;
   let held = 0;
   let interrupts = 0;
-  const moment: Moment = { scene: 0, from: null, spec: null, held: 0, k: 1, fade: 0, skip: 0, block: 0, shake: 0 };
+  const moment: Moment = { scene: 0, from: null, spec: null, held: 0, k: 1, skip: 0, block: 0, shake: 0 };
 
   return {
     setScene(next, nextTone, now) {
       if (next === scene && nextTone === tone) return;
-      const before = { tone, ring: lookOf(scene).ring > 0 };
-      const after = { tone: nextTone, ring: lookOf(next).ring > 0 };
       held = transition && now - transition.start < transition.spec.ms ? ++interrupts : 0;
-      transition = { from: scene, spec: TRANSITIONS[transitionFor(before, after, reducedMotion)], start: now };
+      transition = { from: scene, spec: TRANSITIONS[transitionFor(tone, nextTone, reducedMotion)], start: now };
       scene = next;
       tone = nextTone;
-      sceneStart = now;
     },
     skip(now) {
       skipStart = skipStartAt(skipStart, now);
@@ -75,7 +65,6 @@ export function createTimeline(reducedMotion: boolean, now: number): Timeline {
       moment.spec = transition ? transition.spec : null;
       moment.held = transition ? held : 0;
       moment.k = k;
-      moment.fade = reducedMotion ? 1 : Math.min(1, (now - sceneStart) / FADE_MS);
       moment.skip = skipStrength(now - skipStart);
       moment.block = skipStrength(now - blockedStart);
       moment.shake = shakeOffset(now - blockedStart);

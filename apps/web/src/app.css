@@ -1,4 +1,4 @@
-/* 準備の画面は「深夜、配信を始める前の部屋」。暖色の輪と、星の髪飾り（✦）を手がかりにする */
+/* 準備の画面は「深夜、配信を始める前の部屋」。暖色の球と、星の髪飾り（✦）を手がかりにする */
 :root {
   color-scheme: dark;
   --fg: #efe9df;
@@ -31,6 +31,13 @@ body {
     "Noto Sans JP",
     sans-serif;
 }
+/* 明るい球の上でも読めるように、字の周りを暗くする */
+#overlay,
+#cap,
+#words,
+.panel {
+  --halo: 0 0 2px #05050a, 0 0 4px #05050a, 0 0 8px #05050a, 0 0 18px rgba(5, 5, 10, 0.8);
+}
 #gl {
   position: fixed;
   inset: 0;
@@ -57,11 +64,15 @@ body {
   opacity: 0;
   will-change: opacity, filter, transform;
   animation: wash ease-in-out forwards;
-  text-shadow: 0 0 12px rgba(255, 235, 200, 0.25);
+  text-shadow:
+    var(--halo),
+    0 0 12px rgba(255, 235, 200, 0.25);
 }
 .cm.hot {
   color: rgba(255, 250, 240, 0.98);
-  text-shadow: 0 0 16px rgba(255, 235, 200, 0.55);
+  text-shadow:
+    var(--halo),
+    0 0 16px rgba(255, 235, 200, 0.55);
 }
 /* 心の中にふわっと入ってきて、ぼかされながら消える（横に流れない） */
 @keyframes wash {
@@ -101,7 +112,9 @@ body {
     opacity 0.7s ease,
     filter 0.7s ease;
   pointer-events: none;
-  text-shadow: 0 0 18px rgba(255, 235, 200, 0.3);
+  text-shadow:
+    var(--halo),
+    0 0 18px rgba(255, 235, 200, 0.3);
 }
 #cap.on {
   opacity: 1;
@@ -132,6 +145,7 @@ body {
   -webkit-user-select: none;
   font-size: clamp(20px, 4.2vmin, 32px);
   color: rgba(235, 230, 220, 0.55); /* 読む前も、背景との比 4.5:1 以上 */
+  text-shadow: var(--halo);
   transition:
     color 0.4s,
     text-shadow 0.4s;
@@ -143,7 +157,9 @@ body {
 }
 #words span.on {
   color: rgba(255, 250, 240, 0.98);
-  text-shadow: 0 0 16px rgba(255, 220, 170, 0.85);
+  text-shadow:
+    var(--halo),
+    0 0 16px rgba(255, 220, 170, 0.85);
 }
 #words span.confirming {
   color: rgba(255, 250, 240, 0.98);
@@ -153,7 +169,9 @@ body {
 }
 #words span.picked {
   color: #fff3da;
-  text-shadow: 0 0 26px rgba(255, 210, 140, 1);
+  text-shadow:
+    var(--halo),
+    0 0 26px rgba(255, 210, 140, 1);
 }
 #words[hidden] {
   display: none;
@@ -165,14 +183,14 @@ body {
   overflow-y: auto;
   overflow-x: clip;
   z-index: 5;
-  background: radial-gradient(ellipse 90% 70% at 50% 46%, rgba(5, 5, 10, 0.55), rgba(5, 5, 10, 0.93) 75%);
+  background: radial-gradient(ellipse 90% 70% at 50% 46%, rgba(5, 5, 10, 0.75), rgba(5, 5, 10, 0.93) 75%);
   padding: calc(env(safe-area-inset-top) + 20px) max(24px, env(safe-area-inset-right))
     calc(env(safe-area-inset-bottom) + 20px) max(24px, env(safe-area-inset-left));
 }
 .panel[hidden] {
   display: none;
 }
-/* 操作のある画面では、後ろの輪を控えめにする */
+/* 操作のある画面では、後ろの球を控えめにする */
 .panel:has([data-step]:not([data-step="title"]):not([hidden])) {
   background: rgba(5, 5, 10, 0.88);
 }
@@ -183,7 +201,7 @@ body {
   margin: auto;
   text-align: center;
   overflow-wrap: anywhere;
-  text-shadow: 0 0 12px rgba(5, 5, 10, 0.9);
+  text-shadow: var(--halo);
 }
 h1,
 h2 {
@@ -449,7 +467,7 @@ input[type="range"] {
   line-height: 1.6;
   text-wrap: balance;
 }
-/* 見本：輪と、文字の出方 */
+/* 見本：球と、文字の出方 */
 .mini {
   position: relative;
   width: 100%;
@@ -463,8 +481,8 @@ input[type="range"] {
   width: 24px;
   height: 24px;
   margin: -13px 0 0 -13px;
-  border: 1px solid var(--acc);
   border-radius: 50%;
+  background: radial-gradient(circle at 30% 30%, #ffe3a0, #ff7a2f 45%, #2f7d5a 95%);
   box-shadow: 0 0 12px rgba(232, 184, 112, 0.5);
 }
 .mini i {

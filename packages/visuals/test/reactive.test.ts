@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { BINS, Reactive } from "../src/reactive";
+import { FLOOR, Reactive } from "../src/reactive";
 
 const OPTS = { sampleRate: 48000, fftSize: 2048 };
 const N = OPTS.fftSize / 2;
@@ -16,35 +16,25 @@ function run(r: Reactive, frames: number, s: Uint8Array, startMs: number, stepMs
   const out = [];
   for (let i = 0; i < frames; i++) {
     const f = r.update(s, 0, t);
-    out.push({ ...f, bins: Float32Array.from(f.bins) });
+    out.push({ ...f });
     t += stepMs;
   }
   return { out, end: t };
 }
 
 describe("Reactive", () => {
-  test("無音では、輪の呼吸の大きさのままで、きっかけは起きない", () => {
+  test("無音では、球の呼吸の大きさのままで、ふくらまない", () => {
     const r = new Reactive(OPTS);
     const { out } = run(r, 200, spec(0), 0);
-    const last = out.at(-1);
-    expect(last?.level).toBeCloseTo(0.22, 5);
-    expect(last?.pulse ?? 1).toBeLessThan(0.01);
-    expect(out.some((f) => f.triggered)).toBe(false);
-    expect(Math.max(...(last?.bins ?? [1]))).toBe(0);
+    expect(out.at(-1)).toEqual({ level: FLOOR, bass: 0, treble: 0 });
   });
 
-  test("声の帯域だけが、その帯域の角度を動かす（低い声は、低域の側だけ）", () => {
+  test("低い声は、低い帯域だけを動かす", () => {
     const r = new Reactive(OPTS);
-    const { out } = run(r, 120, lowOnly(200), 0);
-    const b = out.at(-1)?.bins ?? new Float32Array(BINS);
-    const low = b.slice(0, 8).reduce((a, v) => a + v, 0);
-    const high = b.slice(24).reduce((a, v) => a + v, 0);
-    expect(low).toBeGreaterThan(1);
-    expect(high).toBeLessThan(0.05);
-    for (const v of b) {
-      expect(v).toBeGreaterThanOrEqual(0);
-      expect(v).toBeLessThanOrEqual(1);
-    }
+    const last = run(r, 120, lowOnly(200), 0).out.at(-1);
+    expect(last?.bass ?? 0).toBeGreaterThan(0.2);
+    expect(last?.treble ?? 1).toBeLessThan(0.01);
+    expect(last?.bass ?? 2).toBeLessThanOrEqual(1);
   });
 
   test("声が止むと、なだらかに下がる（一気に消えない）", () => {
@@ -59,39 +49,27 @@ describe("Reactive", () => {
     expect(later).toBeLessThan(0.3); // 6 秒ほどで、呼吸の大きさへ
   });
 
-  test("強い発声が、10 回/秒で続いても、きっかけは 1 秒に 3 回まで（N4）", () => {
+  test("強い発声と無音が細かく入れ替わっても、明るさと球の大きさは大きく明滅しない（N4）", () => {
     const r = new Reactive(OPTS);
-    const triggers: number[] = [];
+    const seen: { level: number; bass: number; treble: number }[] = [];
     let t = 0;
     for (let i = 0; i < 600; i++) {
-      // 100 ms ごとに、強い発声と無音を、交互に（1 フレーム 16 ms）
-      const on = Math.floor(t / 100) % 2 === 0;
-      const f = r.update(on ? spec(255) : spec(0), 0, t);
-      if (f.triggered) triggers.push(t);
+      // 100 ms ごとに交互（1 秒に 5 回）。1 フレーム 16 ms
+      const f = r.update(Math.floor(t / 100) % 2 === 0 ? spec(255) : spec(0), 0, t);
+      if (t > 3000) seen.push({ ...f });
       t += 16;
     }
-    expect(triggers.length).toBeGreaterThan(5); // 検出自体は働いている
-    for (let i = 0; i + 3 < triggers.length; i++)
-      expect((triggers[i + 3] ?? 0) - (triggers[i] ?? 0)).toBeGreaterThanOrEqual(1000);
+    // 入力は 0〜1 を行き来するが、明るさの振れは 2 割、ふくらみの振れは 3 割に収まる
+    const swing = (key: "level" | "bass" | "treble") => {
+      const values = seen.map((f) => f[key]);
+      return Math.max(...values) - Math.min(...values);
+    };
+    expect(swing("level")).toBeLessThan(0.2);
+    expect(swing("bass")).toBeLessThan(0.3);
+    expect(swing("treble")).toBeLessThan(0.3);
   });
 
-  test("きっかけの光は、1 フレームでは跳ねない（フレーム間の変化が小さい）", () => {
-    const r = new Reactive(OPTS);
-    run(r, 60, spec(0), 0);
-    let prev = 0;
-    let maxStep = 0;
-    let t = 60 * 16;
-    for (let i = 0; i < 90; i++) {
-      const f = r.update(spec(255), 0, t);
-      maxStep = Math.max(maxStep, Math.abs(f.pulse - prev));
-      prev = f.pulse;
-      t += 16;
-    }
-    expect(maxStep).toBeLessThanOrEqual(16 / 160 + 1e-9);
-    expect(prev).toBeGreaterThan(0.05); // 動いてはいる
-  });
-
-  test("自分のマイクの声も、輪を動かす（再生音がなくても）", () => {
+  test("自分のマイクの声も、球を動かす（再生音がなくても）", () => {
     const r = new Reactive(OPTS);
     let t = 0;
     let f = r.update(spec(0), 0.3, t);
@@ -100,6 +78,6 @@ describe("Reactive", () => {
       f = r.update(spec(0), 0.3, t);
     }
     expect(f.level).toBeGreaterThan(0.4);
-    expect(Math.max(...f.bins)).toBeGreaterThan(0.2);
+    expect(f.bass).toBeGreaterThan(0.1);
   });
 });

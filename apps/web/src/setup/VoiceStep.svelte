@@ -16,7 +16,7 @@
   let loudFrames = 0;
   let heard = $state(false);
 
-  // 輪の下の棒：マイクを試している間だけ動かす（毎フレームなので、状態を経ずに直接書く）
+  // 球の下の棒：マイクを試している間だけ動かす（毎フレームなので、状態を経ずに直接書く）
   $effect(() => {
     if (!metering) return;
     let frame = 0;

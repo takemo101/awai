@@ -27,18 +27,13 @@ export interface Target {
   fbo: WebGLFramebuffer;
 }
 
-export function createTarget(
-  gl: WebGL2RenderingContext,
-  width: number,
-  height: number,
-  { half, mips }: { half: boolean; mips: boolean },
-): Target {
+/** 縮小版（ぼかしと、横に尾を引く合図で使う）を持てる描画先 */
+export function createTarget(gl: WebGL2RenderingContext, width: number, height: number): Target {
   const tex = gl.createTexture();
   const fbo = gl.createFramebuffer();
   gl.bindTexture(gl.TEXTURE_2D, tex);
-  if (half) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, width, height, 0, gl.RGBA, gl.HALF_FLOAT, null);
-  else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mips ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -48,7 +43,7 @@ export function createTarget(
     throw new Error("レンダーターゲットを作れない");
   gl.clearColor(0, 0, 0, 1);
   gl.clear(gl.COLOR_BUFFER_BIT);
-  if (mips) gl.generateMipmap(gl.TEXTURE_2D);
+  gl.generateMipmap(gl.TEXTURE_2D);
   return { tex, fbo };
 }
 
