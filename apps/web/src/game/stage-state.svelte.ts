@@ -75,7 +75,7 @@ export function createStage(deps: StageDeps) {
     } else if (e.type === "skipBlocked") {
       deps.showBlocked();
       if (!deps.reducedMotion) shakes++;
-    } else {
+    } else if (e.type === "log") {
       deps.note(e.text);
     }
   };

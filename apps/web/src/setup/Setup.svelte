@@ -41,7 +41,14 @@
         <p aria-hidden="true">AWAI</p>
       </div>
       <p class="line">「……声だけなら、いいかな」</p>
-      <button class="primary" type="button" onclick={() => app.navigate("next")}>準備をはじめる</button>
+      {#if app.ready && app.resumable}
+        <p class="meta">前回の続きがあります</p>
+        <button class="primary" type="button" onclick={() => app.begin(true)}>続きから</button>
+        <button class="quiet" type="button" onclick={() => app.begin(false)}>最初から</button>
+      {:else}
+        <button class="primary" type="button" class:busy={!app.ready && !app.status.error} disabled={!app.ready} onclick={() => app.begin(false)}>{app.ready || app.status.error ? "準備をはじめる" : "読み込んでいます…"}</button>
+      {/if}
+      <div class="meter" hidden={app.ready || app.status.error} aria-hidden="true" style:--level={app.progress}></div>
     </section>
 
     <EarStep {app} />
@@ -59,7 +66,7 @@
       <KeyHelp />
       <div class="row">
         <button type="button" class="quiet" onclick={() => app.navigate("back")}>戻る</button>
-        <button type="button" class="primary" id="go" disabled={!app.ready || app.starting} onclick={() => app.go()}>物語を始める</button>
+        <button type="button" class="primary" id="go" class:busy={app.starting} disabled={!app.ready || app.starting} onclick={() => app.go()}>{app.starting ? "準備しています…" : "物語を始める"}</button>
       </div>
       {#if import.meta.env.DEV}
         <p class="meta"><a href="/rec.html" style="color: var(--mut)">開発用：台詞を自分の声で収録する</a></p>

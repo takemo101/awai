@@ -21,8 +21,8 @@
   ];
 
   function onkeydown(e: KeyboardEvent): void {
-    // 音量のつまみの矢印キーは、そのまま
-    if (!active || e.target instanceof HTMLInputElement) return;
+    // 音量のつまみと、開いた設定の中の矢印キーは、そのまま
+    if (!active || e.target instanceof HTMLInputElement || (e.target instanceof Element && e.target.closest("dialog"))) return;
     if (e.key === "ArrowLeft") app.answerEar(-1);
     if (e.key === "ArrowRight") app.answerEar(1);
   }

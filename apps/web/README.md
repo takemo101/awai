@@ -7,11 +7,11 @@
 ```bash
 uv run tools/sfx/generate.py scenarios/streamer/sfx.json   # 効果音・環境音を端末内で作る（初回はモデル約 10GB。tools/sfx/out/）
 bun tools/gen-voices.ts        # 台詞の声を置く（apps/web/public/voices/。git に入れない。音を置く道具は ffmpeg が要る）。収録した声は取り込み、ほかは macOS の say。読みの確認は /voices/index.html
-./tools/setup-web-assets.sh    # Vosk のモデル（spikes/recognition で取得したものから、使わない部分を外す）と、案内の声（chibi-tts で作る。初回はモデルを取得する）・効果音・曲を置く（曲は、ルートの zip から）
+./tools/setup-web-assets.sh    # Vosk のモデル（spikes/recognition で取得したものから、使わない部分を外す）と、案内の声（収録から）・効果音・曲を置く（曲は、ルートの zip から）
 pnpm --filter @sound-adv/web dev   # http://127.0.0.1:5180/
 ```
 
-本番の声は収録して [`scenarios/streamer/voices/`](../../scenarios/streamer/voices/) に置いてある。演技のある役（主人公・上司・同僚・事務所）は ElevenLabs（有料。鍵は `~/.config/elevenlabs/elevenlabs.key`）、ナレーション・コメント・DM は端末内の VOICEVOX Nemo。台本を変えたら、録り直す。
+本番の声は収録して [`scenarios/streamer/voices/`](../../scenarios/streamer/voices/) に置いてある。演技のある役（主人公・上司・同僚・事務所）は ElevenLabs（有料。鍵は `~/.config/elevenlabs/elevenlabs.key`）、ナレーション・コメント・DM は端末内の VOICEVOX Nemo、設定や結末の案内は Gemini（`gemini-api` の CLI を認証して使う。文は `apps/web/src/guide/messages.ts`）。台本を変えたら、録り直す。
 
 ```bash
 bun tools/record-voices.ts --dry-run   # 録り直す本数と、有料の字数を見る

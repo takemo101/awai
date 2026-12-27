@@ -9,7 +9,7 @@ import type { Story } from "@sound-adv/story";
 import { assign, emit } from "xstate";
 import { choiceState } from "./choice";
 import { linesStates } from "./lines";
-import { cardOf, initialContext, log } from "./model";
+import { cardOf, initialContext, log, type SessionEvent } from "./model";
 import type { AudioPort, VoicePort } from "./ports";
 import { BLOCKED, createSessionSetup, type Prepare, SKIP_CUE } from "./setup";
 import { CONFIRM_MS, REVEAL_MS, SCENE_LEAD_MS, SCENE_TAIL_MS } from "./timing";
@@ -58,6 +58,13 @@ export function createSessionMachine(story: Story, audio: AudioPort, voice: Voic
                     rereads: 0,
                   })),
                   emit(({ context }) => log(`card:${context.cardId}`)),
+                  emit(
+                    ({ context }): SessionEvent => ({
+                      type: "card",
+                      card: context.cardId,
+                      history: [...context.history],
+                    }),
+                  ),
                   "cardSound",
                 ],
                 always: [

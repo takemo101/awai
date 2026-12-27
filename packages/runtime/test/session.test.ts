@@ -725,3 +725,14 @@ describe("カードの音の読み込み", () => {
     expect(session.view()).toMatchObject({ phase: "failed", error: "one：404" });
   });
 });
+
+test("場面に入るたびに、そこまでの選択を知らせる（続きから始めるのに使う）", async () => {
+  const audio = fakeAudio();
+  const session = createSession({ story, audio: audio.port, voice: null, clock: new SimulatedClock() });
+  const entered: string[] = [];
+  session.on((e) => {
+    if (e.type === "card") entered.push(`${e.card}:${e.history.join(",")}`);
+  });
+  session.start("b", ["a=x"]);
+  expect(entered).toEqual(["b:a=x"]);
+});

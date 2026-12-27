@@ -1,6 +1,6 @@
 /**
  * 案内の文：準備の画面・設定・結末で、ゲームそのものの声が読む。どれを読むかは、画面の状態から決まる、純粋な関数。
- * 声は chibi-tts で事前に作る。日本語しか読めないので、英字・数字・分数を入れない。
+ * 声は事前に収録する（voices.json の guide）。読み違いを避けるため、英字・数字・分数を入れない。
  */
 import type { SetupState } from "../setup/flow";
 
@@ -26,7 +26,7 @@ export type GuideId = keyof typeof GUIDE_TEXTS | `ending-${string}`;
 
 /** 結末の案内。`title` は、結末のカードの題（「結末：閉じた部屋」の形） */
 export const endingText = (title: string): string =>
-  `物語は、ここまでです。結末は、${title.replace(/^結末：/, "")}、でした。結末は、四つあります。もう一度遊ぶときは、最初からを押してください。`;
+  `物語は、ここまでです。たどり着いた結末は、「${title.replace(/^結末：/, "")}」です。結末は、四つあります。もう一度遊ぶときは、最初からを押してください。`;
 
 export interface GuideLine {
   /** 読む声（空なら、何も読まない） */

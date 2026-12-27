@@ -12,6 +12,7 @@ import { type GuideId, guideLine } from "./guide/messages";
 import type { Params } from "./params";
 import { listRecordings } from "./recordings";
 import { ROUTES } from "./routes";
+import { createSave, type Progress } from "./save";
 import { initialSetup, type SetupEvent, type Side, setupReducer } from "./setup/flow";
 import { loadStreamerStory } from "./story";
 import { synthSpectrum } from "./synth";
@@ -46,6 +47,9 @@ async function keepAwake(): Promise<void> {
   }
 }
 
+/** 場面の音を待つ間の表示は、これより長くかかるときだけ出す（一瞬の表示で、画面をちらつかせない） */
+const LOADING_SHOW_MS = 400;
+
 export function createController({ params, note, reducedMotion }: ControllerDeps) {
   let screen = $state<Screen>("setup");
   let unsupportedReason = $state("");
@@ -54,10 +58,20 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
   /** 案内の読み上げが使えない理由。読み込みの状態や失敗の表示を、上書きしない */
   let guideError = $state("");
   let ready = $state(false);
+  /** 最初の場面の読み込みの進み具合（0〜1） */
+  let progress = $state(0);
+  /** 遊んでいる途中で、次の場面の音を待っている */
+  let loadingScene = $state(false);
   let starting = $state(false);
   let setup = $state.raw(initialSetup(params.from === null ? "title" : "text"));
-  let mode = $state<TextMode>("abstract");
-  let volume = $state(Math.round(DEFAULT_VOLUME * 100));
+  const save = createSave(() => localStorage, note);
+  const preferences = save.preferences();
+  let mode = $state<TextMode>(preferences.mode ?? "abstract");
+  let volume = $state(preferences.volume ?? Math.round(DEFAULT_VOLUME * 100));
+  /** 前回の続き。なければ null */
+  let saved = $state.raw<Progress | null>(null);
+  /** 題の画面で「続きから」を選んだ */
+  let resuming = false;
   let micReport = $state("");
   let voiceOn = $state(false);
   let hud = $state("");
@@ -82,6 +96,8 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
     showBlocked: () => visual?.blocked(),
     finished(view: SessionView) {
       screen = view.phase === "failed" ? "failed" : "end";
+      // 結末まで聞いたら、次は最初から。失敗では残して、続きから入り直せるようにする
+      if (view.phase === "ended" && params.from === null) save.clearProgress();
       if (view.phase === "failed") {
         failure = view.error ?? "";
         note(`error:${failure}`);
@@ -97,6 +113,7 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
 
   const setMode = (m: TextMode) => {
     mode = m;
+    save.savePreferences({ mode, volume });
     note(`mode:${m}`);
   };
 
@@ -115,6 +132,9 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
     }
     const story = loadStreamerStory();
     const mixer = createMixer<Role>(ROUTES);
+    mixer.setVolume(volume / 100);
+    // ?from=（開発用の場面の移動）では、続きを読みも書きもしない
+    saved = params.from === null ? save.progress(story) : null;
     if (params.guide)
       guide = createGuide(mixer, (reason) => {
         if (reason) note(`guide:error:${reason}`);
@@ -138,13 +158,44 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
         ? await listRecordings().catch(() => new Set<string>())
         : new Set<string>();
     loader = createCardLoader(mixer, story, recorded, note);
-    await loader.first(params.from ?? story.start, (done, total) => report(`読み込んでいます… ${done}/${total}`));
+    const cards = loader;
+    const readFirst = (card: string) =>
+      cards.first(card, (done, total) => {
+        progress = done / total;
+        report(`読み込んでいます… ${done}/${total}`);
+      });
+    let lost = "";
+    try {
+      await readFirst(params.from ?? saved?.card ?? story.start);
+    } catch (e) {
+      // 続きの場面の音が取れなくても、最初からは遊べるようにする
+      if (saved === null) throw e;
+      note(`resume:error:${String(e)}`);
+      saved = null;
+      lost = "・前回の続きは読み込めませんでした";
+      await readFirst(story.start);
+    }
     const own = story.clips().filter((c) => recorded.has(c.id)).length;
-    report(`準備ができました${own > 0 ? `（自分の声 ${own} 本）` : ""}`);
+    report(`準備ができました${own > 0 ? `（自分の声 ${own} 本）` : ""}${lost}`);
     debugCards = story.cards;
     ready = true;
     note(`ready:${story.clips().length}`);
   }
+
+  /** 場面の音を読み込む。待つ間は、画面に出す */
+  const prepareScene = (cards: CardLoader, card: string): Promise<void> | null => {
+    const wait = cards.open(card);
+    if (wait === null) return null;
+    const timer = setTimeout(() => {
+      loadingScene = true;
+    }, LOADING_SHOW_MS);
+    const done = () => {
+      clearTimeout(timer);
+      loadingScene = false;
+    };
+    wait.then(done, done);
+    return wait;
+  };
 
   const signals = ({ mixer: audio, voice }: Engine): Signals => ({
     sampleRate: audio.sampleRate,
@@ -176,6 +227,16 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
     },
     get ready() {
       return ready;
+    },
+    /** 前回の続きがある */
+    get resumable() {
+      return saved !== null;
+    },
+    get progress() {
+      return progress;
+    },
+    get loadingScene() {
+      return loadingScene;
     },
     get starting() {
       return starting;
@@ -238,6 +299,12 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
       };
     },
 
+    /** 題の画面から、準備へ進む */
+    async begin(resume: boolean): Promise<void> {
+      resuming = resume;
+      await this.navigate("next");
+    },
+
     async navigate(type: "next" | "back"): Promise<void> {
       // 始めている途中で戻ると、「声を使わない」に変えられて、止めたマイクのまま始まってしまう
       if (!ready || starting) return;
@@ -268,6 +335,7 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
     setVolume(percent: number): void {
       volume = percent;
       engine?.mixer.setVolume(percent / 100);
+      save.savePreferences({ mode, volume });
     },
 
     chime(): void {
@@ -325,11 +393,20 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
         }
       }
       voiceOn = port !== null;
-      session = createSession({ story, audio: mixer, voice: port, prepare: loader.open });
+      const cards = loader;
+      session = createSession({ story, audio: mixer, voice: port, prepare: (card) => prepareScene(cards, card) });
       stage.connect(session, hint);
+      if (params.from === null)
+        session.on((e) => {
+          if (e.type === "card") save.saveProgress(story, e);
+        });
       screen = "game";
       note("start");
-      session.start(params.from ?? story.start, params.from === null ? [] : params.chosen);
+      if (params.from !== null) session.start(params.from, params.chosen);
+      else if (resuming && saved) session.start(saved.card, saved.history);
+      else session.start(story.start);
+      // 声の準備を待つ間に設定を開いていたら、物語は、閉じるまで止めておく
+      if (settingsOpen) session.pause();
     },
 
     choose(index: number): void {
@@ -359,18 +436,24 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
       return false;
     },
 
-    /** 設定を開いている間は、物語を止める。途中だった声は、閉じたあと最初から鳴り直す。 */
+    /** 設定はどの画面でも開ける。遊んでいる間は物語を止め、途中だった声は、閉じたあと最初から鳴り直す。 */
     openSettings(): void {
       settingsOpen = true;
-      session?.pause();
-      guide?.say("settings");
+      // 題の画面で開いても、つまみの確かめの音が鳴るようにする
+      void engine?.mixer.resume();
+      if (screen === "game") {
+        session?.pause();
+        guide?.say("settings");
+      }
       note("settings:open");
     },
 
     closedSettings(): void {
       settingsOpen = false;
-      guide?.hush();
-      session?.resume();
+      if (screen === "game") {
+        guide?.hush();
+        session?.resume();
+      }
       note("settings:close");
     },
 
