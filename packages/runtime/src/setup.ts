@@ -35,6 +35,14 @@ const untilDone = (sendBack: (e: MachineEvent) => void, run: () => Promise<void>
   };
 };
 
+/** 鳴らしている音をすべて止める（失敗したとき。読み込みの要らない操作だけなので、ここでは失敗しない） */
+export const silence = (audio: AudioPort): void => {
+  audio.skip();
+  audio.setAmbience([]);
+  audio.setMusic({ stop: "fade" });
+  audio.setListening(false);
+};
+
 export function createSessionSetup(audio: AudioPort, voice: VoicePort | null) {
   /**
    * 鳴らしている「場面の始まりの音」。場面を飛ばすときに止める。
@@ -129,6 +137,10 @@ export function createSessionSetup(audio: AudioPort, voice: VoicePort | null) {
         const { ambience, music } = cardOf(context);
         audio.setAmbience(ambience);
         audio.setMusic(music ? { play: music } : { stop: "fade" });
+      },
+      silenceSound: () => {
+        entered?.abort();
+        silence(audio);
       },
       finishSound: () => {
         audio.setAmbience([]);

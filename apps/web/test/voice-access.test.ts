@@ -53,4 +53,37 @@ describe("声の一式の持ち主", () => {
     await expect(access.prepare(() => {})).resolves.toEqual({ ok: false, reason: "拒否" });
     expect(notes).toEqual(["voice:off:拒否"]);
   });
+
+  it("閉じたあとの準備は、開き直す。準備中に閉じてすぐ使うと決めたら、届く一式を使う", async () => {
+    const open = vi.fn(async () => rig());
+    const access = createVoiceAccess(open, () => {});
+    await access.prepare(() => {});
+    access.close();
+    await access.prepare(() => {});
+    expect(open).toHaveBeenCalledTimes(2);
+    access.close();
+    const pending = access.prepare(() => {});
+    access.close();
+    const again = access.prepare(() => {});
+    expect(again).toBe(pending);
+    await again;
+    expect(access.level()).toBe(0.5);
+  });
+
+  it("使わないと決めたあとに準備が失敗しても、次の準備は開き直す", async () => {
+    let fail: (e: Error) => void = () => {};
+    const open = vi.fn(
+      () =>
+        new Promise<VoiceRig>((_, reject) => {
+          fail = reject;
+        }),
+    );
+    const access = createVoiceAccess(open, () => {});
+    const first = access.prepare(() => {});
+    access.close();
+    fail(new Error("時間切れ"));
+    await first;
+    void access.prepare(() => {});
+    expect(open).toHaveBeenCalledTimes(2);
+  });
 });

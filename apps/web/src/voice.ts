@@ -4,6 +4,7 @@ import { createRecognizer, rms } from "@sound-adv/recognition-engines";
 import { calibrate, createVoice, type VoicePort } from "@sound-adv/runtime";
 import type { Story } from "@sound-adv/story";
 import { cueOnListen, openFake } from "./fake-mic";
+import { loadOnce } from "./load-once";
 
 const ASSETS = { voskModelUrl: "/models/vosk-model-small-ja-0.22.tar.gz", sherpaBaseUrl: "/sherpa/" };
 
@@ -22,7 +23,17 @@ export interface VoiceRigOptions {
   /** 空でなければ、マイクの代わりに、この音声を、声の窓が開くたびに順に流す */
   fakeClipUrls: readonly string[];
   report(status: string): void;
+  /** `recognizerLoader` の戻り値。開き直しても、同じものを使う */
+  recognizer(report: (status: string) => void): Promise<ReturnType<typeof createRecognizer>>;
 }
+
+/** 認識エンジンの読み込み（モデルは約 50MB）。 */
+export const recognizerLoader = () =>
+  loadOnce(async (report: (status: string) => void) => {
+    const recognizer = createRecognizer("vosk", ASSETS);
+    await recognizer.load(report);
+    return recognizer;
+  });
 
 /** 試験用の声（`fakemic`）の言葉を、生成済みの選択肢の声の URL にする。 */
 export function fakeClipUrls(story: Story, labels: readonly string[]): string[] {
@@ -34,7 +45,12 @@ export function fakeClipUrls(story: Story, labels: readonly string[]): string[] 
   });
 }
 
-export async function createVoiceRig({ context, fakeClipUrls, report }: VoiceRigOptions): Promise<VoiceRig> {
+export async function createVoiceRig({
+  context,
+  fakeClipUrls,
+  report,
+  recognizer: load,
+}: VoiceRigOptions): Promise<VoiceRig> {
   report("声の準備をしています…（初回は、約 50MB の読み込みがあります）");
   const fake = fakeClipUrls.length > 0 ? await openFake(context, fakeClipUrls) : null;
   const source = fake ?? (await openMic(context));
@@ -43,8 +59,7 @@ export async function createVoiceRig({ context, fakeClipUrls, report }: VoiceRig
     source.subscribe((frame) => {
       level += (rms(frame) - level) * 0.5;
     });
-    const recognizer = createRecognizer("vosk", ASSETS);
-    await recognizer.load(report);
+    const recognizer = await load(report);
     report("静かにしてください（雑音の大きさを測ります）…");
     const voice = createVoice(source, recognizer, await calibrate(source, 1200));
     const port = fake ? cueOnListen(voice, (i) => fake.play(i), fakeClipUrls.length) : voice;

@@ -12,14 +12,17 @@ interface Asset {
 }
 
 async function loadAll(mixer: Mixer<Role>, items: readonly Asset[], onLoaded?: () => void): Promise<void> {
+  // 1 つ失敗しても、残りは読み込み続ける。進み具合の表示で、失敗の表示を消さない
+  let failed = false;
   await Promise.all(
     items.map(async ({ id, url, fix }) => {
       try {
         await mixer.load(id, url);
       } catch (e) {
-        throw new Error(`${messageOf(e)}。${fix}`);
+        failed = true;
+        throw new Error(`${id}：${messageOf(e)}。${fix}`);
       }
-      onLoaded?.();
+      if (!failed) onLoaded?.();
     }),
   );
 }

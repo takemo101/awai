@@ -592,3 +592,61 @@ describe("音の指定と環境音", () => {
     ]);
   });
 });
+
+describe("失敗", () => {
+  test("機械の中で例外が出ても、黙って止まらず、失敗の画面にして、音を止める", async () => {
+    const broken: Story = {
+      ...story,
+      card: () => {
+        throw new Error("知らないカード：z");
+      },
+    };
+    const h = harness({ story: broken });
+    const phases: string[] = [];
+    h.session.subscribe((v) => phases.push(v.phase));
+    h.session.start("z");
+    await h.wait(0);
+    expect(h.session.view()).toMatchObject({ phase: "failed", error: "知らないカード：z" });
+    expect(phases.at(-1)).toBe("failed");
+    expect(h.audio.calls).toEqual(expect.arrayContaining(["ambience:", "music-stop:fade"]));
+  });
+
+  test("声が鳴らせなかったら、環境音と曲も止める", async () => {
+    const audio = fakeAudio();
+    const h = harness({
+      audio: { ...audio.port, play: () => Promise.reject(new Error("鳴らせない")) },
+    });
+    h.session.start();
+    await h.wait(REVEAL_MS);
+    await h.wait(3000);
+    expect(h.session.view().phase).toBe("failed");
+    expect(audio.calls.filter((c) => c.startsWith("ambience:")).at(-1)).toBe("ambience:");
+    expect(audio.calls.filter((c) => c.startsWith("music")).at(-1)).toBe("music-stop:fade");
+  });
+
+  test("例外で止まったら、鳴っている場面の始まりの音も止める", async () => {
+    const audio = fakeAudio();
+    const loud: Story = {
+      ...story,
+      card: (id) => ({ ...card(id, 0, []), enter: [{ id: "S17", db: 0, at: 0, seconds: null }] }),
+    };
+    const port: AudioPort = {
+      ...audio.port,
+      setMusic: (change) => {
+        if ("play" in change) throw new Error("読み込んでいない音声：M1");
+      },
+    };
+    const playing: Story = {
+      ...loud,
+      before: () => [
+        { ...line("N", "one"), music: { play: { id: "M1", db: 0, loop: true, muffle: null, rate: 1, wobble: 0 } } },
+      ],
+    };
+    const h = harness({ audio: port, story: playing });
+    h.session.start();
+    await h.wait(REVEAL_MS);
+    await h.wait(3000);
+    expect(h.session.view().phase).toBe("failed");
+    expect(audio.calls).toContain("cue-stop:S17");
+  });
+});

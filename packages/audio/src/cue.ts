@@ -22,8 +22,9 @@ export async function playCue(
 ): Promise<void> {
   if (signal?.aborted) return;
   const now = ctx.currentTime;
-  const voices = sounds.map((s) => {
-    const buffer = samples.get(s.id);
+  // 先にすべての音を確かめる（途中で失敗して、止められない音が残らないように）
+  const wanted = sounds.map((s) => ({ s, buffer: samples.get(s.id) }));
+  const voices = wanted.map(({ s, buffer }) => {
     const volume = dbToGain(s.db);
     const { source, gain } = gainedSource(ctx, buffer, volume, to);
     const { promise, resolve } = Promise.withResolvers<void>();
@@ -41,7 +42,10 @@ export async function playCue(
   const halt = () => {
     const at = ctx.currentTime;
     for (const { source, gain } of voices) {
+      // 予約を取り消すと元の音量に戻るので、いまの音量から下げる
+      const volume = gain.gain.value;
       gain.gain.cancelScheduledValues(at);
+      gain.gain.setValueAtTime(volume, at);
       gain.gain.setTargetAtTime(0, at, CUE_STOP / 4);
       source.stop(at + CUE_STOP);
     }

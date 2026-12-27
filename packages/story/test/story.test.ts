@@ -157,6 +157,26 @@ describe("読み込みの検査", () => {
   });
 });
 
+describe("書き間違いは、黙って通さない", () => {
+  const line = (label?: string) => ({ from: "a", to: "b", ...(label ? { label } : {}) });
+  const words = { x: { vosk: ["x"], aliases: [] } };
+
+  test.each([
+    ["同じ言葉の線が 2 本", [line("x"), line("x")]],
+    ["言葉のない線が 2 本", [line(), line()]],
+    ["言葉のある線とない線の混在", [line("x"), line()]],
+  ])("%s", (_, edges) => {
+    expect(() => loadStory(tiny("", edges, words))).toThrow("1 つに決まらない");
+  });
+
+  test("音の指定の知らないキー", () => {
+    const sounds = { cards: { a: { ambience: [], musci: { id: "M1", db: 0 } } } };
+    expect(() => loadStory(tiny("", [], {}, sounds))).toThrow("知らないキー「musci」");
+    const layer = { cards: { a: { ambience: [{ id: "E1", db: 0, seconds: 3 }] } } };
+    expect(() => loadStory(tiny("", [], {}, layer))).toThrow("知らないキー「seconds」");
+  });
+});
+
 describe("場面の意味（tone）", () => {
   const stageWith = (tone: string): StorySource => {
     const base = tiny("- **N**：「あ」");

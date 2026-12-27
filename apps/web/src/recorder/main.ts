@@ -4,7 +4,7 @@ import { messageOf } from "../error-message";
 import { deleteRecording, listRecordings, recordingUrl, saveRecording } from "../recordings";
 import { loadStreamerStory } from "../story";
 import { openRecorder, type Recorder } from "./capture";
-import { clampIndex, visibleClips } from "./queue";
+import { clampIndex, indexAfterSave, visibleClips } from "./queue";
 import { encodeWav16, normalizePeak, trimSilence } from "./wav";
 
 const ROLE_NAME: Record<Role, string> = {
@@ -61,7 +61,8 @@ async function main(): Promise<void> {
       $("role").textContent = "";
       $("where").textContent = "";
       $("dir").textContent = "";
-      recButton.disabled = true;
+      // 録音中に並びが空になっても、止められる
+      recButton.disabled = !recording;
       playButton.disabled = true;
       delButton.disabled = true;
       return;
@@ -137,12 +138,13 @@ async function main(): Promise<void> {
   };
 
   const toggleRecord = async (): Promise<void> => {
-    const c = shown[index];
-    if (!c || !mic) return;
+    if (!mic) return;
     if (recording) {
       mic.stop();
       return;
     }
+    const c = shown[index];
+    if (!c) return;
     const recorder = mic;
     const stopped = recorder.start();
     recording = true;
@@ -166,7 +168,7 @@ async function main(): Promise<void> {
       state(`保存しました（${(trimmed.length / sampleRate).toFixed(1)} 秒）`, "done");
       refreshList();
       void playRecorded(c.id);
-      if ($<HTMLInputElement>("auto").checked) setTimeout(() => go(index + 1), 700);
+      if ($<HTMLInputElement>("auto").checked) setTimeout(() => go(indexAfterSave(shown, index, c.id)), 700);
     } catch (e) {
       state(messageOf(e), "bad");
     }
@@ -193,7 +195,12 @@ async function main(): Promise<void> {
   delButton.onclick = async () => {
     const c = shown[index];
     if (!c) return;
-    await deleteRecording(c.id);
+    try {
+      await deleteRecording(c.id);
+    } catch (e) {
+      state(messageOf(e), "bad");
+      return;
+    }
     recorded.delete(c.id);
     refreshList();
   };
@@ -203,6 +210,8 @@ async function main(): Promise<void> {
 
   window.addEventListener("keydown", (e) => {
     if (e.target instanceof HTMLInputElement) return;
+    // ボタンの上の Enter は、そのボタンを押すだけ（次の台詞へも進まないように）
+    if (e.key === "Enter" && e.target instanceof HTMLButtonElement) return;
     if (e.key === " ") {
       e.preventDefault();
       void toggleRecord();

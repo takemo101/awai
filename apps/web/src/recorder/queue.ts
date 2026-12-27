@@ -13,3 +13,10 @@ export function visibleClips(
 
 /** 並びの中の位置に収める。並びが空なら 0。 */
 export const clampIndex = (index: number, length: number): number => Math.max(0, Math.min(length - 1, index));
+
+/**
+ * 録ったあとの次の位置。録った台詞が並びに残っていれば次へ。「未収録だけ」で消えたなら、
+ * いまの位置に次の台詞が来ているので、そのまま。
+ */
+export const indexAfterSave = (shown: readonly ClipSpec[], index: number, savedId: string): number =>
+  shown[index]?.id === savedId ? index + 1 : index;

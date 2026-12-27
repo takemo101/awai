@@ -106,6 +106,11 @@ const number = (v: unknown, where: string): number =>
 
 const strings = (v: unknown, where: string): string[] => array(v, where).map((x, i) => string(x, `${where}[${i}]`));
 
+/** 知らないキーは、書き間違い（黙って無視すると、音や曲が消える） */
+const only = (r: Record<string, unknown>, keys: readonly string[], where: string): void => {
+  for (const key of Object.keys(r)) if (!keys.includes(key)) fail(where, `知らないキー「${key}」`);
+};
+
 /** キーごとの指定（省けば、空） */
 const rows = <T>(v: unknown, where: string, parse: (row: unknown, where: string) => T): Map<string, T> =>
   new Map(
@@ -132,6 +137,11 @@ export function parseFlow(raw: unknown): Flow {
     for (const id of [from, to]) if (!cards.has(id)) fail(where, `知らないカード「${id}」につながる線がある`);
     return { from, to, label: edge.label === undefined ? null : string(edge.label, `${where}.label`) };
   });
+  // 次のカードは 1 つに決まる（同じ言葉の線・言葉のない線の重複や、混在は、先の線が黙って勝ってしまう）
+  for (const [i, e] of edges.entries()) {
+    const clash = edges.slice(0, i).find((o) => o.from === e.from && (o.label === e.label || !o.label !== !e.label));
+    if (clash) fail(`flow.json の edges[${i}]`, `「${e.from}」から出る線が、1 つに決まらない`);
+  }
   return { cards, edges };
 }
 
@@ -148,6 +158,7 @@ export function parseStage(raw: unknown, flow: Flow): Stage {
     const where = `stage.json の cards["${id}"]`;
     const card = record(specs[id], where);
     const scene = number(card.scene, `${where}.scene`);
+    if (!Number.isInteger(scene) || scene < 0) fail(`${where}.scene`, "0 以上の整数ではない");
     const confirm = card.confirm === undefined ? [] : strings(card.confirm, `${where}.confirm`);
     for (const label of confirm) {
       if (!flow.edges.some((e) => e.from === id && e.label === label))
@@ -183,6 +194,7 @@ const soundCues = (v: unknown, where: string): SoundCue[] =>
   array(v, where).map((x, i) => {
     const at = `${where}[${i}]`;
     const cue = record(x, at);
+    only(cue, ["id", "db", "at", "seconds"], at);
     const start = cue.at === undefined ? 0 : number(cue.at, `${at}.at`);
     if (start < 0) fail(`${at}.at`, "負の値");
     const seconds = cue.seconds === undefined ? null : number(cue.seconds, `${at}.seconds`);
@@ -192,6 +204,7 @@ const soundCues = (v: unknown, where: string): SoundCue[] =>
 
 const music = (v: unknown, where: string): Music => {
   const m = record(v, where);
+  only(m, ["id", "db", "loop", "muffle", "rate", "wobble"], where);
   const loop = m.loop === undefined ? true : m.loop;
   if (typeof loop !== "boolean") fail(`${where}.loop`, "true か false ではない");
   const muffle = m.muffle === undefined ? null : number(m.muffle, `${where}.muffle`);
@@ -206,6 +219,7 @@ const music = (v: unknown, where: string): Music => {
 const musicChange = (v: unknown, where: string): MusicChange => {
   const change = record(v, where);
   if (change.stop === undefined) return { play: music(change, where) };
+  only(change, ["stop"], where);
   const stop = string(change.stop, `${where}.stop`);
   return isOneOf(MUSIC_STOPS, stop) ? { stop } : fail(`${where}.stop`, `${MUSIC_STOPS.join("・")} のどれでもない`);
 };
@@ -218,7 +232,12 @@ export function parseSounds(raw: unknown, range: readonly StageCard[]): readonly
   return range.map((stageCard) => {
     const where = `sounds.json の cards["${stageCard.id}"]`;
     const card = record(cards[stageCard.id], where);
-    const ambience = array(card.ambience, `${where}.ambience`).map((x, i) => layer(x, `${where}.ambience[${i}]`));
+    only(card, ["music", "musicAt", "ambience", "enter", "lines"], where);
+    const ambience = array(card.ambience, `${where}.ambience`).map((x, i) => {
+      const at = `${where}.ambience[${i}]`;
+      only(record(x, at), ["id", "db"], at);
+      return layer(x, at);
+    });
     if (new Set(ambience.map((l) => l.id)).size !== ambience.length) fail(`${where}.ambience`, "同じ音が重複している");
     const enter = card.enter === undefined ? [] : soundCues(card.enter, `${where}.enter`);
     const lines = rows(card.lines, `${where}.lines`, soundCues);
