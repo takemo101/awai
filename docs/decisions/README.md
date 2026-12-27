@@ -32,3 +32,4 @@
 | [0013](0013-sound-cues-as-data.md) | 2026-12-26 | 効果音と環境音は、sounds.json で、カードと台本の行に結ぶ | [F17](../features/narrative.md#f17-音の優先順位とミキシング)・[F30](../features/narrative.md#f30-配信者シナリオ約-15-分) |
 | [0014](0014-music-single-channel.md) | 2026-12-26 | 曲は 1 本の経路で流し、場面の始まりと台本の行で替える | [F17](../features/narrative.md#f17-音の優先順位とミキシング)・[F30](../features/narrative.md#f30-配信者シナリオ約-15-分) |
 | [0015](0015-tab-skips-card.md) | 2026-12-27 | Tab は、いまのカードの残りを飛ばす。選択は飛ばさない | [F30](../features/narrative.md#f30-配信者シナリオ約-15-分) |
+| [0016](0016-split-by-reason-to-change.md) | 2026-12-27 | 大きくなったモジュールは、変わる理由で分け、共通の抽象は作らない | （構造のみ） |
