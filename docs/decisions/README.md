@@ -39,3 +39,4 @@
 | [0020](0020-voice-as-two-part-orb.md) | 2026-12-27 | 声は、二つの塊でできた球で見せる | [F22](../features/visuals.md#f22-音に反応する雰囲気だけの演出) |
 | [0021](0021-local-voicevox-for-narration-and-comments.md) | 2026-12-27 | ナレーション・コメント・DM は端末内の VOICEVOX Nemo で収録し、コメントは声を混ぜて加工する | [F30](../features/narrative.md#f30-配信者シナリオ約-15-分) |
 | [0022](0022-effects-around-orb-and-comment-waves.md) | 2026-12-27 | 球の周りに場面の飾りを置き、コメントに波紋を付ける | [F22](../features/visuals.md#f22-音に反応する雰囲気だけの演出) |
+| [0023](0023-title-screens-use-source-artwork.md) | 2026-12-27 | 最初と最後の画面は、原作の曲のサムネイルの絵を描き直して使う | [F30](../features/narrative.md#f30-配信者シナリオ約-15-分) |

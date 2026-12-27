@@ -32,6 +32,8 @@
 
 <section class="step" data-step="ear" hidden={setup.step !== "ear"}>
   <h2 tabindex="-1">ヘッドホンをつけて</h2>
+  <p class="care">この物語には、職場でのハラスメント、ネット上の誹謗中傷、生活への不安を扱う場面があります。つらくなったら、無理をせず、閉じてください。</p>
+  <p class="meta"><span>1 周 約 10〜17 分</span><span>ヘッドホン必須</span><span>声で選ぶ</span></p>
   <p>声の遠さと向きで、物語が進みます。音を鳴らして、左右を確かめます。</p>
   <div class="row"><button type="button" id="ear-play" onclick={() => app.playEarTones()}>音を鳴らす</button></div>
   <div class="row">
