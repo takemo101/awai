@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { placeComment, type Size } from "../src/game/layout";
+import { placeComment, type Rect, type Size } from "../src/game/layout";
 
 /** 決まった順の乱数（端の値を含む）。 */
 const sequence = (values: readonly number[]) => {
@@ -20,7 +20,9 @@ describe("コメントの置き場所", () => {
       // CSS の上限（86vw）いっぱいの、2 行のコメント
       const el = { width: view.width * 0.86, height: 56 };
       for (const r of [0, 0.5, 0.999999]) {
-        const { left, top } = placeComment(view, el, () => r);
+        const at = placeComment(view, el, [], () => r);
+        if (!at) throw new Error("置けない");
+        const { left, top } = at;
         expect(left).toBeGreaterThanOrEqual(el.width * 0.03);
         expect(left + el.width * 1.03).toBeLessThanOrEqual(view.width);
         expect(top).toBeGreaterThanOrEqual(0);
@@ -32,8 +34,9 @@ describe("コメントの置き場所", () => {
   test("置ける場所があれば、中心の球に重ねない", () => {
     for (const view of views) {
       const el = { width: 120, height: 28 };
-      // 最初の候補は中央（球の上）。そのあと、端を引く
-      const { left, top } = placeComment(view, el, sequence([0.5, 0.5, 0, 0]));
+      const at = placeComment(view, el, [], sequence([0.5, 0.5]));
+      if (!at) throw new Error("置けない");
+      const { left, top } = at;
       const short = Math.min(view.width, view.height);
       const overlaps =
         left < view.width / 2 + short * 0.36 &&
@@ -41,6 +44,32 @@ describe("コメントの置き場所", () => {
         top < view.height / 2 + short * 0.29 &&
         top + el.height > view.height / 2 - short * 0.29;
       expect(overlaps).toBe(false);
+    }
+  });
+
+  test("空きがある間は、ほかの文字に重ねない。埋まったら、置かない", () => {
+    for (const view of views) {
+      const el = { width: view.width * 0.6, height: 56 };
+      for (const r of [0, 0.31, 0.77, 0.999999]) {
+        const taken: Rect[] = [];
+        let at = placeComment(view, el, taken, () => r);
+        while (at && taken.length < 200) {
+          for (const other of taken) {
+            const apart =
+              at.left >= other.left + other.width ||
+              at.left + at.width <= other.left ||
+              at.top >= other.top + other.height ||
+              at.top + at.height <= other.top;
+            expect(apart).toBe(true);
+          }
+          taken.push(at);
+          at = placeComment(view, el, taken, () => r);
+        }
+        expect(at).toBeNull();
+        expect(taken.length).toBeGreaterThanOrEqual(1);
+        // 縦長のスマホでは、何件かは同時に出せる
+        if (view.width < view.height) expect(taken.length).toBeGreaterThanOrEqual(4);
+      }
     }
   });
 });

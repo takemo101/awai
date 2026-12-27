@@ -65,6 +65,11 @@ body {
     var(--halo),
     0 0 12px rgba(255, 235, 200, 0.25);
 }
+/* 字幕の下になったコメントは、薄めて消す */
+.cm[data-gone] {
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
 .cm.hot {
   color: rgba(255, 250, 240, 0.98);
   text-shadow:
@@ -140,30 +145,59 @@ body {
 }
 #cap {
   position: fixed;
-  left: max(6%, env(safe-area-inset-left));
-  right: max(6%, env(safe-area-inset-right));
+  left: max(5%, env(safe-area-inset-left));
+  right: max(5%, env(safe-area-inset-right));
   top: calc(env(safe-area-inset-top) + max(6%, 66px));
+  margin: 0 auto;
+  max-width: 34em;
   text-align: center;
-  line-height: 1.6;
-  font-size: clamp(16px, 3.4vmin, 26px);
-  color: rgba(240, 236, 228, 0.92);
+  line-height: 1.75;
+  letter-spacing: 0.03em;
+  font-size: clamp(17px, 3.2vmin, 24px);
+  color: rgba(245, 241, 233, 0.96);
   opacity: 0;
   filter: blur(10px);
   transition:
     opacity 0.7s ease,
     filter 0.7s ease;
   pointer-events: none;
-  text-shadow:
-    var(--halo),
-    0 0 18px rgba(255, 235, 200, 0.3);
+  text-shadow: var(--halo);
+  /* 球や背景の上でも読めるように、字の後ろを、ふちのない影で沈める */
+  background: radial-gradient(closest-side, rgba(5, 5, 10, 0.72), rgba(5, 5, 10, 0.45) 70%, rgba(5, 5, 10, 0));
+  padding: 10px 8px;
 }
 #cap.on {
   opacity: 1;
   filter: blur(0);
 }
+#cap .sentence {
+  margin: 0;
+  /* 段落の既定の色にせず、話し手ごとの色（#cap）を使う */
+  color: inherit;
+  text-wrap: balance;
+  word-break: auto-phrase;
+}
+#cap .sentence + .sentence {
+  margin-top: 0.35em;
+}
+#cap .phrase {
+  display: inline-block;
+}
+#cap .who {
+  font-size: 0.68em;
+  letter-spacing: 0.2em;
+  color: var(--acc);
+}
+/* 主人公が口に出した声は、温かい色。心の声は、青みの色と明朝（斜体は、日本語では読みにくい） */
+#cap.voice {
+  color: rgba(255, 236, 205, 0.98);
+}
 #cap.inner {
-  color: rgba(205, 215, 235, 0.9);
-  font-style: italic;
+  font-family: var(--display);
+  color: rgba(198, 214, 245, 0.98);
+}
+#cap.inner .who {
+  color: rgba(160, 182, 225, 0.95);
 }
 #words {
   position: fixed;

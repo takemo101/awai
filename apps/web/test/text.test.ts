@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { presentation, wordsVisible } from "../src/game/text";
+import { phrases, presentation, wordsVisible } from "../src/game/text";
 
 describe("画面に出す文字", () => {
   test("文字なし：台詞は、何も出さない", () => {
@@ -23,5 +23,18 @@ describe("画面に出す文字", () => {
     expect(wordsVisible(true, "none", false)).toBe(true);
     expect(wordsVisible(true, "abstract", true)).toBe(true);
     expect(wordsVisible(false, "full", false)).toBe(false);
+  });
+});
+
+describe("字幕の区切り", () => {
+  test("文で行を分け、読点などの切れ目で分ける。行末の句点だけを省く", () => {
+    expect(phrases("じゃあ、雑談。あのね、今朝、電車で、おじいさんが……")).toEqual([
+      ["じゃあ、", "雑談"],
+      ["あのね、", "今朝、", "電車で、", "おじいさんが……"],
+    ]);
+    expect(phrases("母は、心配している。").flat().join("")).toBe("母は、心配している");
+    expect(phrases("「はい。」").flat().join("")).toBe("「はい」");
+    for (const line of ["「……はい」（息を吐く）「で、何の話してたっけ」", "ねえ？！聞いてる……", "……"])
+      expect(phrases(line).flat().join("")).toBe(line);
   });
 });

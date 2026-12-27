@@ -1,5 +1,6 @@
 /** 進行（runtime の Session）の状態と出来事を、画面の状態（字幕・浮かぶコメント・声の案内）にする。 */
 import type { Session, SessionEvent, SessionView } from "@sound-adv/runtime";
+import type { Role } from "@sound-adv/story";
 import { hintFor, isPublicVoice, presentation, type TextMode } from "./text";
 
 export interface FloatingComment {
@@ -27,7 +28,7 @@ const STILL_COMMENT_MS = 5000;
 
 export function createStage(deps: StageDeps) {
   let view = $state.raw<SessionView | null>(null);
-  let caption = $state.raw({ text: "", inner: false, on: false });
+  let caption = $state.raw<{ text: string; role: Role; on: boolean }>({ text: "", role: "N", on: false });
   let comments = $state.raw<readonly FloatingComment[]>([]);
   let hint = $state("");
   /** 選ぶところで飛ばそうとした回数（言葉を揺らすきっかけ。動きを減らす設定では増やさない） */
@@ -38,9 +39,9 @@ export function createStage(deps: StageDeps) {
   let commentCount = 0;
   let captionTimer: ReturnType<typeof setTimeout> | undefined;
 
-  const showCaption = (text: string, inner: boolean) => {
+  const showCaption = (text: string, role: Role) => {
     clearTimeout(captionTimer);
-    caption = { text, inner, on: true };
+    caption = { text, role, on: true };
   };
   const dropCaption = () => {
     clearTimeout(captionTimer);
@@ -67,7 +68,7 @@ export function createStage(deps: StageDeps) {
     if (e.type === "line") {
       const as = presentation(e.role, deps.mode());
       if (as === "comment") addComment(e.text);
-      else if (as !== null) showCaption(e.text, as === "inner");
+      else if (as !== null) showCaption(e.text, e.role);
     } else if (e.type === "lineEnd") {
       if (!isPublicVoice(e.role)) hideCaption();
     } else if (e.type === "sceneSkipped") {
