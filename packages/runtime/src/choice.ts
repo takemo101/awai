@@ -2,7 +2,7 @@
 import { assign, emit, not, raise } from "xstate";
 import { cardOf, log } from "./model";
 import { BLOCKED, OPEN_WINDOW, type SessionSetup, SKIP_CUE } from "./setup";
-import { choicePan, MAX_REREADS, REREAD_MS, roleGapMs, SETTLE_MS } from "./timing";
+import { choicePan, MAX_REREADS, REREAD_LIMIT_MS, REREAD_MS, roleGapMs, SETTLE_MS } from "./timing";
 
 export const choiceState = (s: SessionSetup) =>
   s.createStateConfig({
@@ -95,6 +95,8 @@ export const choiceState = (s: SessionSetup) =>
         id: "listening",
         initial: "settling",
         entry: [
+          // 窓は入り直すたびに開き直すので、前の窓の声の状態は持ち越さない（再開でも同じ）
+          assign({ voiceBusy: false, rereadDue: false }),
           { type: "activity", params: "listening" },
           { type: "setListening", params: true },
         ],
@@ -109,7 +111,16 @@ export const choiceState = (s: SessionSetup) =>
           SKIP_SCENE: { actions: BLOCKED },
         },
         after: {
-          [REREAD_MS]: {
+          [REREAD_MS]: [
+            // 話している途中や認識中は、窓を閉じない（答えを捨てない）。受け終わってから読み直す
+            { guard: ({ context }) => context.voiceBusy, actions: assign({ rereadDue: true }) },
+            {
+              guard: ({ context }) => context.rereads < MAX_REREADS,
+              target: "reading",
+              actions: [assign(({ context }) => ({ rereads: context.rereads + 1 })), "rereadFrom"],
+            },
+          ],
+          [REREAD_LIMIT_MS]: {
             guard: ({ context }) => context.rereads < MAX_REREADS,
             target: "reading",
             actions: [assign(({ context }) => ({ rereads: context.rereads + 1 })), "rereadFrom"],
@@ -141,6 +152,20 @@ export const choiceState = (s: SessionSetup) =>
                 ],
               },
               heard: { actions: { type: "tick", params: "heard" } },
+              busy: [
+                {
+                  // 受け終わって、まだ決まっていなければ、待たせていた読み直しをする
+                  guard: ({ context, event }) => !event.busy && context.rereadDue && context.rereads < MAX_REREADS,
+                  target: "#reading",
+                  actions: [assign(({ context }) => ({ rereads: context.rereads + 1 })), "rereadFrom"],
+                },
+                {
+                  actions: assign(({ context, event }) => ({
+                    voiceBusy: event.busy,
+                    rereadDue: event.busy && context.rereadDue,
+                  })),
+                },
+              ],
               error: {
                 actions: [
                   assign(({ event }) => ({ voiceError: event.message })),

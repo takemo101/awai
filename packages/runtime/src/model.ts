@@ -41,6 +41,10 @@ export interface MachineContext {
   /** もう一度選べば決まる選択肢（結末へ直行する選択の確認待ち） */
   confirming: number | null;
   rereads: number;
+  /** 声の窓が、声を受けている（話している・認識している） */
+  voiceBusy: boolean;
+  /** 声を受けている間に、読み直す時間が過ぎた（受け終わって決まらなければ、読み直す） */
+  rereadDue: boolean;
   heard: string | null;
   voiceError: string | null;
   /** 直近の活動。一時停止中の「飛ばす」「もう一度」を出すかに使う */
@@ -64,6 +68,8 @@ export const initialContext = (story: Story): MachineContext => ({
   picked: null,
   confirming: null,
   rereads: 0,
+  voiceBusy: false,
+  rereadDue: false,
   heard: null,
   voiceError: null,
   activity: "idle",

@@ -51,24 +51,38 @@ export function createVoice(
       const options = optionsOf(choices);
       const detector = new UtteranceDetector({ sampleRate: source.sampleRate, noiseFloor });
       let open = true;
-      let busy = false;
+      let speaking = false;
+      let recognizing = false;
+      let reported = false;
+      /** 話している・認識しているの、どちらかの間を知らせる（変わったときだけ） */
+      const report = () => {
+        const busy = speaking || recognizing;
+        if (!open || busy === reported) return;
+        reported = busy;
+        on({ type: "busy", busy });
+      };
       const recognize = async (pcm: Float32Array, sampleRate: number) => {
-        busy = true;
+        recognizing = true;
         try {
           const r = await recognizer.recognize(await resample(pcm, sampleRate), options);
           if (open) on(outcome(r.choice, r.text, choices.length));
         } catch (e) {
           if (open) on({ type: "error", message: e instanceof Error ? e.message : String(e) });
         } finally {
-          busy = false;
+          recognizing = false;
+          report();
         }
       };
       const off = source.subscribe((frame) => {
         if (!open) return;
         const ev = detector.push(frame);
-        if (ev?.type !== "utterance" || busy) return;
-        on({ type: "heard" });
-        void recognize(ev.pcm, ev.sampleRate);
+        if (!ev) return;
+        speaking = ev.type === "start";
+        if (ev.type === "utterance" && !recognizing) {
+          on({ type: "heard" });
+          void recognize(ev.pcm, ev.sampleRate);
+        }
+        report();
       });
       return () => {
         open = false;

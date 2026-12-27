@@ -289,6 +289,41 @@ describe("声の窓", () => {
     expect(h.session.view().voiceError).toBeNull();
   });
 
+  test("話している途中と認識中は、読み直さない。受け終わって決まらなければ読み直し、決まれば選ぶ", async () => {
+    const h = harness();
+    await h.toListening();
+    h.voice.say({ type: "busy", busy: true });
+    await h.wait(30000);
+    expect(h.session.view()).toMatchObject({ listening: true, picked: null });
+    h.voice.say({ type: "reject", text: "んー" });
+    h.voice.say({ type: "busy", busy: false });
+    expect(h.session.view()).toMatchObject({ listening: false, reading: 0 });
+
+    const answered = harness();
+    await answered.toListening();
+    answered.voice.say({ type: "busy", busy: true });
+    await answered.wait(30000);
+    answered.voice.say({ type: "pick", index: 1, text: "y" });
+    expect(answered.session.view()).toMatchObject({ picked: 1 });
+  });
+
+  test("周りの音で受けたままになっても、35 秒で読み直す", async () => {
+    const h = harness();
+    await h.toListening();
+    h.voice.say({ type: "busy", busy: true });
+    await h.wait(35000);
+    expect(h.session.view()).toMatchObject({ listening: false, reading: 0 });
+  });
+
+  test("声を受け終わっていれば、読み直しの時間は、いつもどおり", async () => {
+    const h = harness();
+    await h.toListening();
+    h.voice.say({ type: "busy", busy: true });
+    h.voice.say({ type: "busy", busy: false });
+    await h.wait(15000);
+    expect(h.session.view()).toMatchObject({ listening: false, reading: 0 });
+  });
+
   test("答えがなければ、15 秒ごとに読み直すのは 3 回まで", async () => {
     const h = harness();
     await h.toListening();
