@@ -71,7 +71,9 @@ function layer(bed: string, mix: Mix, parts: string[], out: string): void {
   for (const [i, part] of mix.parts.entries())
     filters.push(`[${i + 1}]volume=${part.db}dB,adelay=${Math.round((part.at ?? 0) * 1000)}:all=1[a${i + 1}]`);
   const labels = filters.map((_, i) => `[a${i}]`).join("");
-  filters.push(`${labels}amix=inputs=${filters.length}:duration=first:normalize=0,alimiter=limit=0.5:level=false:latency=1`);
+  filters.push(
+    `${labels}amix=inputs=${filters.length}:duration=first:normalize=0,alimiter=limit=0.5:level=false:latency=1`,
+  );
   execFileSync(
     "ffmpeg",
     [
