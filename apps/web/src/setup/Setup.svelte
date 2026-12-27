@@ -1,6 +1,8 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import type { Controller } from "../controller.svelte";
+  import KeyHelp from "../game/KeyHelp.svelte";
+  import { MODE_LABELS } from "../game/text";
   import EarStep from "./EarStep.svelte";
   import VoiceStep from "./VoiceStep.svelte";
 
@@ -49,12 +51,12 @@
       <h2 tabindex="-1">文字を、どこまで出す？</h2>
       <fieldset class="choices">
         <legend>画面に出す文字</legend>
-        <label class="card"><input type="radio" name="text" value="none" checked={app.mode === "none"} onchange={() => app.setMode("none")} /><span class="mini" aria-hidden="true"></span><b>なし</b><small>声だけで聞く</small></label>
-        <label class="card"><input type="radio" name="text" value="abstract" checked={app.mode === "abstract"} onchange={() => app.setMode("abstract")} /><span class="mini" aria-hidden="true"><i class="a">かわいい</i><i class="b">働けよ</i></span><b>抽象</b><small>周りの声と心の声</small></label>
-        <label class="card"><input type="radio" name="text" value="full" checked={app.mode === "full"} onchange={() => app.setMode("full")} /><span class="mini" aria-hidden="true"><i class="c">こんばんは、ほしです</i></span><b>全文</b><small>すべての台詞</small></label>
+        <label class="card"><input type="radio" name="text" value="none" checked={app.mode === "none"} onchange={() => app.setMode("none")} /><span class="mini" aria-hidden="true"></span><b>{MODE_LABELS.none}</b><small>声だけで聞く</small></label>
+        <label class="card"><input type="radio" name="text" value="abstract" checked={app.mode === "abstract"} onchange={() => app.setMode("abstract")} /><span class="mini" aria-hidden="true"><i class="a">かわいい</i><i class="b">働けよ</i></span><b>{MODE_LABELS.abstract}</b><small>周りの声と心の声</small></label>
+        <label class="card"><input type="radio" name="text" value="full" checked={app.mode === "full"} onchange={() => app.setMode("full")} /><span class="mini" aria-hidden="true"><i class="c">こんばんは、ほしです</i></span><b>{MODE_LABELS.full}</b><small>すべての台詞</small></label>
       </fieldset>
       <p class="meta">あとから、右上の歯車で変えられます</p>
-      <p class="meta keys"><span>キー：1・2・3 で選ぶ</span> <span>R もう一度</span> <span>S 声を飛ばす</span> <span>Tab 場面を飛ばす</span> <span>T 文字</span></p>
+      <KeyHelp />
       <div class="row">
         <button type="button" class="quiet" onclick={() => app.navigate("back")}>戻る</button>
         <button type="button" class="primary" id="go" disabled={!app.ready || app.starting} onclick={() => app.go()}>物語を始める</button>

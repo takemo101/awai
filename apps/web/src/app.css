@@ -6,9 +6,9 @@
   --mut: #8f897f;
   --acc: #e8b870;
   --acc-fg: #ffe9c4;
+  --bad: #e08a78;
   --line: rgba(232, 184, 112, 0.22);
   --line-2: rgba(232, 184, 112, 0.55);
-  --paper: #05050a;
   --display: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif CJK JP", "Noto Serif JP", serif;
   --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
 }
@@ -249,9 +249,6 @@ p {
 .step {
   animation: appear 0.6s var(--ease);
 }
-.step[hidden] {
-  display: none;
-}
 /* 心の中に、ふわっと入ってくる（コメントと同じ現れ方） */
 @keyframes appear {
   from {
@@ -288,11 +285,8 @@ p {
   color: var(--acc-fg);
   border-color: var(--acc);
 }
-.warn {
-  color: #f0c987;
-}
 .bad {
-  color: #e08a78;
+  color: var(--bad);
 }
 .row {
   display: flex;
@@ -385,9 +379,6 @@ input[type="range"] {
   margin: 20px auto;
   background: var(--line);
 }
-.meter[hidden] {
-  display: none;
-}
 .meter::after {
   content: "";
   display: block;
@@ -408,7 +399,8 @@ input[type="range"] {
   border: 0;
   padding: 0;
 }
-.choices legend {
+.choices legend,
+.segment legend {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -441,7 +433,8 @@ input[type="range"] {
   outline: 2px solid var(--acc);
   outline-offset: 3px;
 }
-.card input {
+.card input,
+.segment input {
   position: absolute;
   opacity: 0;
   pointer-events: none;
@@ -505,7 +498,7 @@ input[type="range"] {
   min-height: 3.2em;
 }
 #status.bad {
-  color: #e08a78;
+  color: var(--bad);
 }
 #ear-result,
 #mic-status {
@@ -587,13 +580,6 @@ input[type="range"] {
   border: 1px solid var(--line);
   border-radius: 999px;
 }
-.segment legend {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
 .segment label {
   position: relative;
   display: grid;
@@ -611,11 +597,6 @@ input[type="range"] {
 .segment label:has(input:focus-visible) {
   outline: 2px solid var(--acc);
   outline-offset: 1px;
-}
-.segment input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
 }
 .sheet .volume {
   margin-top: 12px;
@@ -647,9 +628,6 @@ body:has(#settings[open]) .cm {
   z-index: 4;
   color: #bbb;
   max-width: 360px;
-}
-#debug[hidden] {
-  display: none;
 }
 #debug a {
   color: var(--acc);

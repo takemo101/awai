@@ -35,12 +35,12 @@ flowchart TD
 | `packages/recognition` | `CommandRecognizer` の契約・照合（`matchOption`）・`fromTranscriber`・適合確認（`runConformance`） | 各エンジンの実装・ゲームの進行・UI | 実装済み（M0：SAD-003） |
 | `packages/recognition-engines` | `CommandRecognizer` の実装（Vosk・sherpa-onnx）・発声の検出（`UtteranceDetector`）・16kHz へのリサンプル・`createRecognizer`。**エンジンのライブラリを import してよい唯一の場所** | ゲームの進行・UI・契約の定義・マイクの取り込み | 実装済み（M0：SAD-006） |
 | `packages/story` | `loadStory`：分岐・台本（Markdown）・語彙・場面の見た目を読み込みの境界で一度だけ検査し、カードごとの台詞・選択肢・次のカード・声の id を返す | 音・時間・UI・DOM | 実装済み。ink（F13）への差し替えは、この入口の中で行う（[ADR-0008](decisions/0008-session-runtime-and-story-module.md)） |
-| `packages/audio` | `createMixer`（バスごとの経路・残響・定位・環境音・ダッキング・合図・音量の上限・リミッター・スペクトル）・`openMic`・`clipSource`（試験用） | 物語・選択の判断・役の知識（経路の表は呼び出し側が渡す） | 実装済み。IR の畳み込みと先読みは、計画 |
-| `packages/runtime` | `createSession`：場面の切り替え・台詞・選択肢の読み上げ・声の窓・読み直し・一時停止・飛ばす（XState）。`createVoice`・`calibrate`。**時間の調停役** | 描画・DOM・エンジンの読み込み | 実装済み（[ADR-0008](decisions/0008-session-runtime-and-story-module.md)） |
-| `packages/visuals` | `mount(canvas, signals, options)`：音の信号を受けて描く（WebGL2 のシェーダー）。場面の切り替えの見せ方（前後の `tone` から選ぶ：[ADR-0009](decisions/0009-scene-tone-drives-transitions.md)）。光の変化の上限（N4） | ゲームの状態・判断・DOM の操作 UI | 実装済み |
-| `apps/web` | 画面（Svelte 5）：準備・ゲーム画面・設定・終了・対応外。音・認識・物語・進行の**組み立て**（`controller.svelte.ts`）。開発用の収録ページ（`rec.html`） | 進行・認識・照合の判断 | 実装済み（配信者の物語の前半） |
+| `packages/audio` | `createMixer`（出力・解析・ダッキングと組み立て。声の経路〔`voices`〕・環境音〔`ambience`〕・曲〔`music`〕・効果音〔`cue`〕・合図の音〔`earcons`〕・素材の読み込み〔`samples`〕に分ける）・`openMic`・`clipSource`（試験用）・音量の既定値と上限（`volume`） | 物語・選択の判断・役の知識（経路の表は呼び出し側が渡す） | 実装済み。IR の畳み込みと先読みは、計画 |
+| `packages/runtime` | `createSession`：場面の切り替え・台詞・選択肢の読み上げ・声の窓・読み直し・一時停止・飛ばす（XState。骨格〔`machine`〕・型と文脈〔`model`〕・ポートの呼び出しと共通の動作〔`setup`〕・台詞の列〔`lines`〕・選択と声の窓〔`choice`〕）。`createVoice`・`calibrate`。**時間の調停役** | 描画・DOM・エンジンの読み込み | 実装済み（[ADR-0008](decisions/0008-session-runtime-and-story-module.md)） |
+| `packages/visuals` | `mount(canvas, signals, options)`：音の信号を受けて描く。組み立てと rAF（`visual`）・時間で変わる状態（`timeline`。DOM・GL なし）・描画（`renderer`・`gl`・`shaders/`）・場面の見た目の表（`look`）。切り替えの見せ方（前後の `tone` から選ぶ：[ADR-0009](decisions/0009-scene-tone-drives-transitions.md)）。光の変化の上限（N4） | ゲームの状態・判断・DOM の操作 UI | 実装済み |
+| `apps/web` | 画面（Svelte 5）：準備・ゲーム画面・設定・終了・対応外。音・認識・物語・進行の**組み立て**（`controller.svelte.ts`）・声の一式の持ち主（`voice-access`）・キーの割り当て（`game/keys`）。開発用の収録ページ（`rec.html`・`recorder/`）と、収録の受け口（`dev/rec-endpoint`） | 進行・認識・照合の判断 | 実装済み（配信者の物語の 4 つの結末まで） |
 | `scenarios/<名前>/` | 分岐（`flow.json`）・台本（`script/*.md`）・語彙（`vocabulary.json`）・場面の見た目・意味（`tone`）と範囲（`stage.json`）・効果音・曲と音量（`sounds.json`） | コード | 配信者の物語 |
-| `tools/` | 声の生成（`gen-voices.ts`）・素材のリンク（`setup-web-assets.sh`）・rikai からの書き出し（`export-rikai-story.ts`） | 実行時の処理 | シナリオの検査の入口（`scenario:check`）は、計画（いまは `loadStory` のテスト） |
+| `tools/` | 声の生成（`gen-voices.ts`）・効果音と曲の配置（`setup-sfx.ts`・`setup-bgm.ts`）・素材のリンク（`setup-web-assets.sh`）・rikai からの書き出し（`export-rikai-story.ts`） | 実行時の処理 | シナリオの検査の入口（`scenario:check`）は、計画（いまは `loadStory` のテスト） |
 
 ### リポジトリの配置
 
@@ -64,7 +64,7 @@ docs/
 | セッションの段階（場面・台詞・選択肢・聞き取り・一時停止・終わり） | `runtime`（XState のアクター） | 画面は `SessionView` を購読して描く。画面が段階を書き換えない |
 | 選んだ言葉の履歴 | `runtime`（台詞の条件は `story` が判定） | 保存は、まだない |
 | `AudioContext`・音声ノード | `audio` の `Mixer`（作る側は `apps/web` の controller） | 画面の部品は作らない。`runtime` は `AudioPort` で鳴らすだけ |
-| `MediaStream`・認識エンジン | `apps/web` の voice の組み立て（開く・閉じるが対） | `runtime` は `VoicePort` を通して、窓の間だけ聞く |
+| `MediaStream`・認識エンジン | `apps/web` の `voice-access`（開くのは 1 回・閉じるまで持つ）。取り込みの作成と停止は `audio` の `openMic` | `runtime` は `VoicePort` を通して、窓の間だけ聞く |
 | IR の先読みキャッシュ | `audio`（計画） | |
 | 語彙・場面の見た目 | `scenarios/<名前>/`（データ） | `loadStory` で一度だけ検査 |
 | 演出に渡す信号 | `apps/web` が `audio` と声の大きさから作り、`visuals` に渡す（読み取り専用） | |
@@ -81,37 +81,36 @@ docs/
 - **音声処理の内側では、確保・ログをしない**。パラメータの変更は、`setTargetAtTime`・ランプで、クリックノイズを避ける。
 - 認識は、**窓の間だけ**走らせる（常時リスニングをしない。F1）。
 
-## 信頼の境界（計画）
+## 信頼の境界
 
 | 入口 | 信頼 | 扱い |
 |---|---|---|
 | マイクの音声 | 非信頼（かつ私的）な入力 | **端末の外へ出さない**（N1）。メモリ上でだけ使い、保存しない。計測の書き出しは、利用者が押したときだけ |
 | 認識の出力（テキスト） | 非信頼 | **場面の選択肢の ID に照合**して、それ以外は棄却。HTML・`eval`・URL に使わない |
-| シナリオ（ink のコンパイル結果・マニフェスト・マップ・語彙） | 自分のデータ（ビルドで検査済み） | 読み込みの境界で、形を一度だけ検査。内側で再検査しない |
-| モデル・wasm | 同梱した固定の資産 | ハッシュつきのファイル名・ライセンス同梱。実行時に外部から取らない |
-| 保存データ（`localStorage`・進行） | 利用者の環境 | 形の版を持つ。読めない・古い形は、捨てるか移行して、**壊れたまま続けない** |
+| シナリオ（分岐・台本・語彙・音の指定。**計画**：ink・マニフェスト・マップ） | 自分のデータ（テストと起動時に `loadStory` が検査。ビルドでの検査は**計画**） | 読み込みの境界で、形を一度だけ検査。内側で再検査しない |
+| モデル・wasm | 同梱した固定の資産 | 実行時に外部から取らない。ハッシュつきのファイル名・ライセンス同梱は**計画**（配布の形は未決：F21） |
+| 保存データ（`localStorage`・進行。**計画**：保存は、まだない） | 利用者の環境 | 形の版を持つ。読めない・古い形は、捨てるか移行して、**壊れたまま続けない** |
 | 外部への通信 | 禁止 | 静的な資産の取得だけ。解析・計測・フォントの CDN などを足さない |
 
 Web Speech API は、既定でクラウドに音声を送りうるので、**ゲームの経路に入れない**（計測ハーネスの比較用だけ）。
 
-## 失敗の扱い（計画）
+## 失敗の扱い
 
 | 失敗 | 扱い |
 |---|---|
-| 認識が、選択肢に当てはまらない | **棄却＝聞き返し**。物語の中の言い回しで（F3）。続くときは、キー・タップを案内（F6） |
-| 発声がない（窓の時間切れ） | 認識失敗とは別の状態（F5）。シナリオが指定した分岐 |
+| 認識が、選択肢に当てはまらない | **棄却**して、短い低い音と聞き取った文を出す（窓は開いたまま）。物語の中の言い回しでの聞き返し（F3）と、続くときのキー・タップの案内（F6）は**計画** |
+| 発声がない（窓の時間切れ。**計画**：いまは読み直すだけ） | 認識失敗とは別の状態（F5）。シナリオが指定した分岐 |
 | マイクの許可の拒否・マイクなし・途中で切れた | 代替入力で続ける（F20）。行き止まりにしない |
-| `AudioContext` が止まっている（自動再生の制限・スリープ） | 開始の操作を促す。再開のあとに、窓の状態を整える |
-| IR の生成が間に合わない | 乾いた叩き音だけを鳴らし、遅れて反響を出す。古い IR を、別の位置で使わない |
-| ワーカー・モデルの読み込みの失敗 | 何が失敗したか・どうすればよいかを、画面と音で知らせる。声が使えなくても遊べる |
-| シナリオのデータの不整合 | **ビルドで落とす**（実行時に、握り潰さない） |
+| `AudioContext` が止まっている（自動再生の制限・スリープ） | 利用者の操作と、画面に戻ったときに `resume` する。開始の操作を促す表示と、窓の状態の整えは**計画** |
+| IR の生成が間に合わない（**計画**） | 乾いた叩き音だけを鳴らし、遅れて反響を出す。古い IR を、別の位置で使わない |
+| ワーカー・モデルの読み込みの失敗 | 何が失敗したかを、画面で知らせる（音で知らせるのは**計画**）。声が使えなくても遊べる |
+| シナリオのデータの不整合 | **テストと起動時に落とす**（握り潰さない）。ビルドで落とすのは**計画** |
 
 **別の選択肢への誤確定は、棄却より悪い**ので、迷ったら棄却する。失敗を、成功に見える代用品に置き換えない。
 
 ## 既知の構造上の負債・リスク
 
 - 台詞と台詞の間は、`setTimeout`（XState の時計）で数える。音楽を重ねて拍を合わせる段階では、`AudioContext` の時間で予約する必要がある。
-- `apps/web` の `controller.svelte.ts` は、読み込み・準備・進行の組み立てが集まっている。画面が増えたら分ける。
 - 認識エンジンと Vosk のモデルは、`apps/web/public/models`（`spikes/recognition` の取得物へのリンク）から配る。配布の形は未決（F21）。
 - `vosk-browser`（0.0.8）は、2022 年以降、ほぼ更新がない。**固定して同梱する**前提で使う。モデルの学習データの出所は未確認（法務の確認は、利用者の判断で保留）。移行先の候補は sherpa-onnx（[ADR-0001](decisions/0001-command-recognizer.md)）。
 - 発声検出は、スパイクでは**単純なエネルギー判定**。咳・息・環境音への誤反応、語頭の欠けは、未検証。Silero VAD などへ置き換える（計画）。

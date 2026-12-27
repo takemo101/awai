@@ -23,8 +23,8 @@ function levenshtein(a: string, b: string): number {
 }
 
 /** 選択肢の、照合に使う表記（正規化済み・重複なし）。 */
-export const surfaceForms = (o: Option): string[] =>
-  [...new Set([o.spoken, ...o.vosk.map((p) => p.replaceAll(" ", "")), ...o.aliases].map(normalize))].filter(Boolean);
+const surfaceForms = (o: Option): string[] =>
+  [...new Set([o.spoken, ...o.vosk, ...o.aliases].map(normalize))].filter(Boolean);
 
 /** 編集距離の類似度（1 − 距離/長さ）が、これ以上なら、近い表記として受理する。 */
 const MIN_SIMILARITY = 0.75;

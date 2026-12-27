@@ -6,16 +6,11 @@
 
   let { app }: { app: Controller } = $props();
 
-  const chosen = $derived(encodeURIComponent(app.params.chosen));
+  const chosen = $derived(app.params.chosen.join(","));
+  const chosenQuery = $derived(encodeURIComponent(chosen));
 
   function onkeydown(e: KeyboardEvent): void {
-    // Tab は場面を飛ばす。Shift+Tab は、ボタンへの移動（設定を開くなど）に残す
-    if (e.key === "Tab" && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
-      if (app.skipScene(e.repeat)) e.preventDefault();
-      return;
-    }
-    // 押しっぱなしの自動の繰り返しで、確かめの要る選択が決まらないようにする
-    if (!e.repeat) app.key(e.key);
+    if (app.onKey(e)) e.preventDefault();
   }
 </script>
 
@@ -29,9 +24,9 @@
 <div id="debug" hidden={!app.params.debug || app.debugCards.length === 0}>
   デバッグ：場面へ移動<br />
   {#each app.debugCards as id, i (id)}
-    {i > 0 ? " ・ " : ""}<a href="?debug=1&from={id}&chosen={chosen}">{id}</a>
+    {i > 0 ? " ・ " : ""}<a href="?debug=1&from={id}&chosen={chosenQuery}">{id}</a>
   {/each}
-  <br /><span>chosen = {app.params.chosen}（from が指定されたときの、それまでの選択）</span>
+  <br /><span>chosen = {chosen}（from が指定されたときの、それまでの選択）</span>
 </div>
 
 <Setup {app} />

@@ -1,6 +1,10 @@
-/** 開発用の収録画面（rec.html）：台詞を自分の声で録り、開発サーバーの public/rec/ に保存する。ゲームは、あればそれを鳴らす。 */
+/** 開発用の収録画面（rec.html）：台詞を自分の声で録り、開発サーバーの apps/web/rec-data/ に保存する。ゲームは、あればそれを鳴らす。 */
 import type { ClipSpec, Role } from "@sound-adv/story";
+import { messageOf } from "../error-message";
+import { deleteRecording, listRecordings, recordingUrl, saveRecording } from "../recordings";
 import { loadStreamerStory } from "../story";
+import { openRecorder, type Recorder } from "./capture";
+import { clampIndex, visibleClips } from "./queue";
 import { encodeWav16, normalizePeak, trimSilence } from "./wav";
 
 const ROLE_NAME: Record<Role, string> = {
@@ -14,15 +18,13 @@ const ROLE_NAME: Record<Role, string> = {
   上司: "上司",
   選択: "選択肢の言葉",
 };
-const SAMPLE_RATE = 24000;
 
 const $ = <T extends HTMLElement>(id: string): T => {
   const el = document.getElementById(id);
   if (!el) throw new Error(`要素がない：${id}`);
+  // as：rec.html の要素の種類は、呼び出し側が id ごとに知っている
   return el as T;
 };
-
-const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 const span = (className: string, text: string): HTMLSpanElement => {
   const el = document.createElement("span");
@@ -31,20 +33,14 @@ const span = (className: string, text: string): HTMLSpanElement => {
   return el;
 };
 
-interface Microphone {
-  stream: MediaStream;
-  ctx: AudioContext;
-  analyser: AnalyserNode;
-}
-
 async function main(): Promise<void> {
   const all = loadStreamerStory().clips();
-  const recorded = new Set<string>(await (await fetch("/__rec")).json());
+  const recorded = new Set(await listRecordings());
   const roles = [...new Set(all.map((c) => c.role))];
   const enabled = new Set<Role>(roles);
 
-  let mic: Microphone | null = null;
-  let recorder: MediaRecorder | null = null;
+  let mic: Recorder | null = null;
+  let recording = false;
   let index = 0;
   let shown: readonly ClipSpec[] = all;
 
@@ -93,15 +89,15 @@ async function main(): Promise<void> {
   };
 
   const go = (i: number): void => {
-    if (recorder) return;
-    index = Math.max(0, Math.min(shown.length - 1, i));
+    if (recording) return;
+    index = clampIndex(i, shown.length);
     show();
   };
 
   const refreshList = (): void => {
     const todoOnly = $<HTMLInputElement>("todo").checked;
-    shown = all.filter((c) => enabled.has(c.role) && (!todoOnly || !recorded.has(c.id)));
-    index = Math.min(index, Math.max(0, shown.length - 1));
+    shown = visibleClips(all, recorded, enabled, todoOnly);
+    index = clampIndex(index, shown.length);
     const ol = $("list");
     ol.replaceChildren(
       ...shown.map((c, i) => {
@@ -136,68 +132,52 @@ async function main(): Promise<void> {
   };
 
   const playRecorded = async (id: string): Promise<void> => {
-    if (!mic) return;
-    const buf = await mic.ctx.decodeAudioData(await (await fetch(`/rec/${id}.wav?t=${Date.now()}`)).arrayBuffer());
-    const src = mic.ctx.createBufferSource();
-    src.buffer = buf;
-    src.connect(mic.ctx.destination);
-    src.start();
+    // 録り直しのあとに、古い音が出ないように、毎回読み直す
+    await mic?.play(`${recordingUrl(id)}?t=${Date.now()}`);
   };
 
-  const toggleRecord = (): void => {
+  const toggleRecord = async (): Promise<void> => {
     const c = shown[index];
     if (!c || !mic) return;
-    if (recorder) {
-      recorder.stop();
+    if (recording) {
+      mic.stop();
       return;
     }
-    const { ctx, stream } = mic;
-    const chunks: Blob[] = [];
-    const r = new MediaRecorder(stream);
-    recorder = r;
-    r.ondataavailable = (e) => chunks.push(e.data);
-    r.onstop = async () => {
-      recorder = null;
-      recButton.classList.remove("rec");
-      recButton.textContent = "● 録音（Space）";
-      try {
-        const decoded = await ctx.decodeAudioData(await new Blob(chunks).arrayBuffer());
-        const trimmed = trimSilence(decoded.getChannelData(0), decoded.sampleRate);
-        if (trimmed.length < decoded.sampleRate * 0.25) {
-          state("声が小さいか、短すぎます。もう一度録ってください", "bad");
-          return;
-        }
-        const wav = encodeWav16(normalizePeak(trimmed), decoded.sampleRate);
-        const res = await fetch(`/__rec/${c.id}`, { method: "POST", body: wav });
-        if (!res.ok) throw new Error(`保存できませんでした（${res.status}）`);
-        recorded.add(c.id);
-        state(`保存しました（${(trimmed.length / decoded.sampleRate).toFixed(1)} 秒）`, "done");
-        refreshList();
-        void playRecorded(c.id);
-        if ($<HTMLInputElement>("auto").checked) setTimeout(() => go(index + 1), 700);
-      } catch (e) {
-        state(messageOf(e), "bad");
-      }
-    };
-    r.start();
+    const recorder = mic;
+    const stopped = recorder.start();
+    recording = true;
     recButton.classList.add("rec");
     recButton.textContent = "■ 止める（Space）";
     state("録音中…", "bad");
+
+    const blob = await stopped;
+    recording = false;
+    recButton.classList.remove("rec");
+    recButton.textContent = "● 録音（Space）";
+    try {
+      const { samples, sampleRate } = await recorder.decode(blob);
+      const trimmed = trimSilence(samples, sampleRate);
+      if (trimmed.length < sampleRate * 0.25) {
+        state("声が小さいか、短すぎます。もう一度録ってください", "bad");
+        return;
+      }
+      await saveRecording(c.id, encodeWav16(normalizePeak(trimmed), sampleRate));
+      recorded.add(c.id);
+      state(`保存しました（${(trimmed.length / sampleRate).toFixed(1)} 秒）`, "done");
+      refreshList();
+      void playRecorded(c.id);
+      if ($<HTMLInputElement>("auto").checked) setTimeout(() => go(index + 1), 700);
+    } catch (e) {
+      state(messageOf(e), "bad");
+    }
   };
 
   $("mic").onclick = async () => {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { channelCount: 1, echoCancellation: false, noiseSuppression: true, autoGainControl: false },
-      });
-      const ctx = new AudioContext({ sampleRate: SAMPLE_RATE });
-      const analyser = ctx.createAnalyser();
-      analyser.fftSize = 1024;
-      ctx.createMediaStreamSource(stream).connect(analyser);
-      mic = { stream, ctx, analyser };
+      mic = await openRecorder();
       $("micstate").textContent = "使えます（マイクの音は、この画面の中だけ）";
       $<HTMLButtonElement>("mic").disabled = true;
-      meter(analyser);
+      meter(mic.analyser);
       show();
     } catch (e) {
       $("micstate").textContent = `使えません：${messageOf(e)}`;
@@ -205,7 +185,7 @@ async function main(): Promise<void> {
     }
   };
 
-  recButton.onclick = toggleRecord;
+  recButton.onclick = () => void toggleRecord();
   playButton.onclick = () => {
     const c = shown[index];
     if (c) void playRecorded(c.id);
@@ -213,7 +193,7 @@ async function main(): Promise<void> {
   delButton.onclick = async () => {
     const c = shown[index];
     if (!c) return;
-    await fetch(`/__rec/${c.id}`, { method: "DELETE" });
+    await deleteRecording(c.id);
     recorded.delete(c.id);
     refreshList();
   };
@@ -225,7 +205,7 @@ async function main(): Promise<void> {
     if (e.target instanceof HTMLInputElement) return;
     if (e.key === " ") {
       e.preventDefault();
-      toggleRecord();
+      void toggleRecord();
     } else if (e.key === "Enter" || e.key === "ArrowRight") go(index + 1);
     else if (e.key === "ArrowLeft") go(index - 1);
     else if (e.key === "p" || e.key === "P") playButton.click();
@@ -247,7 +227,6 @@ async function main(): Promise<void> {
     filters.append(label);
   }
 
-  Object.assign(window, { __rec: { all, recorded } });
   refreshList();
 }
 

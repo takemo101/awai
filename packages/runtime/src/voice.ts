@@ -65,11 +65,10 @@ export function createVoice(
       };
       const off = source.subscribe((frame) => {
         if (!open) return;
-        for (const ev of detector.push(frame)) {
-          if (ev.type !== "utterance" || busy) continue;
-          on({ type: "heard" });
-          void recognize(ev.pcm, ev.sampleRate);
-        }
+        const ev = detector.push(frame);
+        if (ev?.type !== "utterance" || busy) return;
+        on({ type: "heard" });
+        void recognize(ev.pcm, ev.sampleRate);
       });
       return () => {
         open = false;

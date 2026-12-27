@@ -1,5 +1,8 @@
 <script lang="ts">
   import type { Controller } from "../controller.svelte";
+  import VolumeSlider from "../VolumeSlider.svelte";
+  import KeyHelp from "./KeyHelp.svelte";
+  import { MODE_LABELS, type TextMode } from "./text";
 
   let { app }: { app: Controller } = $props();
 
@@ -10,11 +13,7 @@
     dialog.showModal();
   }
 
-  const modes = [
-    ["none", "なし"],
-    ["abstract", "抽象"],
-    ["full", "全文"],
-  ] as const;
+  const modes: readonly TextMode[] = ["none", "abstract", "full"];
 </script>
 
 <button id="gear" type="button" aria-label="設定" hidden={app.screen !== "game"} onclick={open}>
@@ -36,11 +35,11 @@
     <p class="meta">開いている間、物語は止まります</p>
     <fieldset class="segment">
       <legend>画面に出す文字</legend>
-      {#each modes as [value, label] (value)}
-        <label><input type="radio" name="set-text" {value} checked={app.mode === value} onchange={() => app.setMode(value)} />{label}</label>
+      {#each modes as value (value)}
+        <label><input type="radio" name="set-text" {value} checked={app.mode === value} onchange={() => app.setMode(value)} />{MODE_LABELS[value]}</label>
       {/each}
     </fieldset>
-    <label class="volume">音量 <input type="range" id="set-volume" min="10" max="80" step="5" value={app.volume} oninput={(e) => app.setVolume(Number(e.currentTarget.value))} onchange={() => app.chime()} /></label>
+    <VolumeSlider {app} id="set-volume" />
     <div class="row">
       <button
         type="button"
@@ -61,7 +60,7 @@
         }}>この声を飛ばす</button
       >
     </div>
-    <p class="meta keys"><span>キー：1・2・3 で選ぶ</span> <span>R もう一度</span> <span>S 声を飛ばす</span> <span>Tab 場面を飛ばす</span> <span>T 文字</span> <span>Shift+Tab でボタンへ移動</span></p>
+    <KeyHelp shiftTab />
     <!-- 開いたら、「物語に戻る」に移る（押せばすぐ続きが聞ける） -->
     <!-- svelte-ignore a11y_autofocus -->
     <form method="dialog" class="row"><button class="primary" autofocus>物語に戻る</button></form>

@@ -7,5 +7,5 @@
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true
   },
-  "include": ["src", "test", "vite.config.ts", "svelte.config.js"]
+  "include": ["src", "dev", "test", "vite.config.ts", "svelte.config.js"]
 }

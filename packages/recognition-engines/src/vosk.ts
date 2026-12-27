@@ -1,6 +1,6 @@
-import type { CommandRecognizer, Option, Recognition } from "@sound-adv/recognition";
+import { type CommandRecognizer, type Option, RECOGNIZER_SAMPLE_RATE, type Recognition } from "@sound-adv/recognition";
 import { Model } from "vosk-browser";
-import { withTimeout } from "./timeout";
+import { loadTimeoutMessage, withTimeout } from "./timeout";
 import { buildGrammar, choiceFromGrammarText } from "./vosk-grammar";
 
 const RECOGNIZE_TIMEOUT_MS = 15_000;
@@ -33,7 +33,7 @@ export class VoskRecognizer implements CommandRecognizer {
         reject(new Error(`Vosk: ${m.error || "モデルを取得・展開できなかった（URL・形式を確認）"}`));
     });
     try {
-      await withTimeout(promise, LOAD_TIMEOUT_MS, "Vosk のモデルの読み込み");
+      await withTimeout(promise, LOAD_TIMEOUT_MS, loadTimeoutMessage("Vosk のモデルの読み込み", LOAD_TIMEOUT_MS));
     } catch (e) {
       model.terminate();
       throw e;
@@ -47,25 +47,18 @@ export class VoskRecognizer implements CommandRecognizer {
     if (!model) throw new Error("Vosk: load の前に recognize が呼ばれた");
     const grammar = buildGrammar(options);
     const t0 = performance.now();
-    const rec = new model.KaldiRecognizer(16000, JSON.stringify(grammar.phrases));
+    const rec = new model.KaldiRecognizer(RECOGNIZER_SAMPLE_RATE, JSON.stringify(grammar.phrases));
     try {
       const { promise, resolve, reject } = Promise.withResolvers<string>();
-      const timer = setTimeout(() => reject(new Error("Vosk: 結果が返らない（タイムアウト）")), RECOGNIZE_TIMEOUT_MS);
       rec.on("result", (m) => {
-        if (m.event === "result") {
-          clearTimeout(timer);
-          resolve(m.result.text);
-        }
+        if (m.event === "result") resolve(m.result.text);
       });
       rec.on("error", (m) => {
-        if (m.event === "error") {
-          clearTimeout(timer);
-          reject(new Error(m.error));
-        }
+        if (m.event === "error") reject(new Error(m.error));
       });
-      rec.acceptWaveformFloat(pcm, 16000);
+      rec.acceptWaveformFloat(pcm, RECOGNIZER_SAMPLE_RATE);
       rec.retrieveFinalResult();
-      const text = await promise;
+      const text = await withTimeout(promise, RECOGNIZE_TIMEOUT_MS, "Vosk: 結果が返らない（タイムアウト）");
       return { text, choice: choiceFromGrammarText(text, grammar), ms: performance.now() - t0 };
     } finally {
       rec.remove();

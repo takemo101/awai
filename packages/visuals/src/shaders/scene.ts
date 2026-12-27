@@ -1,20 +1,17 @@
-// GLSL の見本（spikes/visuals/index.html）のシェーダーを、そのまま移したもの。場面は uScene（0〜9）で選ぶ。
-import { TRANSITIONS } from "./transition";
-
-export const VERT = `#version 300 es
-  in vec2 a; out vec2 vUv;
-  void main(){ vUv = a*0.5+0.5; gl_Position = vec4(a,0.,1.); }`;
+// 場面を描く段。場面は uScene（0〜9）で選ぶ。
+import { BINS } from "../reactive";
+import { HASH } from "./common";
 
 export const FRAG = `#version 300 es
   precision highp float;
   in vec2 vUv; out vec4 outc;
   uniform vec2 uRes; uniform float uTime; uniform float uLevel; uniform int uScene; uniform float uFade;
-  // 中心の輪の半径（場面ごとの値は visual.ts の表。切り替えで輪をつなぐのに使う）
+  // 中心の輪の半径（場面ごとの値は look.ts の表。切り替えで輪をつなぐのに使う）
   uniform float uRing;
   // 音への反応：スペクトル（低い声が下、高い声が上。左右対称）・帯域・きっかけ・動きを許すか（視差効果を減らす設定なら 0）
-  uniform float uSpec[32]; uniform float uBass; uniform float uMid; uniform float uTreb; uniform float uPulse; uniform float uMotion;
+  uniform float uSpec[${BINS}]; uniform float uBass; uniform float uMid; uniform float uTreb; uniform float uPulse; uniform float uMotion;
 
-  float hash(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
+  ${HASH}
   float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
     return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }
   float fbm(vec2 p){ float v=0., a=.5; for(int i=0;i<4;i++){ v+=a*noise(p); p*=2.03; a*=.5; } return v; }
@@ -22,8 +19,8 @@ export const FRAG = `#version 300 es
 
   // 角度（真上が 0、真下が ±π）→ スペクトル。下が低い声、上が高い声
   float specAt(float a2){
-    float x = (1. - abs(a2)/3.14159265) * 31.;
-    int i0 = int(floor(x)); int i1 = min(i0+1, 31);
+    float x = (1. - abs(a2)/3.14159265) * ${BINS - 1}.;
+    int i0 = int(floor(x)); int i1 = min(i0+1, ${BINS - 1});
     return mix(uSpec[i0], uSpec[i1], fract(x));
   }
   // 輪の中心の、ゆるい揺れ（低い声が上下、中の声が左右）
@@ -212,154 +209,4 @@ export const FRAG = `#version 300 es
       col += (hash(uv*uRes + floor(t*24.)) - .5) * .012;       // 薄いフィルムの粒
     }
     outc = vec4(max(col, 0.), 1.);   // 線形のまま。ビネット・ブルーム・トーンマップは、あとの段（POST）
-  }`;
-
-// 切り替え：前の場面と次の場面の絵を、重ね方を変えて合わせる（uK は 0→1。0 で前の絵、1 で次の絵と一致する）
-export const BLEND = `#version 300 es
-  precision highp float;
-  in vec2 vUv; out vec4 outc;
-  uniform sampler2D uFrom; uniform sampler2D uTo;
-  uniform vec2 uRes; uniform float uK; uniform int uKind;
-  const float PI = 3.14159265;
-
-  float hash(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
-
-  vec3 at(sampler2D s, vec2 uv){ return textureLod(s, uv, 0.).rgb; }
-  // ぼかし：半径 r（画面の高さを 1 とする）の円を、縮小版から拾う
-  vec3 soft(sampler2D s, vec2 uv, float r){
-    if(r < .001) return at(s, uv);
-    float lod = log2(max(r*uRes.y*.3, 1.));
-    vec3 c = vec3(0.);
-    for(int i=0;i<12;i++){
-      float a = float(i)*2.39996; float d = sqrt((float(i)+.5)/12.)*r;
-      c += textureLod(s, uv + vec2(cos(a)*uRes.y/uRes.x, sin(a))*d, lod).rgb;
-    }
-    return c/12.;
-  }
-
-  // 絵が細かい粒にほどけて、外へ散る（s：ほどけ具合。0 で元の絵、1 で消える）。
-  // 粒ごとに違う場所を読むので、明るい輪は、砂のように広がる（背景に穴は開かない）
-  vec3 scattered(sampler2D tex, vec2 uv, float s){
-    vec2 cell = floor(uv*uRes/3.);
-    vec2 jitter = vec2(hash(cell), hash(cell + 17.3)) - .5;
-    vec2 out_ = normalize(uv - .5 + .0001) * (.3 + .7*hash(cell + 5.1));
-    return at(tex, uv - (out_*.11 + jitter*.14)*s*s)*(1. - smoothstep(.45, 1., s));
-  }
-
-  void main(){
-    vec2 uv = vUv;
-    vec2 c = uv - .5;
-    vec2 aspect = vec2(uRes.x/uRes.y, 1.)/min(uRes.x/uRes.y, 1.);
-    vec2 p = c*aspect;            // 短い辺を 1 とする座標（場面のシェーダーと同じ）
-    float k = uK;
-    float e = smoothstep(0., 1., k);
-    vec3 col;
-    if(uKind == ${TRANSITIONS.memoryIn.id}){
-      float len = max(length(p), .001);
-      float ripple = sin(len*38. - k*24.)*.035*sin(k*PI)*smoothstep(0., .12, len);
-      vec2 ua = .5 + c*(1. + k*k*2.5) + c/len*ripple;
-      float inside = 1. - smoothstep(.3, .62, length((ua - .5)*aspect));   // 縮む絵の端は、丸くぼかす（四角い枠を見せない）
-      vec3 a = at(uFrom, ua) * mix(1., inside, smoothstep(0., .25, k));
-      a = mix(a, vec3(dot(a, vec3(.3,.55,.15))), e);          // 色が抜ける
-      col = a*(1. - smoothstep(.45, .85, k)) + at(uTo, uv + c/len*ripple*.2)*smoothstep(.3, .85, k);
-      col *= 1. - .25*sin(k*PI)*(.5 + .5*sin(uv.y*uRes.y*1.6));  // 走査線
-    } else if(uKind == ${TRANSITIONS.memoryOut.id}){
-      col = soft(uFrom, uv, .05*k)*(1. - smoothstep(.15, .6, k))
-          + soft(uTo, uv, .07*(1.-k)*(1.-k))*smoothstep(.1, .75, k);
-    } else if(uKind == ${TRANSITIONS.dawn.id}){
-      float front = mix(-.4, 1.5, e);
-      float y = uv.y + c.x*c.x*.7;                             // 中央が先に昇る、弧の形の前線
-      col = mix(at(uFrom, uv), at(uTo, uv), 1. - smoothstep(front-.35, front+.15, y));
-      col += vec3(1.,.74,.42)*.09*exp(-pow((y-front+.1)/.22, 2.))*sin(k*PI);
-    } else if(uKind == ${TRANSITIONS.scatter.id}){
-      col = scattered(uFrom, uv, k) + at(uTo, uv)*smoothstep(.25, 1., k);
-    } else if(uKind == ${TRANSITIONS.gather.id}){
-      col = at(uFrom, uv)*(1. - smoothstep(0., .75, k)) + scattered(uTo, uv, 1. - k);
-    } else {                                                   // morph・fade
-      col = mix(at(uFrom, uv), at(uTo, uv), e);
-    }
-    outc = vec4(col, 1.);
-  }`;
-
-// 残響：前のフレームを、少しずつ外へ広げ・回し・ぼかして、薄く消しながら、いまの場面と重ねる（光の尾）
-export const FEED = `#version 300 es
-  precision highp float;
-  in vec2 vUv; out vec4 outc;
-  uniform sampler2D uScene; uniform sampler2D uPrev;
-  uniform vec2 uRes; uniform float uDecay; uniform float uZoom; uniform float uRot;
-  void main(){
-    float asp = uRes.x/uRes.y;
-    vec2 d = vUv - .5; d.x *= asp;
-    float cs = cos(uRot), sn = sin(uRot);
-    d = mat2(cs,-sn,sn,cs) * d;
-    d *= uZoom;                       // 1 より小さい：光の尾が、外へ広がる
-    d.x /= asp;
-    vec2 q = .5 + d;
-    vec2 px = 1./uRes;
-    vec3 prev = textureLod(uPrev, q, 0.).rgb*.4
-      + (textureLod(uPrev, q+vec2(px.x,0.), 0.).rgb + textureLod(uPrev, q-vec2(px.x,0.), 0.).rgb
-       + textureLod(uPrev, q+vec2(0.,px.y), 0.).rgb + textureLod(uPrev, q-vec2(0.,px.y), 0.).rgb)*.15;
-    prev = max(prev*uDecay*vec3(.985,.99,1.) - 1.5/255., 0.);   // 尾は、すこし青紫へ褪せる
-    outc = vec4(max(texture(uScene, vUv).rgb, prev), 1.);
-  }`;
-
-// 仕上げ：ブルーム（にじむ光）・放射光・色収差・ビネット・フィルムの粒・トーンマップ
-export const POST = `#version 300 es
-  precision highp float;
-  in vec2 vUv; out vec4 outc;
-  uniform sampler2D uTex; uniform vec2 uRes; uniform float uTime;
-  uniform float uBloom; uniform float uStreak; uniform float uAb; uniform float uGrain; uniform float uVig;
-  // 場面を飛ばした合図：uSkip は絵を横へ流す強さ（動きを減らす設定では 0）、uMark は早送りの印の濃さ
-  uniform float uSkip; uniform float uMark;
-  // 飛ばせない合図：uBlock は斜線の入った印の濃さ、uShake は絵の左右の揺れ（動きを減らす設定では 0）
-  uniform float uBlock; uniform float uShake;
-  float hash(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
-  // 右向きの三角（左の辺の位置 x0）。座標は、短い辺を 1 とする
-  float arrow(vec2 p, float x0){
-    float k = (p.x - x0)/.055;
-    float aa = 1.5/min(uRes.x, uRes.y);
-    return smoothstep(-aa, aa, .036*(1.-k) - abs(p.y)) * step(0., k) * step(k, 1.);
-  }
-  void main(){
-    vec2 uv = vUv + vec2(uShake, 0.);
-    vec2 d = vUv - .5;
-    if(uSkip > 0.){
-      // 早送り：少し寄りながら、横の帯ごとにずれる
-      uv = .5 + d*(1. - .07*uSkip) + vec2(uShake, 0.);
-      uv.x += (hash(vec2(floor(uv.y*36.), 7.)) - .5) * .06 * uSkip;
-    }
-    vec3 col = vec3(textureLod(uTex, uv + d*uAb, 0.).r, textureLod(uTex, uv, 0.).g, textureLod(uTex, uv - d*uAb, 0.).b);
-    if(uSkip > 0.){
-      // 横に尾を引く（平均するだけで、明るさは増やさない）
-      vec3 smear = vec3(0.);
-      for(int i=1;i<=8;i++) smear += textureLod(uTex, uv + vec2(float(i)/8.*.16*uSkip, 0.), 1.).rgb;
-      col = mix(col, smear/8., .75*uSkip);
-    }
-    vec3 b = textureLod(uTex, uv, 3.).rgb*.30 + textureLod(uTex, uv, 4.).rgb*.30
-           + textureLod(uTex, uv, 5.).rgb*.25 + textureLod(uTex, uv, 6.).rgb*.20;
-    col += b * uBloom;
-    vec3 s = vec3(0.);
-    for(int i=1;i<=10;i++){ float f = float(i)/10.; s += textureLod(uTex, uv - d*f*.45, 1.).rgb * (1.-f); }
-    col += s * uStreak * .075;
-    float vig = smoothstep(1.15, .25, length(d*vec2(1.1,1.)));
-    col *= mix(1.-uVig, 1., vig);
-    col += (hash(uv*uRes + floor(uTime*24.)) - .5) * uGrain;
-    col = col / (1. + col*.35);
-    col = pow(max(col,0.), vec3(1./1.05));
-    if(uMark > 0. || uBlock > 0.){
-      vec2 p = (vUv - .5) * vec2(uRes.x/uRes.y, 1.) / min(uRes.x/uRes.y, 1.);
-      float arrows = arrow(p, -.057) + arrow(p, .002);
-      col = mix(col, vec3(.95), arrows * .7 * uMark);
-      if(uBlock > 0.){
-        // 早送りの印を薄くして、斜線を重ねる（飛ばせない）
-        vec2 q = p - vec2(uShake, 0.);
-        col = mix(col, vec3(.6), (arrow(q, -.057) + arrow(q, .002)) * .75 * uBlock);
-        vec2 slope = normalize(vec2(1., -.85));
-        float aa = 1.5/min(uRes.x, uRes.y);
-        float line = smoothstep(.009 + aa, .009 - aa, abs(dot(q, vec2(-slope.y, slope.x))))
-          * step(abs(dot(q, slope)), .085);
-        col = mix(col, vec3(1., .42, .36), line * uBlock);
-      }
-    }
-    outc = vec4(col, 1.);
   }`;

@@ -1,10 +1,11 @@
 // 範囲の台詞（すべての選択の分かれ方）と選択肢の言葉を、役ごとの声で、macOS の `say` で合成して、
 // apps/web/public/voices/ に置く（生成物。git に入れない）。同じ役・速さ・台詞は同じ id なので、変わっていないものは作り直さない。
 // 使い方（リポジトリのルートで）: bun tools/gen-voices.ts
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Role } from "../packages/story/src/index";
-import { loadScenario, root } from "./scenario";
+import { loadScenario, publicDir } from "./scenario";
 
 /** 試作の合成音声。声の種類は、あとで差し替える（声優・録音）。速さは、声の id に含まれるので story 側が持つ。 */
 const SAY_VOICE: Record<Role, string> = {
@@ -21,12 +22,16 @@ const SAY_VOICE: Record<Role, string> = {
 
 const story = loadScenario();
 
-const dir = join(root, "apps/web/public/voices");
+const dir = publicDir("voices");
 mkdirSync(dir, { recursive: true });
 
-const run = (cmd: string[], id: string) => {
-  const r = Bun.spawnSync(cmd);
-  if (r.exitCode !== 0) throw new Error(`${cmd[0]} に失敗：${id}\n${r.stderr.toString()}`);
+const run = (cmd: string, args: readonly string[], id: string) => {
+  try {
+    execFileSync(cmd, args, { stdio: ["ignore", "ignore", "pipe"] });
+  } catch (e) {
+    const why = e instanceof Error && "stderr" in e && e.stderr ? String(e.stderr) : String(e);
+    throw new Error(`${cmd} に失敗：${id}\n${why}`);
+  }
 };
 
 const manifest: Record<string, { role: Role; text: string; dur: number }> = {};
@@ -35,8 +40,8 @@ for (const { id, role, text, rate } of story.clips()) {
   const wav = join(dir, `${id}.wav`);
   if (!existsSync(wav)) {
     const aiff = join(dir, `${id}.aiff`);
-    run(["say", "-v", SAY_VOICE[role], "-r", String(rate), "-o", aiff, "--", text], id);
-    run(["afconvert", "-f", "WAVE", "-d", "LEI16@24000", "-c", "1", aiff, wav], id);
+    run("say", ["-v", SAY_VOICE[role], "-r", String(rate), "-o", aiff, "--", text], id);
+    run("afconvert", ["-f", "WAVE", "-d", "LEI16@24000", "-c", "1", aiff, wav], id);
     rmSync(aiff);
     made++;
   }

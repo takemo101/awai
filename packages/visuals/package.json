@@ -9,8 +9,5 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"
-  },
-  "devDependencies": {
-    "vite": "^8.4.2"
   }
 }

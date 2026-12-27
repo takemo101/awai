@@ -1,13 +1,6 @@
 import { describe, expect, test } from "vitest";
-import {
-  type CommandRecognizer,
-  type ConformanceCase,
-  quantile,
-  type Recognition,
-  runConformance,
-  sceneOptions,
-} from "../src/index";
-import { commands } from "./fixtures/commands";
+import { type CommandRecognizer, type ConformanceCase, quantile, type Recognition, runConformance } from "../src/index";
+import { commands, sceneOptions } from "./fixtures/commands";
 
 const scene = commands.scenes.find((s) => s.id === "stuck");
 if (!scene) throw new Error("fixture: stuck がない");

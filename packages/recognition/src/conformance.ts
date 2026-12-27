@@ -114,7 +114,7 @@ export async function runConformance(
   return { results, summary: summarize(recognizer.id, results) };
 }
 
-export function summarize(engine: string, results: readonly CaseResult[]): Summary {
+function summarize(engine: string, results: readonly CaseResult[]): Summary {
   const s: Summary = {
     engine,
     inN: 0,

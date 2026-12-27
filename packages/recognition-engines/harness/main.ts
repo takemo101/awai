@@ -5,37 +5,40 @@ import {
   type CommandRecognizer,
   type ConformanceCase,
   type ConformanceReport,
+  RECOGNIZER_SAMPLE_RATE,
   runConformance,
-  sceneOptions,
 } from "@sound-adv/recognition";
-import { commands } from "../../recognition/test/fixtures/commands";
+import { commands, sceneOptions } from "../../recognition/test/fixtures/commands";
 import { createRecognizer, type RecognizerKind } from "../src/index";
 
+// index.html に必ずある要素
 const out = document.getElementById("log") as HTMLElement;
 const log = (s: string) => {
   out.textContent += `\n${s}`;
 };
 
 const q = new URLSearchParams(location.search);
+// 手で叩く確認用の URL。知らない名前は createRecognizer が扱えないので、指定する側が守る
 const kinds = (q.get("engines") ?? "vosk,sherpa").split(",") as RecognizerKind[];
 const voices = (q.get("voices") ?? "v0,v2,v6").split(",");
 const rates = (q.get("rates") ?? "r200").split(",");
 const PAD_SEC = 0.6;
 
 function pad(pcm: Float32Array): Float32Array {
-  const n = Math.round(16000 * PAD_SEC);
+  const n = Math.round(RECOGNIZER_SAMPLE_RATE * PAD_SEC);
   const padded = new Float32Array(pcm.length + 2 * n);
   padded.set(pcm, n);
   return padded;
 }
 
 async function decode(url: string): Promise<Float32Array> {
-  const ctx = new OfflineAudioContext(1, 1, 16000);
+  const ctx = new OfflineAudioContext(1, 1, RECOGNIZER_SAMPLE_RATE);
   return (await ctx.decodeAudioData(await (await fetch(url)).arrayBuffer())).getChannelData(0).slice();
 }
 
 /** クリップの名前（`<場面>.<選択肢>__<声>_<速さ>.wav`）から、ケースを作る。独り言・共通の語は、場面を順に割り当てる。 */
 async function buildCases(): Promise<ConformanceCase[]> {
+  // setup.sh が用意する一覧（ファイル名の配列）
   const manifest = (await (await fetch("/clips/manifest.json")).json()) as string[];
   const files = manifest.filter(
     (f) => voices.some((v) => f.includes(`__${v}_`)) && rates.some((r) => f.includes(`_${r}.`)),

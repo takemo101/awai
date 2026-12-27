@@ -96,32 +96,36 @@ const azimuth = (dx: number, dy: number, facing: number): number => {
   return Math.atan2(Math.sin(r), Math.cos(r));
 };
 
+/** 床・天井との反射による損失率 = c·(-ln(1-α))/(2h)  [1/s]。帯域ごとに、1 回の trace で一度だけ求める */
+function verticalLoss({ vertical }: World): Band3 | undefined {
+  if (!vertical) return undefined;
+  const rate = (a: number) => (SPEED_OF_SOUND * -Math.log(1 - Math.min(a, 0.999))) / (2 * vertical.height);
+  return [rate(vertical.alpha[0]), rate(vertical.alpha[1]), rate(vertical.alpha[2])];
+}
+
+/** 経路の長さに応じた空気吸収と床・天井の損失を掛けて、到来を足す（帯域エネルギーは、到来ごとの確保を避けて数値で渡す） */
 function finalize(
   out: Arrivals,
   pathLen: number,
-  e: Band3,
+  e0: number,
+  e1: number,
+  e2: number,
   az: number,
-  world: World,
+  loss: Band3 | undefined,
   o: TraceOptions,
   specular: boolean,
 ): void {
   const t = pathLen / SPEED_OF_SOUND;
   if (t >= o.maxTime) return;
-  const v = world.vertical;
-  let e0 = e[0],
-    e1 = e[1],
-    e2 = e[2];
   if (o.air) {
     e0 *= Math.exp(-AIR[0] * pathLen);
     e1 *= Math.exp(-AIR[1] * pathLen);
     e2 *= Math.exp(-AIR[2] * pathLen);
   }
-  if (v) {
-    // 床・天井との反射による損失率 = c·(-ln(1-α))/(2h)  [1/s]
-    const k = (a: number) => (SPEED_OF_SOUND * -Math.log(1 - Math.min(a, 0.999))) / (2 * v.height);
-    e0 *= Math.exp(-k(v.alpha[0]) * t);
-    e1 *= Math.exp(-k(v.alpha[1]) * t);
-    e2 *= Math.exp(-k(v.alpha[2]) * t);
+  if (loss) {
+    e0 *= Math.exp(-loss[0] * t);
+    e1 *= Math.exp(-loss[1] * t);
+    e2 *= Math.exp(-loss[2] * t);
   }
   out.push(t, e0, e1, e2, az, specular);
 }
@@ -133,6 +137,7 @@ function imageSourceArrivals(
   py: number,
   facing: number,
   o: TraceOptions,
+  loss: Band3 | undefined,
   out: Arrivals,
 ): void {
   const { walls } = world;
@@ -177,7 +182,7 @@ function imageSourceArrivals(
           for (let b = 0; b < 3; b++) e[b] = e[b]! * (1 - m.alpha[b]!) * (1 - m.scatter);
         }
         const g = o.listenerWidth / (2 * Math.PI * L);
-        finalize(out, L, [e[0]! * g, e[1]! * g, e[2]! * g], v.az, world, o, true);
+        finalize(out, L, e[0]! * g, e[1]! * g, e[2]! * g, v.az, loss, o, true);
       }
     }
     if (depth === o.earlyOrder) return;
@@ -197,22 +202,17 @@ function imageSourceArrivals(
   rec(0);
 }
 
-/**
- * 聞き手位置 (px,py)・向き facing から発した「叩き音」に対する到来列を求める。
- * 初期反射は鏡像法（鏡面成分）、それ以降と拡散成分はレイトレーシング + 拡散雨（Schröder 方式）。
- */
-export function trace(
+/** レイトレーシング + 拡散雨。鏡像法が扱う次数までは、拡散成分だけを足す。 */
+function rayArrivals(
   world: World,
   px: number,
   py: number,
   facing: number,
-  opts: Partial<TraceOptions> = {},
-): Arrivals {
-  const o = { ...tapQuality, ...opts };
-  const out = new Arrivals();
+  o: TraceOptions,
+  loss: Band3 | undefined,
+  out: Arrivals,
+): void {
   const { walls } = world;
-  if (o.earlyOrder > 0) imageSourceArrivals(world, px, py, facing, o, out);
-
   const rnd = mulberry32(o.seed);
   const w = o.listenerWidth;
   const e: Band3 = [0, 0, 0];
@@ -254,7 +254,7 @@ export function trace(
         if (cosphi > 0 && visible(walls, hx + nx * 1e-5, hy + ny * 1e-5, px, py, hit.wall)) {
           const weight = b <= o.earlyOrder ? m.scatter : 1;
           const g = (weight * cosphi * w) / (2 * d);
-          if (g > 0) finalize(out, L + d, [e[0] * g, e[1] * g, e[2] * g], azimuth(-tx, -ty, facing), world, o, false);
+          if (g > 0) finalize(out, L + d, e[0] * g, e[1] * g, e[2] * g, azimuth(-tx, -ty, facing), loss, o, false);
         }
       }
       // 次の方向: 拡散(Lambert)または鏡面
@@ -274,5 +274,23 @@ export function trace(
       last = hit.wall;
     }
   }
+}
+
+/**
+ * 聞き手位置 (px,py)・向き facing から発した「叩き音」に対する到来列を求める。
+ * 初期反射は鏡像法（鏡面成分）、それ以降と拡散成分はレイトレーシング + 拡散雨（Schröder 方式）。
+ */
+export function trace(
+  world: World,
+  px: number,
+  py: number,
+  facing: number,
+  opts: Partial<TraceOptions> = {},
+): Arrivals {
+  const o = { ...tapQuality, ...opts };
+  const out = new Arrivals();
+  const loss = verticalLoss(world);
+  if (o.earlyOrder > 0) imageSourceArrivals(world, px, py, facing, o, loss, out);
+  rayArrivals(world, px, py, facing, o, loss, out);
   return out;
 }

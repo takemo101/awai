@@ -11,7 +11,7 @@ function frame(amp: number, size = FRAME): Float32Array {
 }
 
 function feed(d: UtteranceDetector, frames: Float32Array[]): UtteranceEvent[] {
-  return frames.flatMap((f) => d.push(f));
+  return frames.flatMap((f) => d.push(f) ?? []);
 }
 
 const repeat = (n: number, make: (i: number) => Float32Array): Float32Array[] =>
@@ -39,7 +39,6 @@ describe("UtteranceDetector", () => {
       ...repeat(40, () => frame(0.001)),
     ]);
     expect(events.map((e) => e.type)).toEqual(["start", "discard"]);
-    expect(d.isSpeaking).toBe(false);
   });
 
   test("続く発声は、最大の長さで区切る", () => {
@@ -85,13 +84,12 @@ describe("UtteranceDetector", () => {
 
   test("reset は、発声の途中を捨てる", () => {
     const d = new UtteranceDetector(config);
-    feed(
+    const before = feed(
       d,
       repeat(10, () => frame(0.2)),
     );
-    expect(d.isSpeaking).toBe(true);
+    expect(before.map((e) => e.type)).toEqual(["start"]);
     d.reset();
-    expect(d.isSpeaking).toBe(false);
     expect(
       feed(
         d,

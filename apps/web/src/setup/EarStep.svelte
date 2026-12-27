@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Controller } from "../controller.svelte";
+  import VolumeSlider from "../VolumeSlider.svelte";
   import { canProceed, type Side } from "./flow";
 
   let { app }: { app: Controller } = $props();
@@ -39,7 +40,7 @@
     {/each}
   </div>
   <p id="ear-result" role="status">{message}</p>
-  <label class="volume">音量 <input type="range" id="volume" min="10" max="80" step="5" value={app.volume} oninput={(e) => app.setVolume(Number(e.currentTarget.value))} onchange={() => app.chime()} /></label>
+  <VolumeSlider {app} id="volume" />
   <div class="row">
     <button type="button" class="quiet" onclick={() => app.navigate("back")}>戻る</button>
     <button type="button" class="primary" id="ear-next" disabled={!canProceed(setup)} onclick={() => app.navigate("next")}>{setup.earResult === "wrong" ? "このまま進む" : "次へ"}</button>

@@ -1,6 +1,7 @@
 import type { CardView, Story } from "@sound-adv/story";
 import { createActor, type SnapshotFrom } from "xstate";
-import { createSessionMachine, type MachineContext, type SessionEvent } from "./machine";
+import { createSessionMachine } from "./machine";
+import type { MachineContext, SessionEvent } from "./model";
 import type { AudioPort, VoicePort } from "./ports";
 
 /** 画面が描く状態。画面は購読して表示し、書き換えない。 */
@@ -45,10 +46,9 @@ export interface Session {
   view(): SessionView;
   subscribe(fn: (view: SessionView) => void): () => void;
   on(fn: (event: SessionEvent) => void): () => void;
-  stop(): void;
 }
 
-export interface SessionDeps {
+interface SessionDeps {
   story: Story;
   audio: AudioPort;
   voice: VoicePort | null;
@@ -101,13 +101,8 @@ export function createSession({ story, audio, voice, clock }: SessionDeps): Sess
       return () => sub.unsubscribe();
     },
     on(fn) {
-      const subs = (["line", "lineEnd", "sceneSkipped", "skipBlocked", "log"] as const).map((type) =>
-        actor.on(type, fn),
-      );
-      return () => {
-        for (const sub of subs) sub.unsubscribe();
-      };
+      const sub = actor.on("*", fn);
+      return () => sub.unsubscribe();
     },
-    stop: () => actor.stop(),
   };
 }

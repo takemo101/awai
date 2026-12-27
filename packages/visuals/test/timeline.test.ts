@@ -1,0 +1,19 @@
+import { describe, expect, test } from "vitest";
+import { createTimeline } from "../src/timeline";
+import { TRANSITIONS } from "../src/transition";
+
+describe("画面の時間の状態", () => {
+  test("切り替えの進み具合は 0〜1 に収まる（描画の時刻が、開始より前でも）", () => {
+    const t = createTimeline(false, 0);
+    t.setScene(1, null, 1000);
+    expect(t.at(990).k).toBe(0);
+    expect(t.at(1000 + TRANSITIONS.morph.ms / 2)).toMatchObject({ k: 0.5, from: 0, scene: 1 });
+    expect(t.at(1_000_000)).toMatchObject({ k: 1, from: null, spec: null, scene: 1 });
+  });
+
+  test("動きを減らす設定では、どの切り替えも溶け合わせだけで、場面はすぐに現れきる（N4）", () => {
+    const t = createTimeline(true, 0);
+    t.setScene(6, "dawn", 100);
+    expect(t.at(100)).toMatchObject({ spec: TRANSITIONS.fade, fade: 1 });
+  });
+});

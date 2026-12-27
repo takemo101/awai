@@ -6,7 +6,7 @@
 /** 場面の意味。物語の側が指定する（どう見せるかは、ここ）。 */
 export type Tone = "memory" | "dawn";
 
-interface TransitionSpec {
+export interface TransitionSpec {
   /** BLEND シェーダーの分岐の番号 */
   id: number;
   ms: number;
