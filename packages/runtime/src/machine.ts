@@ -40,6 +40,8 @@ export type SessionEvent =
   | { type: "lineEnd"; role: Extract<Cue, { kind: "line" }>["role"] }
   /** 場面を飛ばした（飛ばすものがないときは出ない） */
   | { type: "sceneSkipped" }
+  /** 選ぶところで飛ばそうとした（選択は飛ばせない） */
+  | { type: "skipBlocked" }
   | { type: "log"; text: string };
 
 export interface MachineContext {
@@ -176,6 +178,8 @@ export function createSessionMachine(story: Story, audio: AudioPort, voice: Voic
       /** 飛ばしたことを、音と画面で分かるようにする */
       skipCue: () => audio.tick("skip"),
       skipped: emit({ type: "sceneSkipped" }),
+      blockedCue: () => audio.tick("blocked"),
+      blocked: emit({ type: "skipBlocked" }),
       logListening: emit(log("listening")),
       /**
        * 場面の残りの台詞と音を飛ばす。場面の始まりの音を止め、飛ばした行の曲の変化は、最後のものだけ当てる
@@ -527,7 +531,10 @@ export function createSessionMachine(story: Story, audio: AudioPort, voice: Voic
                       target: "reading",
                       actions: [assign({ repeatPending: false }), "rereadFrom"],
                     },
-                    on: { REPEAT: { target: "reading", actions: "rereadFrom" } },
+                    on: {
+                      REPEAT: { target: "reading", actions: "rereadFrom" },
+                      SKIP_SCENE: { actions: ["blockedCue", "blocked"] },
+                    },
                     after: {
                       [REREAD_MS]: {
                         guard: ({ context }) => context.rereads < MAX_REREADS,
@@ -600,6 +607,7 @@ export function createSessionMachine(story: Story, audio: AudioPort, voice: Voic
               },
               confirm: {
                 id: "confirm",
+                on: { SKIP_SCENE: { actions: ["blockedCue", "blocked"] } },
                 after: {
                   [CONFIRM_MS]: {
                     target: "lines",

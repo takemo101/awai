@@ -16,7 +16,7 @@ export interface AudioPort {
   /** 効果音を鳴らし、鳴り終わるか、`signal` で止まるまで待つ。 */
   cue(sounds: readonly SoundCue[], signal?: AbortSignal): Promise<void>;
   chime(): void;
-  tick(kind: "heard" | "rejected" | "skip"): void;
+  tick(kind: "heard" | "rejected" | "skip" | "blocked"): void;
 }
 
 export type VoiceEvent =

@@ -498,12 +498,19 @@ describe("場面を飛ばす", () => {
     h.session.skipScene();
     await h.wait(0);
     expect(h.session.view()).toMatchObject({ listening: true, picked: null, confirming: 0 });
-    // 声の窓が開いている間の Tab は、飛ばすものがないので、合図を出さない
-    const cues = () => h.audio.calls.filter((c) => c === "tick:skip").length;
-    const before = cues();
+    // 声の窓が開いている間の Tab は、飛ばせないことを知らせ、何も変えない
+    const count = (name: string) => h.audio.calls.filter((c) => c === name).length;
+    const skips = count("tick:skip");
     await h.wait(3000);
     h.session.skipScene();
-    expect(cues()).toBe(before);
+    expect([count("tick:skip"), count("tick:blocked")]).toEqual([skips, 1]);
+    expect(h.events.filter((e) => e.type === "skipBlocked")).toHaveLength(1);
+    expect(h.session.view()).toMatchObject({ listening: true, picked: null });
+    // 選んだ直後の確認の間も、飛ばせない
+    h.session.choose(1);
+    h.session.skipScene();
+    expect(count("tick:blocked")).toBe(2);
+    expect(h.session.view()).toMatchObject({ picked: 1 });
   });
 
   test("場面の始まりの音を止める（再開で鳴らし直しても、残らない）", async () => {
