@@ -29,4 +29,8 @@ describe("キーの割り当て", () => {
   it.each(["shiftKey", "ctrlKey", "altKey", "metaKey"] as const)("%s つきの Tab は、場面を飛ばさない", (mod) => {
     expect(keyCommand(press("Tab", { [mod]: true }), 2)).toBeNull();
   });
+
+  it.each(["ctrlKey", "altKey", "metaKey"] as const)("%s つきのキーは、選択を決めない", (mod) => {
+    for (const key of ["1", "ArrowLeft", "s"]) expect(keyCommand(press(key, { [mod]: true }), 2)).toBeNull();
+  });
 });

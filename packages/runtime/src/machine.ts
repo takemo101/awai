@@ -132,7 +132,7 @@ export function createSessionMachine(story: Story, audio: AudioPort, voice: Voic
         },
       },
       ended: { id: "ended", type: "final" },
-      failed: { type: "final" },
+      failed: { type: "final", entry: "silenceSound" },
     },
   });
 }

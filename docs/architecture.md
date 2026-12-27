@@ -64,7 +64,7 @@ docs/
 | セッションの段階（場面・台詞・選択肢・聞き取り・一時停止・終わり） | `runtime`（XState のアクター） | 画面は `SessionView` を購読して描く。画面が段階を書き換えない |
 | 選んだ言葉の履歴 | `runtime`（台詞の条件は `story` が判定） | 保存は、まだない |
 | `AudioContext`・音声ノード | `audio` の `Mixer`（作る側は `apps/web` の controller） | 画面の部品は作らない。`runtime` は `AudioPort` で鳴らすだけ |
-| `MediaStream`・認識エンジン | `apps/web` の `voice-access`（開くのは 1 回・閉じるまで持つ）。取り込みの作成と停止は `audio` の `openMic` | `runtime` は `VoicePort` を通して、窓の間だけ聞く |
+| `MediaStream`・認識エンジン | `apps/web` の `voice-access`（同時に開くのは 1 つ。閉じるまで持つ。認識モデルは、ページで 1 回だけ読み込む）。取り込みの作成と停止は `audio` の `openMic` | `runtime` は `VoicePort` を通して、窓の間だけ聞く |
 | IR の先読みキャッシュ | `audio`（計画） | |
 | 語彙・場面の見た目 | `scenarios/<名前>/`（データ） | `loadStory` で一度だけ検査 |
 | 演出に渡す信号 | `apps/web` が `audio` と声の大きさから作り、`visuals` に渡す（読み取り専用） | |

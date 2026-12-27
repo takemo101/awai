@@ -19,7 +19,7 @@ export async function saveRecording(id: string, wav: Uint8Array<ArrayBuffer>): P
   if (!res.ok) throw new Error(`保存できませんでした（${res.status}）`);
 }
 
-/** 応答は見ない（消せなかった分は、次に開いたときの一覧に残る）。 */
 export async function deleteRecording(id: string): Promise<void> {
-  await fetch(`/__rec/${id}`, { method: "DELETE" });
+  const res = await fetch(`/__rec/${id}`, { method: "DELETE" });
+  if (!res.ok) throw new Error(`削除できませんでした（${res.status}）`);
 }

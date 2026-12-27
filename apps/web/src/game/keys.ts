@@ -12,8 +12,10 @@ export function keyCommand(
   choiceCount: number | null,
 ): KeyCommand | null {
   const { key } = e;
-  // Tab は場面を飛ばす。Shift+Tab などは、ボタンへの移動（設定を開くなど）に残す
-  if (key === "Tab") return e.shiftKey || e.ctrlKey || e.altKey || e.metaKey ? null : { type: "skipScene" };
+  // Ctrl・Alt・⌘ の組み合わせは、ブラウザの操作（タブの切り替え・戻る）。選択を決めない
+  if (e.ctrlKey || e.altKey || e.metaKey) return null;
+  // Tab は場面を飛ばす。Shift+Tab は、ボタンへの移動（設定を開くなど）に残す
+  if (key === "Tab") return e.shiftKey ? null : { type: "skipScene" };
   if (key === "t" || key === "T") return { type: "mode" };
   if (key === "s" || key === "S") return { type: "skipLine" };
   if (choiceCount === null) return null;

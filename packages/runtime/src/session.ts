@@ -1,8 +1,9 @@
 import type { CardView, Story } from "@sound-adv/story";
 import { createActor, type SnapshotFrom } from "xstate";
 import { createSessionMachine } from "./machine";
-import type { MachineContext, SessionEvent } from "./model";
+import { type MachineContext, messageOf, type SessionEvent } from "./model";
 import type { AudioPort, VoicePort } from "./ports";
+import { silence } from "./setup";
 
 /** 画面が描く状態。画面は購読して表示し、書き換えない。 */
 export interface SessionView {
@@ -60,8 +61,18 @@ type Snapshot = SnapshotFrom<ReturnType<typeof createSessionMachine>>;
 
 function viewOf(s: Snapshot): SessionView {
   const c: MachineContext = s.context;
-  const paused = s.matches("paused");
-  const phase = s.matches("idle") ? "idle" : s.matches("ended") ? "ended" : s.matches("failed") ? "failed" : "playing";
+  // 機械の中で例外が出たときも、失敗の画面にする（黙って止まらない）
+  const crashed = s.status === "error";
+  const paused = !crashed && s.matches("paused");
+  const phase = crashed
+    ? "failed"
+    : s.matches("idle")
+      ? "idle"
+      : s.matches("ended")
+        ? "ended"
+        : s.matches("failed")
+          ? "failed"
+          : "playing";
   const playing = phase === "playing";
   return {
     phase,
@@ -78,12 +89,25 @@ function viewOf(s: Snapshot): SessionView {
     canSkip: playing && c.activity === "speaking",
     canRepeat: playing && c.activity === "listening",
     card: c.card,
-    error: c.error,
+    error: crashed ? messageOf(s.error) : c.error,
   };
 }
 
 export function createSession({ story, audio, voice, clock }: SessionDeps): Session {
-  const actor = createActor(createSessionMachine(story, audio, voice), clock ? { clock } : {});
+  /** 機械が例外で止まると、呼び出しは片付けられない。鳴っている効果音は、これで止める */
+  const crash = new AbortController();
+  const guarded: AudioPort = {
+    ...audio,
+    cue: (sounds, signal) => audio.cue(sounds, signal ? AbortSignal.any([signal, crash.signal]) : crash.signal),
+  };
+  const actor = createActor(createSessionMachine(story, guarded, voice), clock ? { clock } : {});
+  // 購読の error がないと、XState は例外を外へ投げ直す。ここで受けて、音を止める
+  actor.subscribe({
+    error: () => {
+      crash.abort();
+      silence(audio);
+    },
+  });
   actor.start();
   return {
     start(from = story.start, history = []) {
@@ -97,7 +121,10 @@ export function createSession({ story, audio, voice, clock }: SessionDeps): Sess
     resume: () => actor.send({ type: "RESUME" }),
     view: () => viewOf(actor.getSnapshot()),
     subscribe(fn) {
-      const sub = actor.subscribe((s) => fn(viewOf(s)));
+      const sub = actor.subscribe({
+        next: (s) => fn(viewOf(s)),
+        error: () => fn(viewOf(actor.getSnapshot())),
+      });
       return () => sub.unsubscribe();
     },
     on(fn) {

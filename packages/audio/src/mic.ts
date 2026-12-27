@@ -3,8 +3,12 @@ import { createFanout, FRAME, type FrameSource } from "./frames";
 // postMessage は呼び出しの時点で複製するので、同じバッファへ書き続けてよい（process の中で、自分では確保しない）
 const WORKLET_SRC = `
 class Tap extends AudioWorkletProcessor {
-  constructor() { super(); this.buf = new Float32Array(${FRAME}); this.n = 0; }
+  constructor() {
+    super(); this.buf = new Float32Array(${FRAME}); this.n = 0; this.live = true;
+    this.port.onmessage = () => { this.live = false; };
+  }
   process(inputs) {
+    if (!this.live) return false;
     const ch = inputs[0] && inputs[0][0];
     if (ch) for (let i = 0; i < ch.length; i++) {
       this.buf[this.n++] = ch[i];
@@ -13,7 +17,8 @@ class Tap extends AudioWorkletProcessor {
     return true;
   }
 }
-registerProcessor("tap", Tap);
+// 同じ AudioContext で開き直すと、もう一度読み込まれる。登録は 1 回だけ
+if (!globalThis.tapRegistered) { registerProcessor("tap", Tap); globalThis.tapRegistered = true; }
 `;
 
 /** マイクの許可を求め、取り込みを始める。拒否・無し・失敗は、例外（呼び出し側が、キー選択へ切り替える）。 */
@@ -40,6 +45,9 @@ export async function openMic(ctx: AudioContext): Promise<FrameSource> {
       sampleRate: ctx.sampleRate,
       subscribe: fanout.subscribe,
       async stop() {
+        node.port.onmessage = null;
+        node.port.postMessage("stop");
+        input.disconnect();
         node.disconnect();
         stopTracks();
       },

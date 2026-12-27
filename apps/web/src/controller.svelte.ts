@@ -13,7 +13,7 @@ import { ROUTES } from "./routes";
 import { initialSetup, type SetupEvent, type Side, setupReducer } from "./setup/flow";
 import { loadStreamerStory } from "./story";
 import { synthSpectrum } from "./synth";
-import { createVoiceRig, fakeClipUrls } from "./voice";
+import { createVoiceRig, fakeClipUrls, recognizerLoader } from "./voice";
 import { createVoiceAccess, type VoiceAccess } from "./voice-access";
 import { webgpuUnavailable } from "./webgpu";
 
@@ -108,12 +108,14 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
     }
     const story = loadStreamerStory();
     const mixer = createMixer<Role>(ROUTES);
+    const recognizer = recognizerLoader();
     // async：試験用の声が見つからない例外も、声の準備の失敗として扱う
     const open = async (onReport: (text: string) => void) =>
       createVoiceRig({
         context: mixer.context,
         fakeClipUrls: fakeClipUrls(story, params.fakemic),
         report: onReport,
+        recognizer,
       });
     // 画面効果は、声の読み込みを待たずに出すので、ここで決める
     engine = { story, mixer, voice: createVoiceAccess(params.voice ? open : null, note) };
@@ -256,7 +258,10 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
     },
 
     skipVoice(): void {
-      if (ready) send({ type: "micSkipped" });
+      if (!ready) return;
+      send({ type: "micSkipped" });
+      // 使わないと決めたら、マイクを閉じる（戻って「使う」を押せば、開き直す）
+      engine?.voice.close();
     },
 
     micLevel: (): number => engine?.voice.level() ?? 0,
