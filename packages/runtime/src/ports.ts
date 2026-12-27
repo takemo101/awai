@@ -25,6 +25,8 @@ export interface AudioPort {
 export type VoiceEvent =
   /** 発声が終わった（認識の結果を待たずに、確認音を鳴らす合図。F4） */
   | { type: "heard" }
+  /** 声を受けている（話している・認識している）かが変わった。受けている間は、読み直さない */
+  | { type: "busy"; busy: boolean }
   | { type: "pick"; index: number; text: string }
   | { type: "again"; text: string }
   /** 選択肢でない発声（誤選択より棄却） */

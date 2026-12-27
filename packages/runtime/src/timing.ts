@@ -12,6 +12,11 @@ export const SETTLE_MS = 450;
 /** 答えがないとき、選択肢を読み直すまで（ms）と、自分から読み直す回数の上限。 */
 export const REREAD_MS = 15000;
 export const MAX_REREADS = 3;
+/**
+ * 声を受けている間でも、ここまで待ったら読み直す（ms）。周りの音が続くと「受けている」が切れないため。
+ * 15 秒の時点で話していた答えは、切らない長さ（発声は最長 4 秒、認識の時間切れは 15 秒）。
+ */
+export const REREAD_LIMIT_MS = REREAD_MS + 20000;
 /** 選んだ言葉を見せる時間（ms）。 */
 export const CONFIRM_MS = 1100;
 

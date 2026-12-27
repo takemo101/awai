@@ -33,7 +33,7 @@ function fakeSource() {
     push(0.2, 640);
     push(0, 800);
   };
-  return { source, utter };
+  return { source, push, utter };
 }
 
 /** 認識の結果を、テストが後から渡す。 */
@@ -79,8 +79,26 @@ describe("声の窓", () => {
       await flush();
       h.engine.calls.at(-1)?.(choice);
       await flush();
-      expect(h.events).toMatchObject([{ type: "heard" }, expected]);
+      expect(h.events.filter((e) => e.type !== "busy")).toMatchObject([{ type: "heard" }, expected]);
     }
+  });
+
+  test("話し始めから認識の結果が出るまでを、ひと続きの「受けている」として知らせる", async () => {
+    const h = open();
+    const busy = () => h.events.flatMap((e) => (e.type === "busy" ? [e.busy] : []));
+    h.mic.push(0, 320);
+    h.mic.push(0.2, 320);
+    expect(busy()).toEqual([true]);
+    h.mic.push(0, 800);
+    await flush();
+    expect(busy()).toEqual([true]);
+    h.engine.calls[0]?.(null);
+    await flush();
+    expect(busy()).toEqual([true, false]);
+    // 短すぎる音（咳）は、受け終わりだけを知らせる
+    h.mic.push(0.2, 64);
+    h.mic.push(0, 800);
+    expect(busy()).toEqual([true, false, true, false]);
   });
 
   test("認識の途中の発声は、捨てる", async () => {
@@ -99,7 +117,7 @@ describe("声の窓", () => {
     h.close();
     h.engine.calls[0]?.("c0");
     await flush();
-    expect(h.events).toEqual([{ type: "heard" }]);
+    expect(h.events.filter((e) => e.type !== "busy")).toEqual([{ type: "heard" }]);
   });
 
   test("知らない id を返す認識は、失敗として知らせる（どれかを選んだことにしない）", async () => {
@@ -108,6 +126,6 @@ describe("声の窓", () => {
     await flush();
     h.engine.calls[0]?.("c9");
     await flush();
-    expect(h.events.at(-1)).toMatchObject({ type: "error" });
+    expect(h.events.filter((e) => e.type !== "busy").at(-1)).toMatchObject({ type: "error" });
   });
 });

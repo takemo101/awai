@@ -202,9 +202,11 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
       if (!engine) return;
       const mounted = mount(canvas, signals(engine), { reducedMotion });
       visual = mounted;
-      mounted?.onFrameStats((ms) => {
-        hud = `フレーム ${ms.toFixed(1)} ms`;
-      });
+      // 描画の時間の表示は、開発用
+      if (params.debug)
+        mounted?.onFrameStats((ms) => {
+          hud = `フレーム ${ms.toFixed(1)} ms`;
+        });
       if (params.scenePreview)
         Object.assign(window, {
           __stageScene: (n: number, tone: SceneTone | null = null) => visual?.setScene(n, tone),

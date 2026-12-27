@@ -107,6 +107,23 @@ export function createRenderer(
     for (const t of Object.values(targets)) freeTarget(gl, t);
   };
 
+  /** 直前のコマの仕上げの強さ。割り込んだ切り替えは、ここから移る */
+  let shown = { decay: 0, bloom: 0, streak: 0, ab: 0 };
+  let heldLook = shown;
+  /** `targets.from` に固定してある絵の番号（0 なら、固定していない） */
+  let captured = 0;
+  let requested = 0;
+  /** 描画先を作ったあとに、場面を描いたか（描く前の黒い絵は、固定しない） */
+  let drawn = false;
+
+  /** いま出ている場面の絵（直前のコマ）を、切り替えの元として固定する */
+  const hold = () => {
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, targets.scene.fbo);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, targets.from.fbo);
+    gl.blitFramebuffer(0, 0, rtW, rtH, 0, 0, rtW, rtH, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    heldLook = shown;
+  };
+
   const drawScene = (target: Target, id: number, ring: number, fade: number, f: ReactiveFrame, time: number) => {
     gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
     gl.useProgram(progScene);
@@ -132,7 +149,7 @@ export function createRenderer(
 
   /** 前と次の場面を別々に描いて、重ねる */
   const drawTransition = (
-    { scene, fade, k }: Readonly<Moment>,
+    { scene, fade, k, held }: Readonly<Moment>,
     fromScene: number,
     spec: TransitionSpec,
     from: Look,
@@ -140,10 +157,11 @@ export function createRenderer(
     f: ReactiveFrame,
     time: number,
   ) => {
-    // 輪をつなぐ見せ方では、前後の場面を、同じ半径の輪で描く
-    const join = spec.joinRing && from.ring > 0 && to.ring > 0;
+    const frozen = held !== 0 && captured === held;
+    // 輪をつなぐ見せ方では、前後の場面を、同じ半径の輪で描く（固定した絵の輪は、動かせない）
+    const join = !frozen && spec.joinRing && from.ring > 0 && to.ring > 0;
     const ring = mix(from.ring, to.ring, k * k * (3 - 2 * k));
-    drawScene(targets.from, fromScene, join ? ring : from.ring, 1, f, time);
+    if (!frozen) drawScene(targets.from, fromScene, join ? ring : from.ring, 1, f, time);
     drawScene(targets.to, scene, join ? ring : to.ring, fade, f, time);
     gl.bindFramebuffer(gl.FRAMEBUFFER, targets.scene.fbo);
     gl.useProgram(progBlend);
@@ -159,17 +177,27 @@ export function createRenderer(
     const { scene, fade, k, spec } = moment;
     const to = lookOf(scene);
     const from = moment.from === null ? to : lookOf(moment.from);
+    if (moment.held !== requested) {
+      requested = moment.held;
+      if (requested !== 0 && drawn) {
+        hold();
+        captured = requested;
+      }
+    }
+    const start = moment.held !== 0 && captured === moment.held ? heldLook : from;
 
     // 1) 場面（切り替えの間は、前と次を描いて、重ねる）
     gl.viewport(0, 0, rtW, rtH);
     if (moment.from === null || !spec) drawScene(targets.scene, scene, to.ring, fade, f, time);
     else drawTransition(moment, moment.from, spec, from, to, f, time);
+    drawn = true;
 
     // 仕上げの強さも、前から次へなめらかに移す（動きを減らす設定：尾・放射光・ずれなし）
-    const decay = reducedMotion ? 0 : mix(from.decay, to.decay, k);
-    const bloom = reducedMotion ? UNKNOWN.bloom : mix(from.bloom, to.bloom, k);
-    const streak = reducedMotion ? 0 : mix(from.streak, to.streak, k);
-    const ab = reducedMotion ? 0 : mix(from.ab, to.ab, k);
+    const decay = reducedMotion ? 0 : mix(start.decay, to.decay, k);
+    const bloom = reducedMotion ? UNKNOWN.bloom : mix(start.bloom, to.bloom, k);
+    const streak = reducedMotion ? 0 : mix(start.streak, to.streak, k);
+    const ab = reducedMotion ? 0 : mix(start.ab, to.ab, k);
+    shown = { decay, bloom, streak, ab };
 
     // 2) 光の尾：前のフレームを、少し広げて回して薄めて、いまの場面と重ねる
     const { feedRead: read, feedWrite: write } = targets;
@@ -214,6 +242,9 @@ export function createRenderer(
       rtH = h;
       freeTargets();
       targets = createTargets();
+      // 固定した絵は消えるので、前の場面を描き直す
+      captured = 0;
+      drawn = false;
     },
     draw,
     dispose() {

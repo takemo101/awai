@@ -21,7 +21,7 @@ WebGPU が使えるブラウザ（Chrome・Edge の最近の版）と、ヘッ�
 
 ## 確認用の URL
 
-- `?from=<カード id>&chosen=react=人違い,recall=思い出す`：途中から始める（`chosen` は、それまでの選択を `カード=選択肢` で）。`?debug=1` でカードへのリンク。
+- `?from=<カード id>&chosen=react=人違い,recall=思い出す`：途中から始める（`chosen` は、それまでの選択を `カード=選択肢` で）。`?debug=1` でカードへのリンクと、描画の時間（フレーム ms）の表示。
 - `?voice=0`（声を使わない）・`?fakemic=人違い,思い出す`（マイクの代わりに合成音を、選択ごとに 1 語）・`?rec=0`（収録した声を使わない）。
 - `?scene=1&synth=1`：合成のスペクトルで、画面の場面を `__stageScene(0〜9)` で見る。
 - 進行の記録は `window.__stageLog`。
