@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { fromTranscriber, sceneOptions, type Transcriber } from "../src/index";
-import { commands } from "./fixtures/commands";
+import { fromTranscriber, type Transcriber } from "../src/index";
+import { commands, sceneOptions } from "./fixtures/commands";
 
 const scene = commands.scenes.find((s) => s.id === "branch");
 if (!scene) throw new Error("fixture: branch がない");

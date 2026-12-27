@@ -1,3 +1,4 @@
+import type { Band3 } from "./materials";
 import type { StereoIR } from "./render";
 import type { Arrivals } from "./trace";
 
@@ -11,7 +12,7 @@ export interface IRMetrics {
   /** 最初の鏡面エコーの到来時刻 [ms]（無ければ NaN） */
   firstEchoMs: number;
   /** 帯域別（低/中/高）の RT60 [s]。到来エネルギーのヒストグラムから求める。高/低の比が「音の暗さ（素材）」の手がかり */
-  rtBands: [number, number, number];
+  rtBands: Band3;
 }
 
 /** Schroeder 後方積分による減衰曲線 [dB]（先頭=0dB） */
@@ -58,14 +59,15 @@ function slopeTime(curve: Float64Array, sr: number, hi: number, lo: number): num
   return -60 / slope;
 }
 
-export function monoEnergy(ir: StereoIR): Float32Array {
+/** 左右の RMS をとった、モノラルの振幅 */
+function monoAmplitude(ir: StereoIR): Float32Array {
   const m = new Float32Array(ir.L.length);
   for (let i = 0; i < m.length; i++) m[i] = Math.sqrt((ir.L[i]! ** 2 + ir.R[i]! ** 2) / 2);
   return m;
 }
 
 export function metrics(ir: StereoIR, arr: Arrivals): IRMetrics {
-  const m = monoEnergy(ir);
+  const m = monoAmplitude(ir);
   const sr = ir.sampleRate;
   const curve = schroeder(m);
   const rt60 = slopeTime(curve, sr, -5, -25);
@@ -84,7 +86,7 @@ export function metrics(ir: StereoIR, arr: Arrivals): IRMetrics {
 }
 
 /** 到来の帯域エネルギーを 2ms ビンに積み、帯域ごとに Schroeder 積分で RT60 を求める */
-export function rtBands(arr: Arrivals): [number, number, number] {
+export function rtBands(arr: Arrivals): Band3 {
   const binSr = 500; // 2ms
   let tmax = 0;
   for (let i = 0; i < arr.n; i++) tmax = Math.max(tmax, arr.t[i]!);

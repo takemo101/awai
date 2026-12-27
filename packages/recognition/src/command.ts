@@ -9,20 +9,3 @@ export interface Option {
   /** グラマー方式でないエンジンの出力を照合するための、表記ゆれ・言い換え */
   aliases: readonly string[];
 }
-
-export interface Scene {
-  id: string;
-  title: string;
-  options: readonly Option[];
-}
-
-export interface CommandSet {
-  /** 全場面共通（取り消しなど） */
-  global: readonly Option[];
-  scenes: readonly Scene[];
-  /** 選択肢でない独り言（棄却されるべき発話）の例 */
-  distractors: readonly string[];
-}
-
-/** 場面で受け付ける選択肢（場面固有 + 全場面共通）。 */
-export const sceneOptions = (set: CommandSet, scene: Scene): Option[] => [...scene.options, ...set.global];

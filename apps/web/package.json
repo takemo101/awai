@@ -13,7 +13,6 @@
   "dependencies": {
     "svelte": "^5.60.2",
     "@sound-adv/audio": "workspace:*",
-    "@sound-adv/recognition": "workspace:*",
     "@sound-adv/recognition-engines": "workspace:*",
     "@sound-adv/runtime": "workspace:*",
     "@sound-adv/story": "workspace:*",

@@ -1,5 +1,22 @@
 // スパイク A の `commands.json`（合成音の評価に使った語彙）。契約・照合のテストの入力。
-import type { CommandSet } from "../../src/index";
+import type { Option } from "../../src/index";
+
+export interface Scene {
+  id: string;
+  title: string;
+  options: readonly Option[];
+}
+
+export interface CommandSet {
+  /** 全場面共通（取り消しなど） */
+  global: readonly Option[];
+  scenes: readonly Scene[];
+  /** 選択肢でない独り言（棄却されるべき発話）の例 */
+  distractors: readonly string[];
+}
+
+/** 場面で受け付ける選択肢（場面固有 + 全場面共通）。 */
+export const sceneOptions = (set: CommandSet, scene: Scene): Option[] => [...scene.options, ...set.global];
 
 export const commands: CommandSet = {
   global: [

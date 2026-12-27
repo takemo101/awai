@@ -5,22 +5,23 @@ export function rms(frame: Float32Array): number {
   return frame.length === 0 ? 0 : Math.sqrt(sum / frame.length);
 }
 
+/** しきい値の下限（RMS） */
+const MIN_THRESHOLD = 0.012;
+/** 発声の終わりと見なす無音の長さ（ms） */
+const HANG_MS = 500;
+/** 発声の開始の前から含める長さ（ms。語頭の欠け対策） */
+const PREROLL_MS = 300;
+/** 発声と見なすために必要な、声のある長さ（ms）。これより短い音（咳・クリック）は捨てる */
+const MIN_VOICED_MS = 120;
+/** 開始と見なすために、しきい値を超え続ける長さ（ms） */
+const ONSET_MS = 40;
+
 export interface UtteranceConfig {
   sampleRate: number;
   /** 無音のときの RMS（ノイズフロア）。しきい値は、この 4 倍（下限つき） */
   noiseFloor: number;
-  /** しきい値の下限 */
-  minThreshold?: number;
-  /** 発声の終わりと見なす無音の長さ（ms） */
-  hangMs?: number;
   /** 1 発話の最大の長さ（ms）。超えたら、そこで区切る */
   maxUtteranceMs?: number;
-  /** 発声の開始の前から含める長さ（ms。語頭の欠け対策） */
-  prerollMs?: number;
-  /** 発声と見なすために必要な、声のある長さ（ms）。これより短い音（咳・クリック）は捨てる */
-  minVoicedMs?: number;
-  /** 開始と見なすために、しきい値を超え続ける長さ（ms） */
-  onsetMs?: number;
 }
 
 export type UtteranceEvent =
@@ -39,7 +40,8 @@ const ms = (frame: Float32Array, sampleRate: number): number => (frame.length / 
  */
 export class UtteranceDetector {
   readonly threshold: number;
-  private readonly cfg: Required<Omit<UtteranceConfig, "noiseFloor" | "minThreshold">>;
+  private readonly sampleRate: number;
+  private readonly maxUtteranceMs: number;
   private ring: Float32Array[] = [];
   private ringMs = 0;
   private utter: Float32Array[] = [];
@@ -50,19 +52,9 @@ export class UtteranceDetector {
   private voicedMs = 0;
 
   constructor(config: UtteranceConfig) {
-    this.threshold = Math.max(config.minThreshold ?? 0.012, config.noiseFloor * 4);
-    this.cfg = {
-      sampleRate: config.sampleRate,
-      hangMs: config.hangMs ?? 500,
-      maxUtteranceMs: config.maxUtteranceMs ?? 4000,
-      prerollMs: config.prerollMs ?? 300,
-      minVoicedMs: config.minVoicedMs ?? 120,
-      onsetMs: config.onsetMs ?? 40,
-    };
-  }
-
-  get isSpeaking(): boolean {
-    return this.speaking;
+    this.threshold = Math.max(MIN_THRESHOLD, config.noiseFloor * 4);
+    this.sampleRate = config.sampleRate;
+    this.maxUtteranceMs = config.maxUtteranceMs ?? 4000;
   }
 
   /** 発声の途中を捨てて、待ちに戻す。 */
@@ -77,25 +69,25 @@ export class UtteranceDetector {
     this.voicedMs = 0;
   }
 
-  /** フレームを 1 つ受け取り、起きた出来事を返す（ほとんどは空）。 */
-  push(frame: Float32Array): UtteranceEvent[] {
-    const dur = ms(frame, this.cfg.sampleRate);
+  /** フレームを 1 つ受け取り、起きた出来事を返す（ほとんどは null）。 */
+  push(frame: Float32Array): UtteranceEvent | null {
+    const dur = ms(frame, this.sampleRate);
     const level = rms(frame);
     if (!this.speaking) return this.waiting(frame, dur, level);
     return this.inSpeech(frame, dur, level);
   }
 
-  private waiting(frame: Float32Array, dur: number, level: number): UtteranceEvent[] {
+  private waiting(frame: Float32Array, dur: number, level: number): UtteranceEvent | null {
     this.ring.push(frame);
     this.ringMs += dur;
     // 語頭の余白（preroll）は、開始と見なした区間（onset）の前から数える
-    const keepMs = this.cfg.prerollMs + this.cfg.onsetMs;
-    while (this.ring.length > 1 && this.ringMs - ms(this.ring[0] ?? frame, this.cfg.sampleRate) >= keepMs) {
+    const keepMs = PREROLL_MS + ONSET_MS;
+    while (this.ring.length > 1 && this.ringMs - ms(this.ring[0] ?? frame, this.sampleRate) >= keepMs) {
       const first = this.ring.shift();
-      if (first) this.ringMs -= ms(first, this.cfg.sampleRate);
+      if (first) this.ringMs -= ms(first, this.sampleRate);
     }
     this.loudMs = level > this.threshold ? this.loudMs + dur : 0;
-    if (this.loudMs < this.cfg.onsetMs) return [];
+    if (this.loudMs < ONSET_MS) return null;
     this.speaking = true;
     this.utter = [...this.ring];
     this.utterMs = this.ringMs;
@@ -103,10 +95,10 @@ export class UtteranceDetector {
     this.quietMs = 0;
     this.ring = [];
     this.ringMs = 0;
-    return [{ type: "start" }];
+    return { type: "start" };
   }
 
-  private inSpeech(frame: Float32Array, dur: number, level: number): UtteranceEvent[] {
+  private inSpeech(frame: Float32Array, dur: number, level: number): UtteranceEvent | null {
     this.utter.push(frame);
     this.utterMs += dur;
     if (level > this.threshold * 0.7) {
@@ -115,8 +107,8 @@ export class UtteranceDetector {
     } else {
       this.quietMs += dur;
     }
-    if (this.quietMs < this.cfg.hangMs && this.utterMs < this.cfg.maxUtteranceMs) return [];
-    const enough = this.voicedMs >= this.cfg.minVoicedMs;
+    if (this.quietMs < HANG_MS && this.utterMs < this.maxUtteranceMs) return null;
+    const enough = this.voicedMs >= MIN_VOICED_MS;
     const total = this.utter.reduce((n, f) => n + f.length, 0);
     const pcm = new Float32Array(total);
     let at = 0;
@@ -125,6 +117,6 @@ export class UtteranceDetector {
       at += f.length;
     }
     this.reset();
-    return enough ? [{ type: "utterance", pcm, sampleRate: this.cfg.sampleRate }] : [{ type: "discard" }];
+    return enough ? { type: "utterance", pcm, sampleRate: this.sampleRate } : { type: "discard" };
   }
 }

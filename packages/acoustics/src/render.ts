@@ -1,5 +1,5 @@
 import { mulberry32 } from "./rng";
-import type { Arrivals } from "./trace";
+import { type Arrivals, SPEED_OF_SOUND } from "./trace";
 
 export const SAMPLE_RATE = 48000;
 /** 帯域の分割周波数 [Hz] */
@@ -7,7 +7,6 @@ const SPLIT = [500, 2000] as const;
 /** 帯域ごとの左右レベル差の強さ（頭部陰影の近似。高域ほど大きい） */
 const ILD_K = [0.15, 0.45, 0.8] as const;
 const HEAD_RADIUS = 0.0875;
-const C = 343;
 /** 基準ゲイン: 5m の完全反射壁からの鏡面エコーが振幅 ~0.5 になる */
 export const REF_GAIN = 4;
 
@@ -28,9 +27,10 @@ function lowpass(x: Float32Array, fc: number, sr: number): Float32Array {
     a0 = 1 + alpha,
     a1 = -2 * cos,
     a2 = 1 - alpha;
-  let y = x;
+  // 2 段目は、1 段目の出力に上書きする（各標本は、読んでから書く）
+  const out = new Float32Array(x.length);
   for (let pass = 0; pass < 2; pass++) {
-    const out = new Float32Array(y.length);
+    const y = pass === 0 ? x : out;
     let x1 = 0,
       x2 = 0,
       y1 = 0,
@@ -44,9 +44,8 @@ function lowpass(x: Float32Array, fc: number, sr: number): Float32Array {
       y1 = yi;
       out[i] = yi;
     }
-    y = out;
   }
-  return y;
+  return out;
 }
 
 /** 低・中・高の帯域信号を、それぞれの帯域に帯域制限して合成する */
@@ -78,7 +77,7 @@ export function renderIR(
   const es = [arr.e0, arr.e1, arr.e2];
   for (let i = 0; i < arr.n; i++) {
     const s = Math.sin(arr.az[i]!);
-    const itd = (HEAD_RADIUS / C) * (Math.asin(s) + s);
+    const itd = (HEAD_RADIUS / SPEED_OF_SOUND) * (Math.asin(s) + s);
     // 右が正: 右耳が先
     const tR = arr.t[i]! - itd / 2,
       tL = arr.t[i]! + itd / 2;

@@ -1,6 +1,9 @@
 import type { Option } from "./command";
 import { matchOption } from "./match";
 
+/** 認識器に渡す PCM の標本化周波数 [Hz]（`CommandRecognizer` の契約） */
+export const RECOGNIZER_SAMPLE_RATE = 16000;
+
 export interface Recognition {
   /** エンジンの生テキスト（グラマー方式なら選択された語、自由文方式なら書き起こし） */
   text: string;

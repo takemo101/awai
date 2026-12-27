@@ -43,6 +43,17 @@ export class Reactive {
   private slow = 0;
   private lastOnset = -1e9;
   private last = -1;
+  /** update の作業用と返り値。毎フレーム作り直さない */
+  private readonly raw = new Float32Array(BINS);
+  private readonly frame: ReactiveFrame = {
+    bins: this.bins,
+    level: FLOOR,
+    bass: 0,
+    mid: 0,
+    treble: 0,
+    pulse: 0,
+    triggered: false,
+  };
 
   constructor(opts: ReactiveOptions) {
     // 声の帯域（90 Hz〜7 kHz）を、対数で BINS 個に割る。edges[i]〜edges[i+1] が、i 番目の周波数の番号
@@ -61,11 +72,12 @@ export class Reactive {
    * @param spectrum AnalyserNode.getByteFrequencyData の値（0〜255）
    * @param player  自分のマイクの声の大きさ（RMS。聞いている間だけ。なければ 0）
    * @param nowMs   時刻（ms）
+   * @returns 1 個を使い回す。次の update まで有効
    */
   update(spectrum: ArrayLike<number>, player: number, nowMs: number): ReactiveFrame {
     const dt = this.last < 0 ? 16 : Math.min(100, Math.max(1, nowMs - this.last));
     this.last = nowMs;
-    const raw = new Float32Array(BINS);
+    const raw = this.raw;
     let sum = 0;
     for (let i = 0; i < BINS; i++) {
       let m = 0;
@@ -88,15 +100,10 @@ export class Reactive {
       const cur = at(this.bins, i);
       this.bins[i] = cur + (target - cur) * (target > cur ? tAtk : tRel);
     }
-    const band = (a: number, b: number) => {
-      let s = 0;
-      for (let i = a; i < b; i++) s += at(this.bins, i);
-      return s / (b - a);
-    };
     const third = Math.floor(BINS / 3);
-    this.bass = band(0, third);
-    this.mid = band(third, 2 * third);
-    this.treble = band(2 * third, BINS);
+    this.bass = this.band(0, third);
+    this.mid = this.band(third, 2 * third);
+    this.treble = this.band(2 * third, BINS);
     const energy = Math.min(1, (sum / BINS) * 2.2 + playerBoost * 0.6);
     this.level += (energy - this.level) * (energy > this.level ? tAtk : ease(dt, 600));
 
@@ -115,14 +122,20 @@ export class Reactive {
     const cap = dt / 160;
     this.pulse += Math.max(-cap, Math.min(cap, step));
 
-    return {
-      bins: this.bins,
-      level: Math.max(FLOOR, this.level),
-      bass: this.bass,
-      mid: this.mid,
-      treble: this.treble,
-      pulse: this.pulse,
-      triggered,
-    };
+    const frame = this.frame;
+    frame.level = Math.max(FLOOR, this.level);
+    frame.bass = this.bass;
+    frame.mid = this.mid;
+    frame.treble = this.treble;
+    frame.pulse = this.pulse;
+    frame.triggered = triggered;
+    return frame;
+  }
+
+  /** bins の a〜b−1 の平均 */
+  private band(a: number, b: number): number {
+    let s = 0;
+    for (let i = a; i < b; i++) s += at(this.bins, i);
+    return s / (b - a);
   }
 }

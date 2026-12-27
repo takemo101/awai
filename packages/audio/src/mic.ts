@@ -1,12 +1,6 @@
-/** 1024 標本ごとのフレームの供給元。マイクか、試験用の音。 */
-export interface FrameSource {
-  readonly sampleRate: number;
-  subscribe(handler: (frame: Float32Array) => void): () => void;
-  stop(): Promise<void>;
-}
+import { createFanout, FRAME, type FrameSource } from "./frames";
 
-const FRAME = 1024;
-
+// postMessage は呼び出しの時点で複製するので、同じバッファへ書き続けてよい（process の中で、自分では確保しない）
 const WORKLET_SRC = `
 class Tap extends AudioWorkletProcessor {
   constructor() { super(); this.buf = new Float32Array(${FRAME}); this.n = 0; }
@@ -14,29 +8,13 @@ class Tap extends AudioWorkletProcessor {
     const ch = inputs[0] && inputs[0][0];
     if (ch) for (let i = 0; i < ch.length; i++) {
       this.buf[this.n++] = ch[i];
-      if (this.n === this.buf.length) { this.port.postMessage(this.buf.slice(0)); this.n = 0; }
+      if (this.n === this.buf.length) { this.port.postMessage(this.buf); this.n = 0; }
     }
     return true;
   }
 }
 registerProcessor("tap", Tap);
 `;
-
-/** フレームの購読者をまとめる。 */
-function createFanout() {
-  const handlers = new Set<(frame: Float32Array) => void>();
-  return {
-    emit(frame: Float32Array): void {
-      for (const h of handlers) h(frame);
-    },
-    subscribe(handler: (frame: Float32Array) => void): () => void {
-      handlers.add(handler);
-      return () => {
-        handlers.delete(handler);
-      };
-    },
-  };
-}
 
 /** マイクの許可を求め、取り込みを始める。拒否・無し・失敗は、例外（呼び出し側が、キー選択へ切り替える）。 */
 export async function openMic(ctx: AudioContext): Promise<FrameSource> {
@@ -70,42 +48,4 @@ export async function openMic(ctx: AudioContext): Promise<FrameSource> {
     stopTracks();
     throw e;
   }
-}
-
-/**
- * 試験用：決まった音を、実時間で、フレームにして流す（マイクの代わり。`?fakemic=` で使う）。
- * `play(i)` で、i 番目の音を、1 回だけ流す。何も流さない間は、無音のフレームを流す。
- */
-export function clipSource(
-  sampleRate: number,
-  clips: readonly Float32Array[],
-): FrameSource & { play(i: number): void } {
-  const fanout = createFanout();
-  const queue: Float32Array[] = [];
-  const frameMs = (FRAME / sampleRate) * 1000;
-  let next = performance.now();
-  const timer = setInterval(() => {
-    // 時計に追いつくまで、フレームを流す（タイマーの遅れで、実時間より遅くならない）
-    while (next <= performance.now()) {
-      next += frameMs;
-      fanout.emit(queue.shift() ?? new Float32Array(FRAME));
-    }
-  }, 10);
-
-  return {
-    sampleRate,
-    subscribe: fanout.subscribe,
-    play(i) {
-      const clip = clips[i];
-      if (!clip) throw new Error(`試験用の音がない：${i}`);
-      for (let at = 0; at < clip.length; at += FRAME) {
-        const f = new Float32Array(FRAME);
-        f.set(clip.subarray(at, at + FRAME));
-        queue.push(f);
-      }
-    },
-    async stop() {
-      clearInterval(timer);
-    },
-  };
 }

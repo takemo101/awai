@@ -1,5 +1,5 @@
-import type { Transcriber } from "@sound-adv/recognition";
-import { withTimeout } from "./timeout";
+import { RECOGNIZER_SAMPLE_RATE, type Transcriber } from "@sound-adv/recognition";
+import { loadTimeoutMessage, withTimeout } from "./timeout";
 
 interface WasmStream {
   acceptWaveform(sampleRate: number, samples: Float32Array): void;
@@ -51,6 +51,7 @@ export class SherpaSenseVoice implements Transcriber {
   constructor(private readonly baseUrl: string) {}
 
   async load(onStatus: (status: string) => void): Promise<void> {
+    // 公式の JS が登録するグローバルには型がないので、この形だと宣言する
     const w = globalThis as unknown as SherpaGlobals;
     if (w.__sherpaRec) {
       this.rec = w.__sherpaRec;
@@ -84,8 +85,9 @@ export class SherpaSenseVoice implements Transcriber {
         await ready;
       })(),
       LOAD_TIMEOUT_MS,
-      "sherpa-onnx の読み込み",
+      loadTimeoutMessage("sherpa-onnx の読み込み", LOAD_TIMEOUT_MS),
     );
+    // グローバルの値は unknown。公式の JS が、このキーに認識器のコンストラクタを登録する
     const Ctor = w[Symbol.for("sherpaOnnx.OfflineRecognizer")] as WasmRecognizerCtor | undefined;
     if (!Ctor) throw new Error("sherpa-onnx: OfflineRecognizer が登録されていない（配布物の版が違う可能性）");
     this.rec = w.__sherpaRec = new Ctor(
@@ -107,7 +109,7 @@ export class SherpaSenseVoice implements Transcriber {
     const t0 = performance.now();
     const stream = rec.createStream();
     try {
-      stream.acceptWaveform(16000, pcm);
+      stream.acceptWaveform(RECOGNIZER_SAMPLE_RATE, pcm);
       rec.decode(stream);
       return { text: rec.getResult(stream).text, ms: performance.now() - t0 };
     } finally {

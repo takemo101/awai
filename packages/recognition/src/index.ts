@@ -1,4 +1,4 @@
-export { type CommandSet, type Option, type Scene, sceneOptions } from "./command";
+export type { Option } from "./command";
 export {
   type CaseResult,
   type ConformanceCase,
@@ -8,7 +8,12 @@ export {
   quantile,
   runConformance,
   type Summary,
-  summarize,
 } from "./conformance";
-export { matchOption, normalize, surfaceForms } from "./match";
-export { type CommandRecognizer, fromTranscriber, type Recognition, type Transcriber } from "./recognizer";
+export { matchOption, normalize } from "./match";
+export {
+  type CommandRecognizer,
+  fromTranscriber,
+  RECOGNIZER_SAMPLE_RATE,
+  type Recognition,
+  type Transcriber,
+} from "./recognizer";

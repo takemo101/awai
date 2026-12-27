@@ -184,9 +184,6 @@ importers:
       '@sound-adv/audio':
         specifier: workspace:*
         version: link:../../packages/audio
-      '@sound-adv/recognition':
-        specifier: workspace:*
-        version: link:../../packages/recognition
       '@sound-adv/recognition-engines':
         specifier: workspace:*
         version: link:../../packages/recognition-engines
@@ -218,11 +215,7 @@ importers:
 
   packages/acoustics: {}
 
-  packages/audio:
-    devDependencies:
-      vite:
-        specifier: ^8.4.2
-        version: 8.4.2(@types/node@26.6.12)
+  packages/audio: {}
 
   packages/recognition: {}
 
@@ -263,11 +256,7 @@ importers:
 
   packages/story: {}
 
-  packages/visuals:
-    devDependencies:
-      vite:
-        specifier: ^8.4.2
-        version: 8.4.2(@types/node@26.6.12)
+  packages/visuals: {}
 
 packages:
 

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { matchOption, normalize, type Option, sceneOptions } from "../src/index";
-import { commands } from "./fixtures/commands";
+import { matchOption, normalize, type Option } from "../src/index";
+import { commands, sceneOptions } from "./fixtures/commands";
 
 const opt = (id: string, spoken: string, aliases: string[] = []): Option => ({
   id,

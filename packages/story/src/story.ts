@@ -3,6 +3,7 @@ import { choiceKey, parseScript, type Role, type ScriptCue, splitAtChoice } from
 import {
   type AmbienceLayer,
   type CardSounds,
+  fail,
   type Music,
   type MusicChange,
   parseFlow,
@@ -10,6 +11,7 @@ import {
   parseStage,
   parseVocabulary,
   type SoundCue,
+  type StageCard,
   type Tone,
   type VoiceForms,
 } from "./source";
@@ -114,12 +116,62 @@ const toCue = (c: ScriptCue, { lines, musicAt }: CardSounds): Conditional => {
 const applicable = (cues: readonly Conditional[], history: ReadonlySet<string>): Cue[] =>
   cues.filter((c) => c.when.every((k) => history.has(k))).map((c) => c.cue);
 
+/** カードの選択肢と、確かめの文の声 */
+function choicesOf(
+  card: StageCard,
+  labels: readonly string[],
+  vocabulary: ReadonlyMap<string, VoiceForms>,
+  confirmPrompt: string,
+): { choices: Choice[]; prompts: ClipSpec[] } {
+  const rate = rateFor(CHOICE_ROLE, "");
+  const prompts: ClipSpec[] = [];
+  const choices = labels.map((label): Choice => {
+    const forms = vocabulary.get(label);
+    if (!forms) throw new Error(`声の語彙がない選択肢：「${label}」（vocabulary.json に足す）`);
+    let prompt: string | null = null;
+    if (card.confirm.includes(label)) {
+      const text = confirmPrompt.replaceAll("{label}", label);
+      prompt = clipId(CHOICE_ROLE, text, rate);
+      prompts.push({ id: prompt, card: card.id, role: CHOICE_ROLE, text, dir: "", rate, when: [] });
+    }
+    return { label, clip: clipId(CHOICE_ROLE, label, rate), forms, confirm: prompt };
+  });
+  return { choices, prompts };
+}
+
+/** 台本を読み、条件が指す選択があることを確かめる。 */
+function readScript(id: string, md: string | undefined, oldName: string, keys: ReadonlySet<string>): ScriptCue[] {
+  if (typeof md !== "string") throw new Error(`台本がない：script/${id}.md`);
+  const where = `script/${id}.md`;
+  let script: ScriptCue[];
+  try {
+    script = parseScript(md, oldName);
+  } catch (e) {
+    fail(where, e instanceof Error ? e.message : String(e));
+  }
+  for (const key of script.flatMap((c) => c.when)) {
+    if (!keys.has(key)) fail(where, `条件 [${key}] の選択がない`);
+  }
+  return script;
+}
+
+/** 音の指定の行が、台本にあることを確かめる（行の文が変わって、音や曲の変化が黙って消えないように）。 */
+function checkSoundRows(id: string, script: readonly ScriptCue[], { lines, musicAt }: CardSounds): void {
+  const where = `sounds.json の cards["${id}"]`;
+  for (const text of lines.keys()) {
+    if (!script.some((c) => c.kind === "sfx" && c.text === text)) fail(where, `台本にない音の行「${text}」`);
+  }
+  for (const text of musicAt.keys()) {
+    if (!script.some((c) => c.text === text)) fail(where, `曲を変える行が、台本にない「${text}」`);
+  }
+}
+
 /** シナリオを読み込み、ここで一度だけ検査する。問題があれば、例外（以後の呼び出しは、検査済みのデータだけを扱う）。 */
 export function loadStory(src: StorySource): Story {
   const flow = parseFlow(src.flow);
   const stage = parseStage(src.stage, flow);
   const vocabulary = parseVocabulary(src.vocabulary);
-  const sounds = parseSounds(src.sounds, stage.range);
+  const sounds = parseSounds(src.sounds, stage.cards);
   const soundIds = new Set<string>();
   const musicIds = new Set<string>();
 
@@ -131,61 +183,23 @@ export function loadStory(src: StorySource): Story {
     if (!clips.has(c.id)) clips.set(c.id, c);
   };
 
-  for (const [id, scene] of stage.scenes) {
+  for (const [stageCard, spec] of sounds) {
+    const { id, title, scene, tone } = stageCard;
     // 線の言葉（重複なし・並びは、線の並び）
-    const labels = new Set<string>();
-    for (const e of flow.edges) if (e.from === id && e.label !== null) labels.add(e.label);
-    const rate = rateFor(CHOICE_ROLE, "");
-    const confirm = stage.confirm.get(id) ?? [];
-    for (const label of confirm) {
-      if (!labels.has(label)) throw new Error(`stage.json の cards["${id}"].confirm：「${label}」という選択肢はない`);
-    }
-    const prompts: ClipSpec[] = [];
-    const choices = [...labels].map((label): Choice => {
-      const forms = vocabulary.get(label);
-      if (!forms) throw new Error(`声の語彙がない選択肢：「${label}」（vocabulary.json に足す）`);
-      let prompt: string | null = null;
-      if (confirm.includes(label)) {
-        const text = stage.confirmPrompt.replaceAll("{label}", label);
-        prompt = clipId(CHOICE_ROLE, text, rate);
-        prompts.push({ id: prompt, card: id, role: CHOICE_ROLE, text, dir: "", rate, when: [] });
-      }
-      return { label, clip: clipId(CHOICE_ROLE, label, rate), forms, confirm: prompt };
-    });
-    const md = src.scripts[id];
-    if (typeof md !== "string") throw new Error(`台本がない：script/${id}.md`);
-    let script: ScriptCue[];
-    try {
-      script = parseScript(md, stage.oldName);
-    } catch (e) {
-      throw new Error(`script/${id}.md：${e instanceof Error ? e.message : String(e)}`);
-    }
-    for (const key of script.flatMap((c) => c.when)) {
-      if (!keys.has(key)) throw new Error(`script/${id}.md：条件 [${key}] の選択がない`);
-    }
+    const labels = [...new Set(flow.edges.flatMap((e) => (e.from === id && e.label !== null ? [e.label] : [])))];
+    const { choices, prompts } = choicesOf(stageCard, labels, vocabulary, stage.confirmPrompt);
+    const script = readScript(id, src.scripts[id], stage.oldName, keys);
     const split = splitAtChoice(
       script,
-      [...labels].map((label) => choiceKey(id, label)),
+      labels.map((label) => choiceKey(id, label)),
     );
-    // parseSounds が範囲のすべてのカードを確かめているので、欠けることはない
-    const spec = sounds.get(id) as CardSounds;
+    checkSoundRows(id, script, spec);
     const { music, musicAt, ambience, enter, lines } = spec;
-    for (const text of lines.keys()) {
-      if (!script.some((c) => c.kind === "sfx" && c.text === text))
-        throw new Error(`sounds.json の cards["${id}"]：台本にない音の行「${text}」`);
-    }
-    for (const text of musicAt.keys()) {
-      if (!script.some((c) => c.text === text))
-        throw new Error(`sounds.json の cards["${id}"]：曲を変える行が、台本にない「${text}」`);
-    }
     for (const sound of [...ambience, ...enter, ...[...lines.values()].flat()]) soundIds.add(sound.id);
     for (const change of musicAt.values()) if ("play" in change) musicIds.add(change.play.id);
     if (music) musicIds.add(music.id);
     const before = split.before.map((c) => toCue(c, spec));
     const after = split.after.map((c) => toCue(c, spec));
-    // parseStage が range と flow の一致を確かめているので、見出しは必ずある
-    const title = flow.cards.get(id) as string;
-    const tone = stage.tones.get(id) ?? null;
     cards.set(id, { view: { id, title, scene, tone, music, ambience, enter, choices }, before, after });
 
     for (const { when, cue } of [...before, ...after]) {
@@ -193,6 +207,7 @@ export function loadStory(src: StorySource): Story {
       const { role, text, dir, rate, clip } = cue;
       addClip({ id: clip, card: id, role, text, dir, rate, when });
     }
+    const rate = rateFor(CHOICE_ROLE, "");
     for (const c of choices)
       addClip({ id: c.clip, card: id, role: CHOICE_ROLE, text: c.label, dir: "", rate, when: [] });
     for (const p of prompts) addClip(p);
@@ -206,10 +221,11 @@ export function loadStory(src: StorySource): Story {
   const clipList = [...clips.values()];
   const soundList = [...soundIds];
   const musicList = [...musicIds];
+  const range = stage.cards.map((c) => c.id);
 
   return {
     start: stage.start,
-    cards: stage.range,
+    cards: range,
     card: (id) => loaded(id).view,
     before: (id, history) => applicable(loaded(id).before, history),
     after: (id, history) => applicable(loaded(id).after, history),
