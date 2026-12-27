@@ -1,8 +1,9 @@
-// 本番の声の指定（voices.json）から、台詞ごとに、どの声に何を送るかを決める。
+// 本番の声の指定（voices.json）から、台詞と案内の文ごとに、どの声に何を送るかを決める。
 // 演技のある役は ElevenLabs（有料。台本の演出の指示に、演技の指定を当てる）、ナレーション・コメント・DM は、
-// 端末内の VOICEVOX Nemo。収録（record-voices.ts）と、ゲームへの取り込み（gen-voices.ts）が使う
+// 端末内の VOICEVOX Nemo、ゲームの案内は Gemini。収録（record-voices.ts）と、ゲームへの取り込み（gen-voices.ts・gen-guide.ts）が使う
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { endingText, GUIDE_TEXTS } from "../apps/web/src/guide/messages";
 import type { Story } from "../packages/story/src/index";
 import { loadReadings, readJson, root } from "./scenario";
 
@@ -17,10 +18,15 @@ export type Take = {
   sent: string;
   /** 収録の内容の印。声・モデル・速さ・送る文のどれかが変わったら、録り直す */
   source: string;
-} & ({ engine: "elevenlabs"; voiceId: string; model: string } | { engine: "voicevox"; speaker: number; speed: number });
+} & (
+  | { engine: "elevenlabs"; voiceId: string; model: string }
+  | { engine: "voicevox"; speaker: number; speed: number }
+  | { engine: "gemini"; voice: string; style: string; model: string }
+);
 
 interface Config {
   model: string;
+  guide: { model: string; voice: string; style: string };
   voices: Record<string, { id: string }>;
   roles: Record<string, { voice: string; tag: string }>;
   directions: Record<string, string>;
@@ -79,8 +85,25 @@ export function loadTakes(story: Story): ReadonlyMap<string, Take> {
   if (unused.length > 0) throw new Error(`voices.json の directions：どの台詞の指示でもない「${unused.join("」「")}」`);
   const idle = [...Object.keys(byCard), ...Object.keys(byDirection)].filter((k) => !fixed.has(k));
   if (idle.length > 0) throw new Error(`voices.json の samePerson：どのコメントにも当たらない「${idle.join("」「")}」`);
+  for (const [name, text] of guideLines(story)) {
+    const id = guideTakeId(name);
+    const { model, voice, style } = config.guide;
+    const source = `${model}|${voice}|${style}|${text}`;
+    takes.set(id, { id, role: "案内", text, sent: text, source, engine: "gemini", voice, style, model });
+  }
   return takes;
 }
+
+/** ゲームの案内の、声の id と文。固定の文と、結末の画面の分 */
+export const guideLines = (story: Story): [string, string][] => [
+  ...Object.entries(GUIDE_TEXTS),
+  ...story.cards
+    .map((id) => story.card(id))
+    .filter((card) => card.title.startsWith("結末："))
+    .map((card): [string, string] => [`ending-${card.id}`, endingText(card.title)]),
+];
+
+export const guideTakeId = (name: string): string => `guide-${name}`;
 
 export const takeFile = (id: string): string => join(takesDir, `${id}.mp3`);
 

@@ -675,6 +675,37 @@ body:has(#settings[open]) .cm * {
   pointer-events: none;
   min-height: 1.5em;
 }
+/* 次の場面の音を待っている間の表示（字幕の帯の下・選択肢より上の中央） */
+#loading {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(env(safe-area-inset-bottom) + 24%);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--fg-2);
+  text-shadow: 0 0 8px #05050a;
+  pointer-events: none;
+}
+#loading[hidden] {
+  display: none;
+}
+#loading i {
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(232, 184, 112, 0.3);
+  border-top-color: var(--acc);
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
 #debug {
   position: fixed;
   left: 10px;
@@ -698,6 +729,7 @@ body:has(#settings[open]) .cm * {
   .step,
   .star,
   button.busy,
+  #loading i,
   #settings[open] {
     animation: none;
   }

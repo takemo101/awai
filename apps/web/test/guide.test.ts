@@ -12,7 +12,7 @@ const states: SetupState[] = (["title", "ear", "voice", "text"] satisfies SetupS
 );
 
 describe("案内の文", () => {
-  test("どの文も、読み上げの声が読めない英字・数字を含まない", () => {
+  test("どの文も、読み違いやすい英字・数字を含まない", () => {
     const endings = JSON.stringify(flow).match(/結末：[^"\\]+/g) ?? [];
     expect(endings.length).toBeGreaterThanOrEqual(4);
     const lines = [...Object.values(GUIDE_TEXTS), ...endings.map(endingText)];

@@ -1,5 +1,7 @@
 # ADR-0026 案内の声は事前に作り、認識モデルは使わない部分を外して配る
 
+→ [0027](0027-recorded-gemini-guide-voice.md) で一部変更（案内の声は Gemini で収録する）。
+
 - 日付：2026-12-27
 - 種別：AI の設計の判断
 - 関連の機能：[F21](../features/onboarding.md#f21-初回のロードとキャッシュ)・[F27](../features/accessibility.md#f27-音声案内だけで操作が分かる)

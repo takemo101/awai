@@ -49,5 +49,6 @@
     <span data-index={i} class:on={view?.reading === i} class:picked={view?.picked === i} class:confirming={view?.confirming === i} onclick={() => app.choose(i)}>{label}</span>
   {/each}
 </div>
+<div id="loading" role="status" hidden={!app.loadingScene}><i aria-hidden="true"></i>読み込んでいます…</div>
 <div id="hud">{app.hud}</div>
 <div id="vhud">{app.stage.hint}</div>

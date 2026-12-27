@@ -1,5 +1,6 @@
 // 本番の声を収録して、scenarios/streamer/voices/ に置く。演技のある役は ElevenLabs（有料。字数を使う）、
-// ナレーション・コメント・DM は、端末内の VOICEVOX Nemo（エンジンを先に起動する。mp3 にするのに ffmpeg が要る）。
+// ナレーション・コメント・DM は、端末内の VOICEVOX Nemo（エンジンを先に起動する）、ゲームの案内は Gemini
+//（有料。gemini-api の CLI を、認証して使う）。mp3 にするのに ffmpeg が要る。
 // 無い台詞と、声・モデル・速さ・送る文が変わった台詞だけを作る。聞いて直したい台詞は、その mp3 を消して、もう一度実行する。
 // 使い方（リポジトリのルートで）: bun tools/record-voices.ts [--dry-run]
 // ElevenLabs のキー: ~/.config/elevenlabs/elevenlabs.key（または ELEVENLABS_KEY_FILE）
@@ -16,9 +17,10 @@ const index = await readIndex();
 const todo = [...takes.values()].filter((t) => index[t.id] !== t.source || !existsSync(takeFile(t.id)));
 const paid = todo.filter((t) => t.engine === "elevenlabs");
 const local = todo.filter((t) => t.engine === "voicevox");
+const guide = todo.filter((t) => t.engine === "gemini");
 const chars = paid.reduce((n, t) => n + t.sent.length, 0);
 console.log(
-  `収録する台詞 ${todo.length} 本（全 ${takes.size} 本）：ElevenLabs ${paid.length} 本・${chars} 字（有料）、VOICEVOX ${local.length} 本`,
+  `収録する台詞 ${todo.length} 本（全 ${takes.size} 本）：ElevenLabs ${paid.length} 本・${chars} 字（有料）、VOICEVOX ${local.length} 本、Gemini（案内）${guide.length} 本`,
 );
 
 /** 途中で止まっても、欠けた音声や古い記録が残らないように、1 本ずつ書く */
@@ -30,6 +32,16 @@ const save = (take: Take, write: (part: string) => void) => {
   const indexFile = join(takesDir, "index.json");
   writeFileSync(`${indexFile}.part`, `${JSON.stringify(index, Object.keys(index).sort(), 1)}\n`);
   renameSync(`${indexFile}.part`, indexFile);
+};
+
+/** WAV を mp3 にして、収録として置く */
+const saveWav = (take: Take, write: (wav: string) => void) => {
+  const wav = `${takeFile(take.id)}.wav`;
+  write(wav);
+  save(take, (part) =>
+    execFileSync("ffmpeg", ["-loglevel", "error", "-y", "-i", wav, "-b:a", "96k", "-f", "mp3", part]),
+  );
+  rmSync(wav);
 };
 
 const ok = async (res: Response, take: Take) => {
@@ -61,12 +73,34 @@ const recordLocal = async () => {
       }),
       take,
     );
-    const wav = `${takeFile(take.id)}.wav`;
-    writeFileSync(wav, Buffer.from(await audio.arrayBuffer()));
-    save(take, (part) =>
-      execFileSync("ffmpeg", ["-loglevel", "error", "-y", "-i", wav, "-b:a", "96k", "-f", "mp3", part]),
+    const bytes = Buffer.from(await audio.arrayBuffer());
+    saveWav(take, (wav) => writeFileSync(wav, bytes));
+  }
+};
+
+const recordGuide = () => {
+  for (const take of guide) {
+    if (take.engine !== "gemini") continue;
+    saveWav(take, (wav) =>
+      execFileSync(
+        "gemini-api",
+        [
+          "tts",
+          take.sent,
+          "--model",
+          take.model,
+          "--voice",
+          take.voice,
+          "--style",
+          take.style,
+          "--language",
+          "ja-JP",
+          "--out",
+          wav,
+        ],
+        { stdio: ["ignore", "ignore", "inherit"] },
+      ),
     );
-    rmSync(wav);
   }
 };
 
@@ -95,6 +129,7 @@ const recordPaid = async () => {
 
 if (!process.argv.includes("--dry-run")) {
   if (local.length > 0) await recordLocal();
+  if (guide.length > 0) recordGuide();
   if (paid.length > 0) await recordPaid();
 }
 

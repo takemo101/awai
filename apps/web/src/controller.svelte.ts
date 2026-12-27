@@ -46,6 +46,9 @@ async function keepAwake(): Promise<void> {
   }
 }
 
+/** 場面の音を待つ間の表示は、これより長くかかるときだけ出す（一瞬の表示で、画面をちらつかせない） */
+const LOADING_SHOW_MS = 400;
+
 export function createController({ params, note, reducedMotion }: ControllerDeps) {
   let screen = $state<Screen>("setup");
   let unsupportedReason = $state("");
@@ -54,6 +57,10 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
   /** 案内の読み上げが使えない理由。読み込みの状態や失敗の表示を、上書きしない */
   let guideError = $state("");
   let ready = $state(false);
+  /** 最初の場面の読み込みの進み具合（0〜1） */
+  let progress = $state(0);
+  /** 遊んでいる途中で、次の場面の音を待っている */
+  let loadingScene = $state(false);
   let starting = $state(false);
   let setup = $state.raw(initialSetup(params.from === null ? "title" : "text"));
   let mode = $state<TextMode>("abstract");
@@ -138,13 +145,31 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
         ? await listRecordings().catch(() => new Set<string>())
         : new Set<string>();
     loader = createCardLoader(mixer, story, recorded, note);
-    await loader.first(params.from ?? story.start, (done, total) => report(`読み込んでいます… ${done}/${total}`));
+    await loader.first(params.from ?? story.start, (done, total) => {
+      progress = done / total;
+      report(`読み込んでいます… ${done}/${total}`);
+    });
     const own = story.clips().filter((c) => recorded.has(c.id)).length;
     report(`準備ができました${own > 0 ? `（自分の声 ${own} 本）` : ""}`);
     debugCards = story.cards;
     ready = true;
     note(`ready:${story.clips().length}`);
   }
+
+  /** 場面の音を読み込む。待つ間は、画面に出す */
+  const prepareScene = (cards: CardLoader, card: string): Promise<void> | null => {
+    const wait = cards.open(card);
+    if (wait === null) return null;
+    const timer = setTimeout(() => {
+      loadingScene = true;
+    }, LOADING_SHOW_MS);
+    const done = () => {
+      clearTimeout(timer);
+      loadingScene = false;
+    };
+    wait.then(done, done);
+    return wait;
+  };
 
   const signals = ({ mixer: audio, voice }: Engine): Signals => ({
     sampleRate: audio.sampleRate,
@@ -176,6 +201,12 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
     },
     get ready() {
       return ready;
+    },
+    get progress() {
+      return progress;
+    },
+    get loadingScene() {
+      return loadingScene;
     },
     get starting() {
       return starting;
@@ -325,7 +356,8 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
         }
       }
       voiceOn = port !== null;
-      session = createSession({ story, audio: mixer, voice: port, prepare: loader.open });
+      const cards = loader;
+      session = createSession({ story, audio: mixer, voice: port, prepare: (card) => prepareScene(cards, card) });
       stage.connect(session, hint);
       screen = "game";
       note("start");

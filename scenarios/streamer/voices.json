@@ -1,5 +1,10 @@
 {
   "model": "eleven_v4",
+  "guide": {
+    "model": "gemini-3.8-flash-tts",
+    "voice": "Aoede",
+    "style": "落ち着いた案内役の音声。自然な抑揚で、はっきりと、丁寧に。感情は控えめ"
+  },
   "voicevox": {
     "version": "0.26.0",
     "roles": {
