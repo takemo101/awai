@@ -11,12 +11,13 @@
     "typecheck": "svelte-check --tsconfig ./tsconfig.json"
   },
   "dependencies": {
-    "svelte": "^5.60.2",
     "@sound-adv/audio": "workspace:*",
     "@sound-adv/recognition-engines": "workspace:*",
     "@sound-adv/runtime": "workspace:*",
     "@sound-adv/story": "workspace:*",
-    "@sound-adv/visuals": "workspace:*"
+    "@sound-adv/visuals": "workspace:*",
+    "chibi-runtime": "0.2.0",
+    "svelte": "^5.60.2"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.3",

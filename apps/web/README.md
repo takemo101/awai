@@ -7,7 +7,7 @@
 ```bash
 uv run tools/sfx/generate.py scenarios/streamer/sfx.json   # 効果音・環境音を端末内で作る（初回はモデル約 10GB。tools/sfx/out/）
 bun tools/gen-voices.ts        # 台詞の声を置く（apps/web/public/voices/。git に入れない）。収録した声は取り込み、ほかは macOS の say。読みの確認は /voices/index.html
-./tools/setup-web-assets.sh    # Vosk のモデル（spikes/recognition で取得したもの）をリンクし、効果音と曲を置く（public/sfx/・public/bgm/。曲は、ルートの zip から）
+./tools/setup-web-assets.sh    # Vosk のモデル（spikes/recognition で取得したもの）をリンクし、案内の声のモデル（chibi-tts。初回は取得する）・効果音・曲を置く（曲は、ルートの zip から）
 pnpm --filter @sound-adv/web dev   # http://127.0.0.1:5180/
 ```
 
@@ -36,6 +36,8 @@ WebGPU が使えるブラウザ（Chrome・Edge の最近の版）と、ヘッ�
 - `?voice=0`（声を使わない）・`?fakemic=人違い,思い出す`（マイクの代わりに合成音を、選択ごとに 1 語）・`?rec=0`（収録した声を使わない）。
 - `?scene=1&synth=1`：合成のスペクトルで、画面の場面を `__stageScene(0〜9)` で見る。
 - 進行の記録は `window.__stageLog`。
+
+案内の読み上げを止めるには `?guide=0`。
 
 ## 自分の声で収録する（開発用）
 

@@ -12,5 +12,7 @@ export default defineConfig({
   // 台本（scenarios/）と各パッケージを、アプリの外の階層から読む
   server: { fs: { allow: [resolve(root, "../..")] } },
   worker: { format: "es" },
+  // chibi-runtime は、wasm を `new URL(.., import.meta.url)` で読む。事前の束ねから外す
+  optimizeDeps: { exclude: ["chibi-runtime"] },
   build: { target: "es2022" },
 });
