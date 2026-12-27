@@ -11,11 +11,11 @@ import { choiceState } from "./choice";
 import { linesStates } from "./lines";
 import { cardOf, initialContext, log } from "./model";
 import type { AudioPort, VoicePort } from "./ports";
-import { BLOCKED, createSessionSetup, SKIP_CUE } from "./setup";
+import { BLOCKED, createSessionSetup, type Prepare, SKIP_CUE } from "./setup";
 import { CONFIRM_MS, REVEAL_MS, SCENE_LEAD_MS, SCENE_TAIL_MS } from "./timing";
 
-export function createSessionMachine(story: Story, audio: AudioPort, voice: VoicePort | null) {
-  const s = createSessionSetup(audio, voice);
+export function createSessionMachine(story: Story, audio: AudioPort, voice: VoicePort | null, prepare?: Prepare) {
+  const s = createSessionSetup(audio, voice, prepare);
   /** 台詞が始まる前に場面を飛ばす */
   const skipAll = {
     target: "lines",
@@ -41,8 +41,13 @@ export function createSessionMachine(story: Story, audio: AudioPort, voice: Voic
         states: {
           hist: { type: "history", history: "deep" },
           card: {
-            initial: "enter",
+            initial: "load",
             states: {
+              // カードの音がそろうまで待つ（そろっていれば、そのまま入る）
+              load: {
+                invoke: { src: "prepare", input: ({ context }) => ({ card: context.cardId }) },
+                on: { PLAYED: "enter" },
+              },
               enter: {
                 entry: [
                   assign(({ context }) => ({
@@ -113,7 +118,7 @@ export function createSessionMachine(story: Story, audio: AudioPort, voice: Voic
                   [SCENE_TAIL_MS]: [
                     {
                       guard: ({ context }) => story.next(context.cardId, context.choice) !== null,
-                      target: "enter",
+                      target: "load",
                       actions: assign(({ context }) => ({ cardId: story.next(context.cardId, context.choice) ?? "" })),
                     },
                     { target: "#ended", actions: ["finishSound", emit(log("end"))] },

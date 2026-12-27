@@ -78,6 +78,14 @@ export interface Story {
   sounds(): readonly string[];
   /** 範囲で鳴らしうる曲の id（重複なし） */
   music(): readonly string[];
+  /** このカードで鳴らしうる声・効果音・曲の id（条件つきの台詞も含む。重複なし） */
+  assets(id: string): CardAssets;
+}
+
+export interface CardAssets {
+  clips: readonly string[];
+  sounds: readonly string[];
+  music: readonly string[];
 }
 
 export interface StorySource {
@@ -98,6 +106,7 @@ interface Loaded {
   view: CardView;
   before: readonly Conditional[];
   after: readonly Conditional[];
+  assets: CardAssets;
 }
 
 /** 選択肢の読み上げの clip（役は「選択」） */
@@ -195,12 +204,20 @@ export function loadStory(src: StorySource): Story {
     );
     checkSoundRows(id, script, spec);
     const { music, musicAt, ambience, enter, lines } = spec;
-    for (const sound of [...ambience, ...enter, ...[...lines.values()].flat()]) soundIds.add(sound.id);
-    for (const change of musicAt.values()) if ("play" in change) musicIds.add(change.play.id);
-    if (music) musicIds.add(music.id);
+    const cardSounds = new Set([...ambience, ...enter, ...[...lines.values()].flat()].map((sound) => sound.id));
+    const cardMusic = new Set([...musicAt.values()].flatMap((change) => ("play" in change ? [change.play.id] : [])));
+    if (music) cardMusic.add(music.id);
+    for (const sound of cardSounds) soundIds.add(sound);
+    for (const track of cardMusic) musicIds.add(track);
     const before = split.before.map((c) => toCue(c, spec));
     const after = split.after.map((c) => toCue(c, spec));
-    cards.set(id, { view: { id, title, scene, tone, music, ambience, enter, choices }, before, after });
+    const cardClips = new Set([
+      ...[...before, ...after].flatMap(({ cue }) => (cue.kind === "line" ? [cue.clip] : [])),
+      ...choices.map((c) => c.clip),
+      ...prompts.map((c) => c.id),
+    ]);
+    const assets = { clips: [...cardClips], sounds: [...cardSounds], music: [...cardMusic] };
+    cards.set(id, { view: { id, title, scene, tone, music, ambience, enter, choices }, before, after, assets });
 
     for (const { when, cue } of [...before, ...after]) {
       if (cue.kind !== "line") continue;
@@ -238,5 +255,6 @@ export function loadStory(src: StorySource): Story {
     clips: () => clipList,
     sounds: () => soundList,
     music: () => musicList,
+    assets: (id) => loaded(id).assets,
   };
 }

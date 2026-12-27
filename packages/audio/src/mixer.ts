@@ -12,6 +12,9 @@ export interface Mixer<Bus extends string> {
   resume(): Promise<void>;
   /** 読み込み済みなら何もしない。HTTP の失敗は例外。 */
   load(id: string, url: string): Promise<void>;
+  loaded(id: string): boolean;
+  /** これ以外の素材を手放す。鳴っている音は、鳴り続ける */
+  keep(ids: ReadonlySet<string>): void;
   /** 声を鳴らして、終わる（または飛ばされる）まで待つ。pan は左右の位置（−1〜1）。省くと経路の設定に従う。読み込んでいない id は例外。 */
   play(bus: Bus, id: string, pan?: number): Promise<void>;
   /** 流れている声を、飛ばす。 */
@@ -101,6 +104,8 @@ export function createMixer<Bus extends string>(routes: Record<Bus, Route>): Mix
     },
 
     load: samples.load,
+    loaded: samples.loaded,
+    keep: samples.keep,
     play: voices.play,
     skip: voices.skip,
     hush,

@@ -2,8 +2,7 @@ import { type CommandRecognizer, fromTranscriber } from "@sound-adv/recognition"
 import { SherpaSenseVoice } from "./sherpa";
 import { VoskRecognizer } from "./vosk";
 
-export { resampleTo16k } from "./resample";
-export { rms, type UtteranceConfig, UtteranceDetector, type UtteranceEvent } from "./utterance";
+export * from "./signal";
 
 export type RecognizerKind = "vosk" | "sherpa";
 

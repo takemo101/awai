@@ -2,8 +2,9 @@
 // sfx.json の `pick` の候補（tools/sfx/out/。tools/sfx/generate.py で作る）を写し、心臓の音（S8）は倍音を足して、
 // 耳鳴り（S9）は、ここで合成する。
 // 使い方（リポジトリのルートで）: bun tools/setup-sfx.ts
-import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { BITRATE, encodeOpus } from "./encode";
 import { emptyPublicDir, loadScenario, readJson, root } from "./scenario";
 import { thicken } from "./wav";
 
@@ -95,4 +96,9 @@ const beat = readFileSync(heartbeat);
 thicken(beat, HEARTBEAT.drive, HEARTBEAT.peakDb);
 writeFileSync(heartbeat, beat);
 writeFileSync(join(dir, `${SYNTHESIZED}.wav`), tinnitus());
+for (const id of made) {
+  const wav = join(dir, `${id}.wav`);
+  encodeOpus(wav, join(dir, `${id}.ogg`), BITRATE.sfx);
+  rmSync(wav);
+}
 console.log(`効果音 ${sounds.length + 1} 本を置いた：${dir}`);

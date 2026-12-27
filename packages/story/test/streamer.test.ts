@@ -205,3 +205,27 @@ describe("声の id", () => {
     expect(new Set(ids)).toEqual(new Set(played));
   });
 });
+
+describe("場面ごとの音の一覧（先に読み込む分）", () => {
+  test("どのカードも、鳴らしうる声・効果音・曲が、すべて一覧にある（漏れると、鳴らすときに止まる）", () => {
+    for (const id of story.cards) {
+      const { choices, music, ambience, enter } = story.card(id);
+      const cues = all(story, id);
+      const assets = story.assets(id);
+      const clips = [
+        ...lines(cues).map((l) => l.clip),
+        ...choices.flatMap((c) => (c.confirm === null ? [c.clip] : [c.clip, c.confirm])),
+      ];
+      const sounds = [...ambience, ...enter, ...cues.flatMap((c) => (c.kind === "sfx" ? c.sounds : []))].map(
+        (s) => s.id,
+      );
+      const tracks = [
+        ...(music ? [music.id] : []),
+        ...cues.flatMap((c) => (c.music && "play" in c.music ? [c.music.play.id] : [])),
+      ];
+      expect(clips.filter((c) => !assets.clips.includes(c))).toEqual([]);
+      expect(sounds.filter((s) => !assets.sounds.includes(s))).toEqual([]);
+      expect(tracks.filter((t) => !assets.music.includes(t))).toEqual([]);
+    }
+  });
+});

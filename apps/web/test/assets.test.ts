@@ -1,22 +1,62 @@
 import type { Mixer } from "@sound-adv/audio";
 import type { Role, Story } from "@sound-adv/story";
 import { describe, expect, it } from "vitest";
-import { loadClips } from "../src/assets";
+import { createCardLoader } from "../src/assets";
 
-describe("声の読み込み", () => {
-  it("1 本失敗したら、そのあとに届いた分の進み具合は知らせない（失敗の表示を消さない）", async () => {
-    const later = Promise.withResolvers<void>();
-    // as：読み込みに使う部分だけの偽物
-    const mixer = {
-      load: (id: string) => (id === "bad" ? Promise.reject(new Error("404")) : later.promise),
-    } as unknown as Mixer<Role>;
-    // as：同上
-    const story = { clips: () => [{ id: "bad" }, { id: "good" }] } as unknown as Story;
-    const reports: string[] = [];
-    await expect(loadClips(mixer, story, new Set(), (t) => reports.push(t))).rejects.toThrow("bad：404");
-    later.resolve();
-    await later.promise;
-    await null;
-    expect(reports).toEqual([]);
+/** a → b → c の 3 枚。カードごとに、声が 1 本（名前は clip-<カード>） */
+const next: Record<string, string | null> = { a: "b", b: "c", c: null };
+// as：読み込みに使う部分だけの偽物
+const story = {
+  card: () => ({ choices: [] }),
+  next: (id: string) => next[id] ?? null,
+  assets: (id: string) => ({ clips: [`clip-${id}`], sounds: [], music: [] }),
+} as unknown as Story;
+
+/** 読み込んだものを覚える偽物。`fail` の id は失敗する */
+function fakeMixer(fail = new Set<string>()) {
+  const held = new Set<string>();
+  const mixer: Pick<Mixer<Role>, "load" | "loaded" | "keep"> = {
+    async load(id) {
+      if (fail.has(id)) throw new Error("404");
+      held.add(id);
+    },
+    loaded: (id) => held.has(id),
+    keep(ids) {
+      for (const id of held) if (!ids.has(id)) held.delete(id);
+    },
+  };
+  return { mixer, held };
+}
+const settle = async () => {
+  for (let i = 0; i < 20; i++) await null;
+};
+
+describe("場面ごとの読み込み", () => {
+  it("持つのは、いまの場面と次の場面の分だけ。そろっていれば待たせない", async () => {
+    const { mixer, held } = fakeMixer();
+    const loader = createCardLoader(mixer, story, new Set(), () => {});
+    await loader.first("a", () => {});
+    await settle();
+    expect([...held].sort()).toEqual(["clip-a", "clip-b"]);
+    expect(loader.open("b")).toBeNull();
+    await settle();
+    expect([...held].sort()).toEqual(["clip-b", "clip-c"]);
+  });
+
+  it("そろっていない場面は、読み込みを返す", async () => {
+    const { mixer, held } = fakeMixer();
+    const loader = createCardLoader(mixer, story, new Set(), () => {});
+    await loader.open("c");
+    expect(held.has("clip-c")).toBe(true);
+  });
+
+  it("次の場面の先読みの失敗は、いまの場面を止めない。その場面に入るときに知らせる", async () => {
+    const { mixer } = fakeMixer(new Set(["clip-b"]));
+    const notes: string[] = [];
+    const loader = createCardLoader(mixer, story, new Set(), (e) => notes.push(e));
+    await loader.first("a", () => {});
+    await settle();
+    expect(notes).toHaveLength(1);
+    await expect(loader.open("b")).rejects.toThrow("clip-b：404");
   });
 });

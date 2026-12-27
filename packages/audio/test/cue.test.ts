@@ -10,6 +10,8 @@ describe("効果音", () => {
     const ctx = { currentTime: 0, createBufferSource: () => node, createGain: () => node } as unknown as AudioContext;
     const samples: Samples = {
       load: async () => {},
+      loaded: () => true,
+      keep: () => {},
       get: (id) => {
         if (id === "missing") throw new Error("読み込んでいない音声：missing");
         return { duration: 1 } as AudioBuffer; // as：長さだけ使う

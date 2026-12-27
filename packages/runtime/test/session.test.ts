@@ -44,6 +44,7 @@ const story: Story = {
   clips: () => [],
   sounds: () => [],
   music: () => [],
+  assets: () => ({ clips: [], sounds: [], music: [] }),
 };
 
 /** 鳴らした音を記録し、テストが終わらせる（skip は、本物と同じく、待ちを解く）。 */
@@ -423,6 +424,7 @@ describe("場面の切り替え", () => {
         cards: ["a", "b"],
         sounds: () => [],
         music: () => [],
+        assets: () => ({ clips: [], sounds: [], music: [] }),
         card: (id) => two.find((c) => c.id === id) as CardView,
         before: (id) => [line("N", `in ${id}`)],
         after: () => [],
@@ -683,5 +685,43 @@ describe("失敗", () => {
     await h.wait(3000);
     expect(h.session.view().phase).toBe("failed");
     expect(audio.calls).toContain("cue-stop:S17");
+  });
+});
+
+describe("カードの音の読み込み", () => {
+  const waiting = () => {
+    const gate = Promise.withResolvers<void>();
+    const asked: string[] = [];
+    const audio = fakeAudio();
+    const session = createSession({
+      story,
+      audio: audio.port,
+      voice: null,
+      prepare: (card) => {
+        asked.push(card);
+        return gate.promise;
+      },
+      clock: new SimulatedClock(),
+    });
+    return { gate, asked, audio, session };
+  };
+
+  test("音がそろうまで、そのカードの音を鳴らし始めない", async () => {
+    const { gate, asked, audio, session } = waiting();
+    session.start("a");
+    await flush();
+    expect(asked).toEqual(["a"]);
+    expect(audio.calls).toEqual([]);
+    gate.resolve();
+    await flush();
+    expect(audio.calls[0]).toBe("ambience:bed-a");
+  });
+
+  test("読み込めなければ、失敗にして理由を出す（黙って止まらない）", async () => {
+    const { gate, session } = waiting();
+    session.start("a");
+    gate.reject(new Error("one：404"));
+    await flush();
+    expect(session.view()).toMatchObject({ phase: "failed", error: "one：404" });
   });
 });
