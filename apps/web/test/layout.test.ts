@@ -29,17 +29,17 @@ describe("コメントの置き場所", () => {
     }
   });
 
-  test("置ける場所があれば、中心の輪に重ねない", () => {
+  test("置ける場所があれば、中心の球に重ねない", () => {
     for (const view of views) {
       const el = { width: 120, height: 28 };
-      // 最初の候補は中央（輪の上）。そのあと、端を引く
+      // 最初の候補は中央（球の上）。そのあと、端を引く
       const { left, top } = placeComment(view, el, sequence([0.5, 0.5, 0, 0]));
-      const ring = Math.min(view.width, view.height) * 0.27;
+      const short = Math.min(view.width, view.height);
       const overlaps =
-        left < view.width / 2 + ring &&
-        left + el.width > view.width / 2 - ring &&
-        top < view.height / 2 + ring &&
-        top + el.height > view.height / 2 - ring;
+        left < view.width / 2 + short * 0.36 &&
+        left + el.width > view.width / 2 - short * 0.36 &&
+        top < view.height / 2 + short * 0.29 &&
+        top + el.height > view.height / 2 - short * 0.29;
       expect(overlaps).toBe(false);
     }
   });

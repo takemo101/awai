@@ -1,25 +1,18 @@
-// 音から、画面の動き（輪の形・大きさ・光）を作る。周波数のデータを受けて、平滑化した値を返す純粋な計算（DOM・音声の API なし）。
+// 音から、画面の動き（球のふくらみ・流れ・明るさ）を作る。周波数のデータを受けて、平滑化した値を返す純粋な計算（DOM・音声の API なし）。
 //
 // 光過敏への配慮（SPEC N4）：光の急な変化を、画面に出さない。
 //  - 値は、立ち上がり・立ち下がりを、時定数つきで平滑化する（フレームごとのジャンプなし）。
-//  - 強い発声の「きっかけ」（pulse）は、最短 350 ms の間隔でしか起こさない（1 秒に 3 回以下）。
+//  - 明るさを動かす level と、球のふくらみを動かす帯域は、下がりをゆっくりにして、音節ごとの明滅にしない（1 秒に 3 回を超える光の点滅を出さない）。
 
-export const BINS = 32;
-const MIN_ONSET_GAP_MS = 350;
-const FLOOR = 0.22; // 声のない間の、輪の呼吸の大きさ
+const BINS = 32;
+export const FLOOR = 0.22; // 声のない間の、球の呼吸の大きさ
 
 export interface ReactiveFrame {
-  /** 輪の角度ごとのゆらぎ（0〜1）。周波数（低〜高）に対応 */
-  bins: Float32Array;
   /** 声の大きさ（FLOOR〜1） */
   level: number;
+  /** 低い帯域・高い帯域の強さ（0〜1） */
   bass: number;
-  mid: number;
   treble: number;
-  /** 強い発声のきっかけの強さ（0〜1。立ち上がりも平滑化済み） */
-  pulse: number;
-  /** このフレームで、きっかけが起きたか（確認用） */
-  triggered: boolean;
 }
 
 export interface ReactiveOptions {
@@ -35,25 +28,10 @@ export class Reactive {
   private readonly edges = new Int32Array(BINS + 1);
   private readonly bins = new Float32Array(BINS);
   private level = FLOOR;
-  private bass = 0;
-  private mid = 0;
-  private treble = 0;
-  private pulseTarget = 0;
-  private pulse = 0;
-  private slow = 0;
-  private lastOnset = -1e9;
   private last = -1;
   /** update の作業用と返り値。毎フレーム作り直さない */
   private readonly raw = new Float32Array(BINS);
-  private readonly frame: ReactiveFrame = {
-    bins: this.bins,
-    level: FLOOR,
-    bass: 0,
-    mid: 0,
-    treble: 0,
-    pulse: 0,
-    triggered: false,
-  };
+  private readonly frame: ReactiveFrame = { level: FLOOR, bass: 0, treble: 0 };
 
   constructor(opts: ReactiveOptions) {
     // 声の帯域（90 Hz〜7 kHz）を、対数で BINS 個に割る。edges[i]〜edges[i+1] が、i 番目の周波数の番号
@@ -91,7 +69,7 @@ export class Reactive {
     }
     const playerBoost = Math.min(1, player * 6);
     const tAtk = ease(dt, 55);
-    const tRel = ease(dt, 240);
+    const tRel = ease(dt, 400);
     for (let i = 0; i < BINS; i++) {
       const c = at(raw, i);
       const l = i > 0 ? at(raw, i - 1) : c;
@@ -100,35 +78,14 @@ export class Reactive {
       const cur = at(this.bins, i);
       this.bins[i] = cur + (target - cur) * (target > cur ? tAtk : tRel);
     }
-    const third = Math.floor(BINS / 3);
-    this.bass = this.band(0, third);
-    this.mid = this.band(third, 2 * third);
-    this.treble = this.band(2 * third, BINS);
     const energy = Math.min(1, (sum / BINS) * 2.2 + playerBoost * 0.6);
     this.level += (energy - this.level) * (energy > this.level ? tAtk : ease(dt, 600));
 
-    // きっかけ：ゆっくり追う平均より、一気に上がったとき（ただし、前のきっかけから 350 ms 以上あとだけ）
-    this.slow += (energy - this.slow) * ease(dt, 900);
-    const flux = energy - this.slow;
-    let triggered = false;
-    if (flux > 0.22 && nowMs - this.lastOnset >= MIN_ONSET_GAP_MS) {
-      this.lastOnset = nowMs;
-      this.pulseTarget = Math.min(1, flux * 2.2);
-      triggered = true;
-    }
-    this.pulseTarget *= Math.exp(-dt / 420);
-    // 立ち上がりも、なだらか：変化の速さに上限（0→1 に、160 ms 以上かける）
-    const step = (this.pulseTarget - this.pulse) * ease(dt, 70);
-    const cap = dt / 160;
-    this.pulse += Math.max(-cap, Math.min(cap, step));
-
+    const third = Math.floor(BINS / 3);
     const frame = this.frame;
     frame.level = Math.max(FLOOR, this.level);
-    frame.bass = this.bass;
-    frame.mid = this.mid;
-    frame.treble = this.treble;
-    frame.pulse = this.pulse;
-    frame.triggered = triggered;
+    frame.bass = this.band(0, third);
+    frame.treble = this.band(2 * third, BINS);
     return frame;
   }
 

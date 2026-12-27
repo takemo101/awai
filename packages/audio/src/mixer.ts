@@ -47,7 +47,7 @@ export function createMixer<Bus extends string>(routes: Record<Bus, Route>): Mix
   master.gain.value = DEFAULT_VOLUME;
   connectThroughLimiter(ctx, master);
 
-  /** 全ての声（環境音・合図を除く）のスペクトル。輪の動きに使う */
+  /** 全ての声（環境音・合図を除く）のスペクトル。球の動きに使う */
   const viz = ctx.createAnalyser();
   viz.fftSize = 2048;
   viz.smoothingTimeConstant = 0.4;

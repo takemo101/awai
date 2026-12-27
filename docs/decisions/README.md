@@ -36,3 +36,4 @@
 | [0017](0017-limiter-without-makeup-gain.md) | 2026-12-27 | リミッターの自動の補償利得は、打ち消す | [F17](../features/narrative.md#f17-音の優先順位とミキシング) |
 | [0018](0018-reading-overrides-for-tts.md) | 2026-12-27 | 読み上げの読みは、画面の文と分けて指定する | [F30](../features/narrative.md#f30-配信者シナリオ約-15-分) |
 | [0019](0019-recorded-takes-for-acted-voices.md) | 2026-12-27 | 演技のある声は有料の TTS で収録して、git に入れる | [F30](../features/narrative.md#f30-配信者シナリオ約-15-分) |
+| [0020](0020-voice-as-two-part-orb.md) | 2026-12-27 | 声は、二つの塊でできた球で見せる | [F22](../features/visuals.md#f22-音に反応する雰囲気だけの演出) |

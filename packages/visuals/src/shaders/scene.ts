@@ -1,212 +1,93 @@
-// 場面を描く段。場面は uScene（0〜9）で選ぶ。
-import { BINS } from "../reactive";
+// 場面を描く段：素の声と作った声の、二つの塊でできた球。中を流体が蠢き、声の低い帯域と高い帯域が、それぞれの塊をふくらませる。
+// 場面の違いは、色と形の値だけ（look.ts）。
 import { HASH } from "./common";
 
 export const FRAG = `#version 300 es
   precision highp float;
   in vec2 vUv; out vec4 outc;
-  uniform vec2 uRes; uniform float uTime; uniform float uLevel; uniform int uScene; uniform float uFade;
-  // 中心の輪の半径（場面ごとの値は look.ts の表。切り替えで輪をつなぐのに使う）
-  uniform float uRing;
-  // 音への反応：スペクトル（低い声が下、高い声が上。左右対称）・帯域・きっかけ・動きを許すか（視差効果を減らす設定なら 0）
-  uniform float uSpec[${BINS}]; uniform float uBass; uniform float uMid; uniform float uTreb; uniform float uPulse; uniform float uMotion;
+  uniform vec2 uRes; uniform float uTime;
+  // 流れの時刻（声が大きいほど速く進む）
+  uniform float uFlow;
+  // 音への反応：声の大きさ・低い帯域・高い帯域・動きを許すか（視差効果を減らす設定なら 0）
+  uniform float uLevel; uniform float uBass; uniform float uTreb; uniform float uMotion;
+  uniform vec3 uColors[4];
+  uniform float uSize; uniform float uSplit; uniform float uSquare;
+  uniform float uCrack; uniform float uScan; uniform float uGlitch;
 
   ${HASH}
-  float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
-    return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }
-  float fbm(vec2 p){ float v=0., a=.5; for(int i=0;i<4;i++){ v+=a*noise(p); p*=2.03; a*=.5; } return v; }
-  const float TAU = 6.28318530718;
+  float hash3(vec3 p){ p = fract(p*.3183099 + .1); p *= 17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+  float noise(vec3 x){ vec3 i=floor(x), f=fract(x); f=f*f*(3.-2.*f);
+    return mix(mix(mix(hash3(i),hash3(i+vec3(1,0,0)),f.x), mix(hash3(i+vec3(0,1,0)),hash3(i+vec3(1,1,0)),f.x), f.y),
+               mix(mix(hash3(i+vec3(0,0,1)),hash3(i+vec3(1,0,1)),f.x), mix(hash3(i+vec3(0,1,1)),hash3(i+vec3(1,1,1)),f.x), f.y), f.z); }
+  float fbm(vec3 p){ return noise(p)*.62 + noise(p*2.1)*.28 + noise(p*4.3)*.10; }
 
-  // 角度（真上が 0、真下が ±π）→ スペクトル。下が低い声、上が高い声
-  float specAt(float a2){
-    float x = (1. - abs(a2)/3.14159265) * ${BINS - 1}.;
-    int i0 = int(floor(x)); int i1 = min(i0+1, ${BINS - 1});
-    return mix(uSpec[i0], uSpec[i1], fract(x));
-  }
-  // 輪の中心の、ゆるい揺れ（低い声が上下、中の声が左右）
-  vec2 driftOf(float t){
-    return vec2(sin(t*.63)*uMid*.5 + sin(t*1.7)*uTreb*.2, cos(t*.51)*uBass*.5) * .035 * uMotion;
-  }
-  // 輪：半径 r、太さ w、角度ごとのゆらぎ wob。返り値は 0..1 の強さ（芯）と光
-  vec2 ringPlain(vec2 p, float r, float w, float wob, float t){
-    float ang = atan(p.y, p.x);
-    float rr = r + wob * (fbm(vec2(cos(ang), sin(ang))*1.6 + t*0.35) - 0.5);
-    float d = abs(length(p) - rr);
-    float core = smoothstep(w, 0., d);
-    float glow = exp(-d*9.0);
-    return vec2(core, glow);
-  }
-  // 中心の輪：声のスペクトルで形が変わり、強い発声で、ふくらんで光る
-  vec2 ringField(vec2 p, float r, float w, float wob, float t){
-    vec2 q = p - driftOf(t);
-    float ang = atan(q.y, q.x);
-    float dev = specAt(atan(q.x, q.y)) * uMotion;
-    float rr = r + wob * (fbm(vec2(cos(ang), sin(ang))*1.6 + t*0.35) - 0.5) + dev*r*.30 + uPulse*uMotion*r*.05;
-    float d = abs(length(q) - rr);
-    float core = smoothstep(w*(1.+.35*uPulse*uMotion), 0., d);
-    float glow = exp(-d*9.0) * (1. + uPulse*uMotion*.9);
-    return vec2(core, glow);
-  }
-  // 輪の外へ伸びる、放射状のスペクトル（細い光の針）。声が大きい角度ほど、長く明るい
-  vec3 halo(vec2 p, float r, vec3 tint, float amt){
-    vec2 q = p - driftOf(uTime);
-    float d = length(q);
-    float a2 = atan(q.x, q.y);
-    float s = specAt(a2);
-    float ticks = pow(abs(sin(a2*44.)), 16.);
-    float len = r*(.10 + .95*s*s);
-    float inside = smoothstep(r*1.05 + len, r*1.05, d) * step(r*1.05, d);
-    return tint * ticks * inside * s * amt * uMotion;
-  }
-  float dust(vec2 p, float t, float amount){
-    float s = 0.;
-    for(int i=0;i<3;i++){
-      float fi = float(i)+1.;
-      vec2 q = p*(5.+fi*3.) + vec2(t*0.02*fi, -t*0.05*fi);
-      vec2 g = floor(q), f = fract(q)-.5;
-      float h = hash(g+fi*7.1);
-      vec2 o = vec2(hash(g+3.1), hash(g+9.7))-.5;
-      float d = length(f-o*.6);
-      s += step(1.-amount, h) * smoothstep(.06, 0., d) * (.5+.5*sin(t*.25+h*TAU));
-    }
-    return s;
-  }
-
-  vec3 baseScene(vec2 p, float t, int sc){
-    float lv = uLevel;
-    vec3 col = vec3(0.);
-    if(sc==0){ // 配信：暖色の輪が呼吸
-      float breath = .5+.5*sin(t*.9);
-      float r = uRing + .012*breath + .03*lv;
-      vec2 f = ringField(p, r, .006+.004*lv, .035+.05*lv, t);
-      vec3 warm = mix(vec3(1.0,.72,.38), vec3(1.,.92,.8), uTreb*uMotion);   // 高い声のとき、白く
-      col += warm*(f.x*(.55+.3*lv) + f.y*(.16+.22*lv));
-      col += vec3(.10,.06,.03)*exp(-length(p)*2.2);
-      col += vec3(1.,.85,.6)*dust(p,t*(1.+uLevel*uMotion),.06+.10*uTreb*uMotion)*.35;
-      col += halo(p, r, warm, .9);
-    } else if(sc==1){ // 特定が広がる：波紋の重なり
-      float warp = fbm(p*3.+t*.2);
-      vec2 q = p + (warp-.5)*.02;
-      for(int i=0;i<4;i++){
-        float ph = fract(t*.18 + float(i)*.25);
-        vec2 f = ringPlain(q, .10+ph*.65, .004+ph*.006, .02, t+float(i));
-        col += vec3(.9,.92,1.)*(f.x*.6+f.y*.10)*(1.-ph);
-      }
-      vec2 c = ringField(p, uRing, .004, .03+.04*lv, t);
-      col += vec3(.95,.95,1.)*(c.x*.7+c.y*.2);
-      col += halo(p, uRing, vec3(.85,.9,1.), .8);
-    } else if(sc==2){ // 選択：小さな輪が「聞いている」
-      float r = uRing + .004*sin(t*1.3);
-      vec2 f = ringField(p, r, .004, .01, t);
-      col += vec3(1.,.9,.7)*(f.x*.6+f.y*.20);
-      col += vec3(.04,.03,.02);
-      col += vec3(1.,.9,.7)*.05*exp(-abs(p.y+.33)*26.) * smoothstep(.5,0.,abs(p.x));
-      col += halo(p, r, vec3(1.,.9,.7), .7);
-    } else if(sc==3){ // 記憶：炎上の夜（色は後段で褪せさせる）
-      float r = uRing + .01*sin(t*.4);
-      vec2 f = ringField(p, r, .006, .06, t*.5);
-      col += vec3(.9,.8,.65)*(f.x*.65+f.y*.2);
-      col += vec3(.1,.07,.055)*exp(-length(p)*2.);
-      col += halo(p, r, vec3(.9,.8,.65), .8);
-    } else if(sc==4){ // 職場：冷たい格子と、ほとんど消えた輪
-      vec2 g = abs(fract(p*7.)-.5);
-      float grid = smoothstep(.485,.5,max(g.x,g.y));
-      float flick = .85 + .15*sin(t*1.6 + sin(t*.37)*2.);  // 1 秒に 3 回未満
-      col += vec3(.45,.6,.75)*grid*.14*flick;
-      float band = exp(-pow((p.y-.36)/.012, 2.)) * smoothstep(.9,.0,abs(p.x));
-      col += vec3(.75,.88,1.)*band*.35*flick;
-      vec2 f = ringField(p, uRing, .003, .025, t);
-      col += vec3(.8,.9,1.)*(f.x*.24+f.y*.06)*(.5+lv*1.2);
-      col += vec3(.025,.038,.062);
-    } else if(sc==5){ // 山場：輪だけ
-      vec2 f = ringField(p, uRing+.01*lv, .004, .02, t);
-      col += vec3(.95,.9,.85)*(f.x*.5+f.y*.14);
-      col += halo(p, uRing+.01*lv, vec3(.95,.9,.85), .8);
-    } else if(sc==6){ // 成功の結末：朝の光
-      vec2 dir = p / max(length(p), .001);
-      float rays = fbm(dir*3. + vec2(t*.05, length(p)*1.5-t*.04));
-      float rise = smoothstep(-.6,.5,p.y*-1.+.15) ;
-      float k = smoothstep(.0,1.,uFade);
-      col += vec3(1.,.8,.5)*pow(rays,2.)*.35*k*smoothstep(.9,0.,length(p-vec2(0.,-.55)));
-      col += vec3(1.,.72,.40)*.28*exp(-length(p-vec2(0.,-.5))*1.6)*k;
-      vec2 f = ringField(p, uRing+.05*k, .005, .03, t);
-      col += vec3(1.,.9,.7)*(f.x*.7+f.y*.2);
-      col += vec3(1.,.9,.7)*dust(p+vec2(0.,t*.01),t,.10)*.5*k;
-      col += halo(p, uRing+.05*k, vec3(1.,.9,.7), 1.1*k);
-    } else if(sc==7){ // 作った声：ピンクの破線の輪
-      float ang = atan(p.y, p.x) + t*.35;
-      float dash = smoothstep(.15,.25, abs(sin(ang*9.)));
-      vec2 f = ringField(p, uRing, .006, .01, t);
-      col += vec3(1.,.35,.65)*(f.x*dash*.9 + f.y*.18);
-      col += vec3(.20,.03,.10)*exp(-length(p)*1.4);
-      col += halo(p, uRing, vec3(1.,.35,.65), .8);
-    } else if(sc==8){ // 閉じた部屋：暗転と、遠くの通知の点
-      col += vec3(.012,.012,.02);
-      for(int i=0;i<4;i++){
-        float fi=float(i);
-        vec2 c = vec2(-.6+fi*.38+.1*sin(fi*3.1), .22*sin(fi*5.3));
-        c.x *= min(1., max(uRes.x/uRes.y, 1.)/1.4);        // 狭い画面では、内側へ寄せる
-        float on = smoothstep(.0,.6, sin(t*.35+fi*1.9));
-        col += vec3(.45,.6,.9)*exp(-length(p-c)*42.)*(.3+.75*on);
-      }
-      col += vec3(1.,.95,.85)*.09*exp(-pow((p.y-.45)/.006,2.))*smoothstep(0.,.6,sin(t*.2));
-    } else { // 9 消費される：切り貼りの棒
-      float cols = 28.;
-      float x = floor((p.x+.8)*cols/1.6);
-      float h = .05+.28*noise(vec2(x*.7, floor(t*2.)*.5))*(.6+.8*lv);
-      float shift = floor(hash(vec2(x, floor(t*1.5)))*3.)*.03;
-      float inBar = step(0.,x)*step(x,cols-1.) * step(abs(fract((p.x+.8)*cols/1.6)-.5),.38) * step(abs(p.y+.15-shift),h);
-      col += vec3(.85,.68,.40)*inBar*.6;
-      col += vec3(.04,.03,.02);
-    }
+  // 球の中の流体：ノイズで座標をゆがめる。声が大きいほど、渦が強くなる
+  vec3 fluid(vec3 n, vec3 main, float seed){
+    float t = uFlow;
+    vec3 p = n*.85 + seed;
+    vec3 q = vec3(noise(p + vec3(0,t*.21,0)), noise(p + vec3(5.2,1.3,t*.17)), noise(p + vec3(1.7,9.2,-t*.13)));
+    float warp = 1.1 + .9*uLevel*uMotion;
+    float a = fbm(p + warp*q + vec3(t*.11,0,0));
+    float b = fbm(p + warp*q.zxy - vec3(0,t*.09,0));
+    vec3 col = mix(uColors[0], main, smoothstep(.20,.60,a));
+    col = mix(col, main*1.28, smoothstep(.40,.74,b));
+    col = mix(col, uColors[3], smoothstep(.50,.90,a*.6+q.x*.5) * (.6+.4*uLevel));
     return col;
   }
+  // 球の陰影：縁を沈め、左上に光
+  vec3 shade(vec3 col, vec3 n){
+    float rim = pow(1.-n.z, 2.2);
+    col *= 1. - .55*rim*smoothstep(.6,-.4,n.y);
+    col += uColors[3] * (pow(max(dot(n, normalize(vec3(-.45,.6,.65))),0.), 8.)*.16 + rim*smoothstep(-.2,.9,n.y)*.14);
+    return col;
+  }
+  // ひび：細い暗い筋を、ところどころに
+  float cracks(vec2 p){
+    vec2 g = p*2.2 + vec2(noise(vec3(p*5.,1.)), noise(vec3(p*5.,9.)))*.55; vec2 i = floor(g); float m1 = 9., m2 = 9.;
+    for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){
+      vec2 c = i + vec2(x,y); float d = length(g - c - vec2(hash(c), hash(c+7.3)));
+      if(d<m1){ m2=m1; m1=d; } else if(d<m2) m2=d; }
+    return (1. - smoothstep(.0, .035, m2-m1)) * smoothstep(.34, .62, noise(vec3(p*1.7, 4.)));
+  }
+  float shapeLen(vec2 p){ // 丸と角丸の四角の間
+    float n = mix(2., 5., uSquare);
+    return pow(pow(abs(p.x),n)+pow(abs(p.y),n), 1./n);
+  }
+  float smin(float a, float b, float k){ float h = clamp(.5+.5*(b-a)/k,0.,1.); return mix(b,a,h) - k*h*(1.-h); }
 
   void main(){
-    vec2 uv = vUv;
     float asp = uRes.x/uRes.y;
-    float t = uTime;
-    // 短い辺を 1 とする座標（縦長の画面でも、輪が横にはみ出さない）
-    vec2 p = (uv-.5)*vec2(asp,1.)/min(asp,1.);
-    vec3 col;
-    if(uScene==3){
-      // 古い録画：横の揺れ・色収差・走査線・褪せ・ざらつき
-      float tr = smoothstep(.97,1.,sin(uv.y*3.+t*.2))*.02;      // ときどき横に引きずる帯
-      float jit = (noise(vec2(uv.y*60., floor(t*8.)))-.5)*.004 + tr;
-      vec2 pp = p + vec2(jit,0.);
-      float ab = .006 + .01*uLevel;
-      col = vec3(baseScene(pp+vec2(ab,0.),t,3).r, baseScene(pp,t,3).g, baseScene(pp-vec2(ab,0.),t,3).b);
-      float scan = .86 + .14*sin(uv.y*uRes.y*1.6);
-      col *= scan;
-      float g = dot(col, vec3(.3,.55,.15));
-      col = mix(vec3(g), col, .38) * vec3(1.05,.98,.88);       // 褪せ
-      col += (hash(uv*uRes + floor(t*12.)) - .5) * .06;         // ざらつき
-    } else if(uScene==9) {
-      // 消費される：切り取られ、何度も再生される。ノイズ・横のちぎれ・ブロックのずれ・色のずれ・こだま
-      float band = floor(uv.y*28.);
-      float tick = floor(t*3.);                                   // ずれ方は、1 秒に 3 回まで切り替える
-      float tear = (hash(vec2(band, tick)) - .5) * .07 * step(.70, hash(vec2(band*1.7, tick)));
-      vec2 blk = floor(uv*vec2(16.,9.));
-      float jump = step(.93, hash(blk + floor(t*6.)));            // ところどころ、ブロックが飛ぶ
-      vec2 pp = p + vec2(tear + (hash(blk+floor(t*6.)+4.)-.5)*.12*jump, 0.);
-      float ab = .005 + .007*uLevel + .012*jump;
-      vec3 c0 = vec3(baseScene(pp+vec2(ab,0.),t,9).r, baseScene(pp,t,9).g, baseScene(pp-vec2(ab,0.),t,9).b);
-      vec3 echo1 = baseScene(pp*vec2(1.,1.)+vec2(-.09,.0),t-.35,9) * vec3(.6,.55,.9) * .45;   // こだま
-      vec3 echo2 = baseScene(pp+vec2(-.18,.0),t-.7,9) * vec3(.5,.5,.8) * .25;
-      col = c0 + echo1 + echo2;
-      // 走査線の荒れ・砂嵐
-      float fine = hash(uv*uRes + floor(t*12.));
-      float coarse = hash(floor(uv*vec2(240.,135.)) + floor(t*8.));
-      col += vec3((fine-.5)*.20 + (coarse-.5)*.14);
-      col += vec3(.9,.7,.4) * step(.995, hash(floor(uv*vec2(120.,70.))+floor(t*6.))) * .5;  // 白い欠け
-      col *= .88 + .12*sin(uv.y*uRes.y*1.2);
-      col = max(col, 0.);
-    } else if(uScene==4) {
-      col = baseScene(p, t, 4);
-      col += (hash(uv*uRes) - .5) * .015;
-    } else {
-      col = baseScene(p, t, uScene);
-      col += (hash(uv*uRes + floor(t*24.)) - .5) * .012;       // 薄いフィルムの粒
-    }
-    outc = vec4(max(col, 0.), 1.);   // 線形のまま。ビネット・ブルーム・トーンマップは、あとの段（POST）
+    float px = 1./min(uRes.x, uRes.y);
+    // 短い辺を 1 とする座標（縦長の画面でも、球が横にはみ出さない）
+    vec2 p = (vUv-.5)*vec2(asp,1.)/min(asp,1.);
+    if(uGlitch>0.){ float band = floor(p.y*24.), tick = mod(floor(uTime*2.5*uMotion), 64.);   // ずれ方の切り替えは、1 秒に 3 回まで
+      p.x += (hash(vec2(band,tick))-.5)*.09*step(.72, hash(vec2(band*1.7,tick)))*uGlitch; }
+    float R = .25*uSize*(1. + .012*sin(uTime*.9)*uMotion);
+
+    // 二つの塊：ゆっくり回る。低い声は一方を、高い声はもう一方をふくらませる
+    float turn = .5 + uTime*.12*uMotion;
+    vec2 dir = vec2(cos(turn), sin(turn)*.45);
+    vec2 c1 = -dir*uSplit*R, c2 = dir*uSplit*R*1.15;
+    float r1 = R*(.74 + .20*uBass*uMotion + .06*uSplit);
+    float r2 = R*(.52 + .32*uTreb*uMotion + .10*uLevel*uMotion);
+    float ang = atan(p.y,p.x);
+    float wob = (noise(vec3(cos(ang)*2.2, sin(ang)*2.2, uTime*.8*uMotion))-.5)*R*.22*uLevel*uMotion;
+    float d = smin(shapeLen(p-c1)-r1, shapeLen(p-c2)-r2, R*.34) + wob*smoothstep(.3*R, R, length(p));
+
+    // 塊ごとの面の向きを混ぜて、つなぎ目をなめらかにする
+    float d1 = shapeLen(p-c1)/r1, d2 = shapeLen(p-c2)/r2;
+    float w = smoothstep(-.35, .35, d1-d2);
+    float near = min(d1,d2);
+    vec2 q = mix((p-c1)/r1, (p-c2)/r2, w);
+    vec3 n = normalize(vec3(q, max(sqrt(max(0., 1.-near*near)), .12)));
+    vec3 col = shade(mix(fluid(n, uColors[1], 0.), fluid(n, uColors[2], 7.), w), n);
+    col += uColors[3]*.09*smoothstep(1.05, .6, max(d1,d2));   // 重なったところは、少し明るい
+    if(uCrack>0.) col *= 1. - .75*uCrack*cracks(p/R + vec2(0., uFlow*.02));
+    if(uScan>0.){ col = mix(col, mix(vec3(dot(col,vec3(.3,.55,.15))), col, .55) * (.82 + .18*sin(vUv.y*uRes.y*1.3)), uScan); }
+
+    vec3 bg = vec3(.022,.019,.026)
+      + mix(uColors[1],uColors[2],.35)*exp(-max(0.,length(p)-R)*9.)*(.05+.17*uLevel);
+    col = mix(bg, col, smoothstep(0., -2.*px, d));
+    col += (hash(vUv*uRes + mod(floor(uTime*24.), 64.)) - .5) * .045;   // 粒（種を巻き戻す。大きくなると、精度が落ちて縦縞になる）
+    outc = vec4(max(col, 0.), 1.);
   }`;

@@ -1,5 +1,6 @@
 // 組み立て：canvas の大きさ、描画の繰り返し、音への反応、フレームの統計。
-import { BINS, Reactive, type ReactiveFrame } from "./reactive";
+import { lookOf, mix } from "./look";
+import { FLOOR, Reactive, type ReactiveFrame } from "./reactive";
 import { createRenderer } from "./renderer";
 import { createTimeline } from "./timeline";
 import type { Tone } from "./transition";
@@ -29,7 +30,7 @@ export function mount(canvas: HTMLCanvasElement, signals: Signals, options: { re
   const reduceMotion = options.reducedMotion;
   const gl = canvas.getContext("webgl2", { antialias: false, alpha: false });
   if (!gl) return null;
-  const timeline = createTimeline(reduceMotion, performance.now());
+  const timeline = createTimeline(reduceMotion);
 
   /** canvas の解像度を表示の大きさに合わせて、場面を描く解像度を返す */
   const fit = () => {
@@ -41,7 +42,7 @@ export function mount(canvas: HTMLCanvasElement, signals: Signals, options: { re
       canvas.width = w;
       canvas.height = h;
     }
-    // 場面と光の尾は、少し小さい解像度で描く（ぼけが、夢のような柔らかさになり、軽くもなる）
+    // 場面は、少し小さい解像度で描く（ぼけが、夢のような柔らかさになり、軽くもなる）
     const k = Math.min(dpr, 1.5);
     return { width: Math.max(2, Math.round(r.width * k)), height: Math.max(2, Math.round(r.height * k)) };
   };
@@ -53,15 +54,7 @@ export function mount(canvas: HTMLCanvasElement, signals: Signals, options: { re
   });
   observer.observe(canvas);
 
-  const calm: ReactiveFrame = {
-    bins: new Float32Array(BINS),
-    level: 0.25,
-    bass: 0,
-    mid: 0,
-    treble: 0,
-    pulse: 0,
-    triggered: false,
-  };
+  const calm: ReactiveFrame = { level: FLOOR, bass: 0, treble: 0 };
   const reactive = new Reactive(signals);
   const spectrum = new Uint8Array(signals.fftSize / 2);
   const react = () => {
@@ -75,6 +68,8 @@ export function mount(canvas: HTMLCanvasElement, signals: Signals, options: { re
   let frames = 0;
   let acc = 0;
   let raf = 0;
+  // 球の中の流れの時刻。声が大きいほど速く進む（視差効果を減らす設定では、止めた絵）
+  let flow = 3;
   const frame = (now: number) => {
     const dt = now - last;
     last = now;
@@ -87,7 +82,13 @@ export function mount(canvas: HTMLCanvasElement, signals: Signals, options: { re
     }
     const f = reduceMotion ? calm : react(); // 視差効果を減らす設定：声に反応させない
     const time = reduceMotion ? 3 : (now - t0) / 1000;
-    renderer.draw(timeline.at(now), f, time);
+    const moment = timeline.at(now);
+    if (!reduceMotion) {
+      const to = lookOf(moment.scene).speed;
+      const speed = moment.from === null ? to : mix(lookOf(moment.from).speed, to, moment.k);
+      flow += (Math.min(dt, 100) / 1000) * speed * (0.5 + 2.2 * f.level);
+    }
+    renderer.draw(moment, f, time, flow);
     raf = requestAnimationFrame(frame);
   };
   raf = requestAnimationFrame(frame);
