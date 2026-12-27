@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activeDb, LOUDNESS, level, readSamples, toWav } from "../wav";
+import { activeDb, LOUDNESS, level, readSamples, thicken, toWav } from "../wav";
 
 const tone = (amplitude: number, spike = 0) => {
   const out = Int16Array.from({ length: 4800 }, (_, i) => Math.round(amplitude * Math.sin(i / 8)));
@@ -26,5 +26,17 @@ describe("本番の声の音量", () => {
   it("書いた WAV を読み戻せる", () => {
     const samples = tone(1000);
     expect(readSamples(toWav(samples))).toEqual(samples);
+  });
+});
+
+describe("効果音に倍音を足す", () => {
+  it("大きく聞こえるようになっても、いちばん大きい点は指定を超えない", () => {
+    const wav = toWav(tone(3000, 8000));
+    const before = readSamples(wav);
+    thicken(wav, 4, -6);
+    const after = readSamples(wav);
+    expect(peakDb(after)).toBeLessThanOrEqual(-6 + 0.01);
+    // 山との差（小さい部分の持ち上がり）が縮まる
+    expect(activeDb(after) - peakDb(after)).toBeGreaterThan(activeDb(before) - peakDb(before) + 6);
   });
 });
