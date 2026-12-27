@@ -42,3 +42,4 @@
 | [0023](0023-title-screens-use-source-artwork.md) | 2026-12-27 | 最初と最後の画面は、原作の曲のサムネイルの絵を描き直して使う | [F30](../features/narrative.md#f30-配信者シナリオ約-15-分) |
 | [0024](0024-system-guide-voice-with-chibi-tts.md) | 2026-12-27 | 案内の声は、ブラウザ内の chibi-tts で読み上げる | [F27](../features/accessibility.md#f27-音声案内だけで操作が分かる) |
 | [0025](0025-load-audio-per-scene-as-opus.md) | 2026-12-27 | 音は Opus で配り、場面ごとに読み込んで手放す | [F21](../features/onboarding.md#f21-初回のロードとキャッシュ) |
+| [0026](0026-pregenerate-guide-and-slim-recognition-model.md) | 2026-12-27 | 案内の声は事前に作り、認識モデルは使わない部分を外して配る | [F21](../features/onboarding.md#f21-初回のロードとキャッシュ) |

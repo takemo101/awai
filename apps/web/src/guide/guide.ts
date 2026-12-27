@@ -1,25 +1,33 @@
-/** 案内の声：文をワーカーで合成して鳴らす。新しい文が来たら、前の文は止める。使えないときは、画面の文字だけになる。 */
+/** 案内の声：事前に作った声を鳴らす。新しい案内が来たら、前の案内は止める。読めないときは、画面の文字だけになる。 */
 import type { Mixer } from "@sound-adv/audio";
 import type { Role } from "@sound-adv/story";
-import type { GuideReply, GuideRequest } from "./worker";
+import { messageOf } from "../error-message";
+import type { GuideId } from "./messages";
 
 export interface Guide {
-  say(text: string, delayMs?: number): void;
+  say(id: GuideId | "", delayMs?: number): void;
   hush(): void;
 }
 
-export function createGuide(mixer: Mixer<Role>, onError: (reason: string) => void): Guide {
-  const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
-  const send = (request: GuideRequest) => worker.postMessage(request);
-  /** いちばん新しい依頼。これより前の合成は、届いても鳴らさない */
+/** `onStatus` は、いまの案内が鳴らせなかった理由（鳴らせたら空） */
+export function createGuide(mixer: Mixer<Role>, onStatus: (reason: string) => void): Guide {
+  const fetched = new Map<GuideId, Promise<AudioBuffer>>();
+  const load = (id: GuideId) => {
+    let buffer = fetched.get(id);
+    if (!buffer) {
+      buffer = fetch(`/guide/${id}.ogg`).then(async (res) => {
+        if (!res.ok) throw new Error(`${id}（${res.status}）`);
+        return mixer.context.decodeAudioData(await res.arrayBuffer());
+      });
+      // 失敗は覚えない（次の機会に、取り直す）
+      buffer.catch(() => fetched.delete(id));
+      fetched.set(id, buffer);
+    }
+    return buffer;
+  };
+  /** いちばん新しい依頼。これより前の声は、読み込めても鳴らさない */
   let latest = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  worker.onmessage = ({ data }: MessageEvent<GuideReply>) => {
-    if ("error" in data) onError(data.error);
-    else if (data.id === latest) mixer.announce(data.audio as Float32Array<ArrayBuffer>, data.sampleRate);
-  };
-  worker.onerror = (e) => onError(e.message);
-  send({ id: latest, text: "" }); // 先に読み込んでおく
 
   const hush = () => {
     clearTimeout(timer);
@@ -27,11 +35,22 @@ export function createGuide(mixer: Mixer<Role>, onError: (reason: string) => voi
     mixer.hush();
   };
   return {
-    say(text, delayMs = 0) {
+    say(id, delayMs = 0) {
       hush();
-      if (!text) return;
-      const id = latest;
-      timer = setTimeout(() => send({ id, text }), delayMs);
+      if (!id) return;
+      const mine = latest;
+      timer = setTimeout(() => {
+        load(id).then(
+          (buffer) => {
+            if (mine !== latest) return;
+            onStatus("");
+            mixer.announce(buffer);
+          },
+          (e: unknown) => {
+            if (mine === latest) onStatus(messageOf(e));
+          },
+        );
+      }, delayMs);
     },
     hush,
   };

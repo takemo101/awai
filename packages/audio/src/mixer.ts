@@ -19,8 +19,8 @@ export interface Mixer<Bus extends string> {
   play(bus: Bus, id: string, pan?: number): Promise<void>;
   /** 流れている声を、飛ばす。 */
   skip(): void;
-  /** 案内の声（物語の外の声。合成した波形）を正面で鳴らす。前の案内は止める。鳴っている間は、曲と環境音を下げる */
-  announce(data: Float32Array<ArrayBuffer>, sampleRate: number): void;
+  /** 案内の声（物語の外の声）を正面で鳴らす。前の案内は止める。鳴っている間は、曲と環境音を下げる */
+  announce(buffer: AudioBuffer): void;
   /** 案内の声を止める */
   hush(): void;
   /** 鳴らし続ける音を、この組に入れ替える。続く層は音量だけを変え、ほかは溶かして入れ替える。空なら、消える。 */
@@ -110,10 +110,8 @@ export function createMixer<Bus extends string>(routes: Record<Bus, Route>): Mix
     skip: voices.skip,
     hush,
 
-    announce(data, sampleRate) {
+    announce(buffer) {
       hush();
-      const buffer = ctx.createBuffer(1, data.length, sampleRate);
-      buffer.copyToChannel(data, 0);
       const source = ctx.createBufferSource();
       source.buffer = buffer;
       source.connect(master);

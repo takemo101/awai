@@ -1,5 +1,7 @@
 # ADR-0024 案内の声は、ブラウザ内の chibi-tts で読み上げる
 
+→ [0026](0026-pregenerate-guide-and-slim-recognition-model.md) で変更（声は chibi-tts のまま、事前に作って配る）。
+
 - 日付：2026-12-27
 - 種別：AI の設計の判断
 - 関連の機能：[F27](../features/accessibility.md#f27-音声案内だけで操作が分かる)・[F18](../features/onboarding.md#f18-ヘッドホンを確認する)

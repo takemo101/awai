@@ -7,7 +7,7 @@ import type { Story } from "@sound-adv/story";
 import { cueOnListen, openFake } from "./fake-mic";
 import { loadOnce } from "./load-once";
 
-const ASSETS = { voskModelUrl: "/models/vosk-model-small-ja-0.22.tar.gz", sherpaBaseUrl: "/sherpa/" };
+const ASSETS = { voskModelUrl: "/models/vosk-model-small-ja-0.22-grammar.tar.gz", sherpaBaseUrl: "/sherpa/" };
 
 export interface VoiceRig {
   port: VoicePort;
@@ -28,7 +28,7 @@ export interface VoiceRigOptions {
   recognizer(report: (status: string) => void): Promise<ReturnType<typeof createRecognizer>>;
 }
 
-/** 認識エンジンの読み込み（モデルは約 50MB）。 */
+/** 認識エンジンの読み込み（モデルは約 33MB）。 */
 export const recognizerLoader = () =>
   loadOnce(async (report: (status: string) => void) => {
     // エンジン（約 6MB）は、声を使うと決めてから読む
@@ -54,7 +54,7 @@ export async function createVoiceRig({
   report,
   recognizer: load,
 }: VoiceRigOptions): Promise<VoiceRig> {
-  report("声の準備をしています…（初回は、約 50MB の読み込みがあります）");
+  report("声の準備をしています…（初回は、約 33MB の読み込みがあります）");
   const fake = fakeClipUrls.length > 0 ? await openFake(context, fakeClipUrls) : null;
   const source = fake ?? (await openMic(context));
   try {

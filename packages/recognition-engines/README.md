@@ -42,7 +42,7 @@ curl -LO https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-o
 ## ブラウザでの適合確認（`harness/`）
 
 ```sh
-./harness/setup.sh                                      # スパイク A の置き場から、モデル・wasm・合成クリップを harness/assets/ へリンク
+./harness/setup.sh                                      # スパイク A の置き場から、wasm・合成クリップを harness/assets/ へリンクし、配るのと同じモデルを作る
 pnpm --filter @sound-adv/recognition-engines harness    # http://127.0.0.1:5177/?engines=vosk,sherpa&voices=v0,v2,v6&rates=r200
 ```
 

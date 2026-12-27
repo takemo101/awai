@@ -80,3 +80,4 @@
 | 題と、最初・最後の画面 | この作品の原作は、利用者が YouTube に上げた[楽曲「あわい」](https://www.youtube.com/watch?v=Tx9hhyOsLjQ)。**題は「あわい」**。最初と最後は、動画のサムネイルのような画面で題を出す。元の画像は粗いので、生成し直す。**原作の曲の名前は、画面に出さない** | 2026-12-27（[ADR-0023](0023-title-screens-use-source-artwork.md)） |
 | 案内の読み上げ | 最初の設定や、終わったときなどの案内は、**chibi-tts** で読み上げる（声で進めるゲームだから。せっかくあるので） | 2026-12-27（[ADR-0024](0024-system-guide-voice-with-chibi-tts.md)） |
 | 読み込み | 公開したときの読み込みの対策をする（音の圧縮・場面ごとの読み込み・認識モデルの扱い） | 2026-12-27（[ADR-0025](0025-load-audio-per-scene-as-opus.md)） |
+| 配る大きさ | もう少し小さくする | 2026-12-27（[ADR-0026](0026-pregenerate-guide-and-slim-recognition-model.md)） |

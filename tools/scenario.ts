@@ -41,10 +41,10 @@ export function loadReadings(story: Story): (text: string) => string {
 }
 
 /** 生成物の置き場（git に入れない）。 */
-export const publicDir = (name: "voices" | "sfx" | "bgm"): string => join(root, "apps/web/public", name);
+export const publicDir = (name: "voices" | "sfx" | "bgm" | "guide"): string => join(root, "apps/web/public", name);
 
 /** 置き直す前に、空にする。声は、作り直さずに使い回すので、対象にしない。 */
-export function emptyPublicDir(name: "sfx" | "bgm"): string {
+export function emptyPublicDir(name: "sfx" | "bgm" | "guide"): string {
   const dir = publicDir(name);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });

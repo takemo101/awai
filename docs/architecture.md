@@ -38,7 +38,7 @@ flowchart TD
 | `packages/audio` | `createMixer`（出力・解析・ダッキングと組み立て。声の経路〔`voices`〕・環境音〔`ambience`〕・曲〔`music`〕・効果音〔`cue`〕・合図の音〔`earcons`〕・素材の読み込み〔`samples`〕・出力のリミッター〔`limiter`〕に分ける）・`openMic`・`clipSource`（試験用）・音量の既定値と上限（`volume`） | 物語・選択の判断・役の知識（経路の表は呼び出し側が渡す） | 実装済み。IR の畳み込みと先読みは、計画 |
 | `packages/runtime` | `createSession`：場面の切り替え・台詞・選択肢の読み上げ・声の窓・読み直し・一時停止・飛ばす（XState。骨格〔`machine`〕・型と文脈〔`model`〕・ポートの呼び出しと共通の動作〔`setup`〕・台詞の列〔`lines`〕・選択と声の窓〔`choice`〕）。`createVoice`・`calibrate`。**時間の調停役** | 描画・DOM・エンジンの読み込み | 実装済み（[ADR-0008](decisions/0008-session-runtime-and-story-module.md)） |
 | `packages/visuals` | `mount(canvas, signals, options)`：音の信号を受けて描く。組み立てと rAF（`visual`）・時間で変わる状態（`timeline`。DOM・GL なし）・描画（`renderer`・`gl`・`shaders/`）・場面の見た目の表（`look`）。切り替えの見せ方（前後の `tone` から選ぶ：[ADR-0009](decisions/0009-scene-tone-drives-transitions.md)）。光の変化の上限（N4） | ゲームの状態・判断・DOM の操作 UI | 実装済み |
-| `apps/web` | 画面（Svelte 5）：準備・ゲーム画面・設定・終了・対応外。案内の読み上げ（`guide`：画面の状態から文を決め、ワーカーの chibi-tts で合成する）。音・認識・物語・進行の**組み立て**（`controller.svelte.ts`）・声の一式の持ち主（`voice-access`）・キーの割り当て（`game/keys`）。開発用の収録ページ（`rec.html`・`recorder/`）と、収録の受け口（`dev/rec-endpoint`） | 進行・認識・照合の判断 | 実装済み（配信者の物語の 4 つの結末まで） |
+| `apps/web` | 画面（Svelte 5）：準備・ゲーム画面・設定・終了・対応外。案内の声（`guide`：画面の状態から読むものを決め、事前に作った声を鳴らす）。音・認識・物語・進行の**組み立て**（`controller.svelte.ts`）・声の一式の持ち主（`voice-access`）・キーの割り当て（`game/keys`）。開発用の収録ページ（`rec.html`・`recorder/`）と、収録の受け口（`dev/rec-endpoint`） | 進行・認識・照合の判断 | 実装済み（配信者の物語の 4 つの結末まで） |
 | `scenarios/<名前>/` | 分岐（`flow.json`）・台本（`script/*.md`）・語彙（`vocabulary.json`）・場面の見た目・意味（`tone`）と範囲（`stage.json`）・効果音・曲と音量（`sounds.json`） | コード | 配信者の物語 |
 | `tools/` | 声の生成（`gen-voices.ts`）・効果音と曲の配置（`setup-sfx.ts`・`setup-bgm.ts`）・素材のリンク（`setup-web-assets.sh`）・rikai からの書き出し（`export-rikai-story.ts`） | 実行時の処理 | シナリオの検査の入口（`scenario:check`）は、計画（いまは `loadStory` のテスト） |
 
@@ -111,7 +111,7 @@ Web Speech API は、既定でクラウドに音声を送りうるので、**ゲ
 ## 既知の構造上の負債・リスク
 
 - 台詞と台詞の間は、`setTimeout`（XState の時計）で数える。音楽を重ねて拍を合わせる段階では、`AudioContext` の時間で予約する必要がある。
-- 認識エンジンと Vosk のモデルは、`apps/web/public/models`（`spikes/recognition` の取得物へのリンク）から配る。配布の形は未決（F21）。
+- Vosk のモデルは、`spikes/recognition` の取得物から使わない部分を外したものを、`apps/web/public/models` に置いて配る（`tools/slim-vosk.sh`。[ADR-0026](decisions/0026-pregenerate-guide-and-slim-recognition-model.md)）。
 - `vosk-browser`（0.0.8）は、2022 年以降、ほぼ更新がない。**固定して同梱する**前提で使う。モデルの学習データの出所は未確認（法務の確認は、利用者の判断で保留）。移行先の候補は sherpa-onnx（[ADR-0001](decisions/0001-command-recognizer.md)）。
 - 発声検出は、スパイクでは**単純なエネルギー判定**。咳・息・環境音への誤反応、語頭の欠けは、未検証。Silero VAD などへ置き換える（計画）。
 - 定位は ITD+ILD の簡易モデルで、**前後を区別できない**。
