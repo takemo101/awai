@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { join } from "node:path";
 import type { Role } from "../packages/story/src/index";
 import { BITRATE, encodeOpus } from "./encode";
-import { loadReadings, loadScenario, publicDir } from "./scenario";
+import { type Echo, loadEchoes, loadReadings, loadScenario, publicDir } from "./scenario";
 import { loadTakes, readIndex, takeFile } from "./takes";
 import { LEVELING, level, readSamples, toWav } from "./wav";
 
@@ -23,6 +23,16 @@ const SAY_VOICE: Record<Role, string> = {
   事務所: "Reed (日本語（日本）)",
   上司: "Grandpa (日本語（日本）)",
   選択: "Sandy (日本語（日本）)",
+};
+
+/**
+ * 頭の中で繰り返す言葉の響き（ffmpeg）。近い反射で空間を作り、遅れた返りを重ねる（尾の分は ffmpeg が足す）。
+ * `refrain` は約 1 秒おきに言葉が返る（短い言葉向け）。`space` は返りが近い（長い台詞が濁らないように）。
+ */
+const ROOM = "aecho=0.85:0.75:45|80|130:0.32|0.22|0.15";
+const ECHO: Record<Echo, string> = {
+  refrain: `${ROOM},aecho=0.9:0.85:950|1900:0.5|0.24`,
+  space: `${ROOM},aecho=0.9:0.85:420|840:0.35|0.18`,
 };
 
 const story = loadScenario();
@@ -55,6 +65,7 @@ const previous = (existsSync(manifestFile) ? JSON.parse(readFileSync(manifestFil
 >;
 const spoken = loadReadings(story);
 const takes = loadTakes(story);
+const echoes = loadEchoes(story);
 const recorded = await readIndex();
 /** 本番の声を使う役なのに、収録が無いか古い台詞 */
 const unrecorded: string[] = [];
@@ -68,8 +79,9 @@ for (const { id, card, role, text, rate } of story.clips()) {
   const take = takes.get(id);
   const mp3 = take && recorded[id] === take.source && existsSync(takeFile(id)) ? takeFile(id) : undefined;
   if (take && !mp3) unrecorded.push(id);
+  const echo = echoes.get(text);
   const source = mp3
-    ? `take|${createHash("sha1").update(readFileSync(mp3)).digest("hex")}|${LEVELING}`
+    ? `take|${createHash("sha1").update(readFileSync(mp3)).digest("hex")}|${LEVELING}${echo ? `|${ECHO[echo]}` : ""}`
     : `${SAY_VOICE[role]}|${rate}|${said}`;
   let dur = previous[id]?.dur ?? 0;
   if (!existsSync(out) || previous[id]?.source !== source) {
@@ -79,7 +91,28 @@ for (const { id, card, role, text, rate } of story.clips()) {
     const wav = join(dir, `${id}.wav`);
     if (mp3) {
       const raw = join(dir, `${id}.raw.wav`);
-      run("afconvert", ["-f", "WAVE", "-d", "LEI16@24000", "-c", "1", mp3, raw], id);
+      if (echo)
+        run(
+          "ffmpeg",
+          [
+            "-loglevel",
+            "error",
+            "-y",
+            "-i",
+            mp3,
+            "-af",
+            ECHO[echo],
+            "-ar",
+            "24000",
+            "-ac",
+            "1",
+            "-c:a",
+            "pcm_s16le",
+            raw,
+          ],
+          id,
+        );
+      else run("afconvert", ["-f", "WAVE", "-d", "LEI16@24000", "-c", "1", mp3, raw], id);
       writeFileSync(wav, toWav(level(readSamples(readFileSync(raw)))));
       rmSync(raw);
     } else {

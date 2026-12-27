@@ -50,3 +50,21 @@ export function emptyPublicDir(name: "sfx" | "bgm" | "guide"): string {
   mkdirSync(dir, { recursive: true });
   return dir;
 }
+
+/** 響きの種類（echoes.json の値）。`refrain` は言い終わってから言葉が返る、`space` は近い響き */
+export type Echo = "refrain" | "space";
+
+/** 響きを付ける台詞（echoes.json：台本の表記 → 響きの種類）。頭の中で繰り返す言葉 */
+export function loadEchoes(story: Story): ReadonlyMap<string, Echo> {
+  const raw = readJson("echoes.json");
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw))
+    throw new Error("echoes.json：オブジェクトではない");
+  const texts = new Set(story.clips().map((c) => c.text));
+  return new Map(
+    Object.entries(raw).map(([text, echo]) => {
+      if (echo !== "refrain" && echo !== "space") throw new Error(`echoes.json の「${text}」：知らない響き`);
+      if (!texts.has(text)) throw new Error(`echoes.json の「${text}」：台詞にない`);
+      return [text, echo];
+    }),
+  );
+}
