@@ -7,3 +7,5 @@ dist/
 *.log
 # 曲の zip（大きいので、git に入れない。tools/setup-bgm.ts）
 /*.zip
+# 案内の声を作るためのモデル（tools/setup-web-assets.sh が取得する）
+/tools/.models/

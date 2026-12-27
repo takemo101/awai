@@ -8,7 +8,7 @@ const LOAD_TIMEOUT_MS = 120_000;
 
 /**
  * Vosk（グラマー方式）。場面の選択肢の語彙だけを閉じたグラマー（+ `[unk]`）としてデコーダに渡し、
- * 選択肢以外を言えば `[unk]` に落ちて棄却される。モデルは vosk-model-small-ja-0.22（tar.gz）。
+ * 選択肢以外を言えば `[unk]` に落ちて棄却される。モデルは vosk-model-small-ja-0.22（tar.gz。グラマー方式で使わない `graph/Gr.fst` は外して配れる：`tools/slim-vosk.sh`）。
  */
 export class VoskRecognizer implements CommandRecognizer {
   readonly id = "vosk";
@@ -18,7 +18,7 @@ export class VoskRecognizer implements CommandRecognizer {
   constructor(private readonly modelUrl: string) {}
 
   async load(onStatus: (status: string) => void): Promise<void> {
-    onStatus("Vosk モデル読み込み中（約 50MB）…");
+    onStatus("Vosk モデル読み込み中…");
     const t0 = performance.now();
     // `createModel` は、読み込みの失敗（404・壊れた圧縮）で、解決も拒否もしない。自分で、成功・失敗の両方を待つ
     const model = new Model(this.modelUrl);

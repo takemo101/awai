@@ -172,6 +172,9 @@ importers:
       '@types/node':
         specifier: ^26.6.12
         version: 26.6.12
+      chibi-runtime:
+        specifier: 0.2.0
+        version: 0.2.0
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
@@ -196,9 +199,6 @@ importers:
       '@sound-adv/visuals':
         specifier: workspace:*
         version: link:../../packages/visuals
-      chibi-runtime:
-        specifier: 0.2.0
-        version: 0.2.0
       svelte:
         specifier: ^5.60.2
         version: 5.60.2

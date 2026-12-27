@@ -71,7 +71,7 @@ async function main() {
   const reports: Record<string, ConformanceReport & { loadMs: number }> = {};
   for (const kind of kinds) {
     const r: CommandRecognizer = createRecognizer(kind, {
-      voskModelUrl: q.get("voskModelUrl") ?? "/models/vosk-model-small-ja-0.22.tar.gz",
+      voskModelUrl: q.get("voskModelUrl") ?? "/models/vosk-model-small-ja-0.22-grammar.tar.gz",
       sherpaBaseUrl: q.get("sherpaBaseUrl") ?? "/sherpa/",
     });
     const t0 = performance.now();

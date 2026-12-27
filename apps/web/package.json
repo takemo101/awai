@@ -16,7 +16,6 @@
     "@sound-adv/runtime": "workspace:*",
     "@sound-adv/story": "workspace:*",
     "@sound-adv/visuals": "workspace:*",
-    "chibi-runtime": "0.2.0",
     "svelte": "^5.60.2"
   },
   "devDependencies": {

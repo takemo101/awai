@@ -8,7 +8,7 @@ import { keyCommand } from "./game/keys";
 import { createStage } from "./game/stage-state.svelte";
 import { nextMode, type TextMode } from "./game/text";
 import { createGuide, type Guide } from "./guide/guide";
-import { guideLine, SETTINGS_GUIDE } from "./guide/messages";
+import { type GuideId, guideLine } from "./guide/messages";
 import type { Params } from "./params";
 import { listRecordings } from "./recordings";
 import { ROUTES } from "./routes";
@@ -117,7 +117,7 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
     const mixer = createMixer<Role>(ROUTES);
     if (params.guide)
       guide = createGuide(mixer, (reason) => {
-        note(`guide:error:${reason}`);
+        if (reason) note(`guide:error:${reason}`);
         guideError = reason;
       });
     const recognizer = recognizerLoader();
@@ -203,10 +203,10 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
     },
     /** いまの画面で読む案内 */
     get guideLine() {
-      return guideLine(screen, setup, stage.view?.card?.title ?? "");
+      return guideLine(screen, setup, stage.view?.card?.id ?? "");
     },
-    announce(text: string, delayMs: number): void {
-      guide?.say(text, delayMs);
+    announce(id: GuideId | "", delayMs: number): void {
+      guide?.say(id, delayMs);
     },
 
     async boot(): Promise<void> {
@@ -257,8 +257,8 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
       mixer.sideTone(first === -1 ? 1 : -1, 0.75);
       send({ type: "tonesPlayed", first });
       // 鳴らし直しでは、文が変わらないので、画面の側は読み直さない。ここで読む
-      const { text, delayMs } = guideLine(screen, setup, "");
-      guide?.say(text, delayMs);
+      const { id, delayMs } = guideLine(screen, setup, "");
+      guide?.say(id, delayMs);
     },
 
     answerEar(side: Side): void {
@@ -363,7 +363,7 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
     openSettings(): void {
       settingsOpen = true;
       session?.pause();
-      guide?.say(SETTINGS_GUIDE);
+      guide?.say("settings");
       note("settings:open");
     },
 
