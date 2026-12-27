@@ -6,10 +6,19 @@
 
 ```bash
 uv run tools/sfx/generate.py scenarios/streamer/sfx.json   # 効果音・環境音を端末内で作る（初回はモデル約 10GB。tools/sfx/out/）
-bun tools/gen-voices.ts        # 台詞の声を macOS の say で作る（apps/web/public/voices/。git に入れない）。読みの確認は /voices/index.html、直す指定は scenarios/streamer/readings.json
+bun tools/gen-voices.ts        # 台詞の声を置く（apps/web/public/voices/。git に入れない）。収録した声は取り込み、ほかは macOS の say。読みの確認は /voices/index.html
 ./tools/setup-web-assets.sh    # Vosk のモデル（spikes/recognition で取得したもの）をリンクし、効果音と曲を置く（public/sfx/・public/bgm/。曲は、ルートの zip から）
 pnpm --filter @sound-adv/web dev   # http://127.0.0.1:5180/
 ```
+
+演技のある役（主人公・上司・同僚・事務所）の声は、ElevenLabs で収録して [`scenarios/streamer/voices/`](../../scenarios/streamer/voices/) に置いてある。台本を変えたら、録り直す（有料。鍵は `~/.config/elevenlabs/elevenlabs.key`）。
+
+```bash
+bun tools/record-voices.ts --dry-run   # 録り直す本数と字数を見る
+bun tools/record-voices.ts             # 無い台詞・変わった台詞だけを収録する。聞き直したい台詞は、その mp3 を消してから
+```
+
+声と、台本の指示に当てる演技の指定は `scenarios/streamer/voices.json`、読みの指定は `scenarios/streamer/readings.json`。
 
 WebGPU が使えるブラウザ（Chrome・Edge の最近の版）と、ヘッドホンが要る。WebGPU とマイクは、安全な接続（https か localhost）でだけ使える。
 

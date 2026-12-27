@@ -13,6 +13,7 @@
 | [bgm.md](bgm.md) | 用意する曲（BGM・エンディングテーマ）の指定 |
 | [sound-list.md](sound-list.md) | 必要な音の一覧（曲・環境音・効果音・加工と、用意の仕方・優先） |
 | [readings.json](readings.json) | 読み上げの読みの指定（台本の表記 → 合成に渡す書き方。画面の文は変えない） |
+| [voices.json](voices.json)・`voices/` | 本番の声の指定（役ごとの声・演技の指定）と、収録した声（[ADR-0019](../../docs/decisions/0019-recorded-takes-for-acted-voices.md)） |
 | [sounds.json](sounds.json) | カードごとの環境音・始まりの音・台本の「（音）」の行の音と、曲（始まり・台本の行で替える）と、音量（[ADR-0013](../../docs/decisions/0013-sound-cues-as-data.md)・[ADR-0014](../../docs/decisions/0014-music-single-channel.md)）。**rikai の書き出しでは上書きされない**。行の文が台本と合わないと、読み込みで止まる |
 | [sfx.json](sfx.json) | 効果音・環境音を生成する指定（`tools/sfx/generate.py`）と、ゲームで使う候補（`pick`） |
 | [SOURCE.json](SOURCE.json) | 書き出した rikai の資料と、ページごとの版 |
