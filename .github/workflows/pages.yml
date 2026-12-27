@@ -1,0 +1,30 @@
+# 手元でビルドした配信物（リリース pages-site の site.tar.gz）を GitHub Pages に置く。起動は tools/deploy-pages.sh。
+# 曲・効果音の元と認識モデルは git にないので、ここではビルドしない。
+name: pages
+on: workflow_dispatch
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: 配信物を取り出す
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download pages-site -R "$GITHUB_REPOSITORY" -p site.tar.gz
+          mkdir site
+          tar -xzf site.tar.gz -C site
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v5

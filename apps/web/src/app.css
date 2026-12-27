@@ -860,6 +860,9 @@ body:has(#settings[open]) .cm * {
   margin: 6px 0 0;
   font-size: 11px;
 }
+.license-link {
+  color: inherit;
+}
 .credit {
   color: var(--mut);
 }

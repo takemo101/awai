@@ -7,7 +7,11 @@ import type { Story } from "@sound-adv/story";
 import { cueOnListen, openFake } from "./fake-mic";
 import { loadOnce } from "./load-once";
 
-const ASSETS = { voskModelUrl: "/models/vosk-model-small-ja-0.22-grammar.tar.gz", sherpaBaseUrl: "/sherpa/" };
+const BASE = import.meta.env.BASE_URL;
+const ASSETS = {
+  voskModelUrl: `${BASE}models/vosk-model-small-ja-0.22-grammar.tar.gz`,
+  sherpaBaseUrl: `${BASE}sherpa/`,
+};
 
 export interface VoiceRig {
   port: VoicePort;
@@ -44,7 +48,7 @@ export function fakeClipUrls(story: Story, labels: readonly string[]): string[] 
   return labels.map((label) => {
     const clip = clips.find((c) => c.role === "選択" && c.text === label);
     if (!clip) throw new Error(`試験用の声がない：${label}`);
-    return `/voices/${clip.id}.ogg`;
+    return `${BASE}voices/${clip.id}.ogg`;
   });
 }
 

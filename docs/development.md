@@ -226,7 +226,7 @@ scenarios/<name>/
 
 ## Git と GitButler
 
-リポジトリは **GitHub の非公開リポジトリ `takemo101/sound-adv`**（2026-12-26 に作成）。運用は、rikai と同じ（利用者の判断：2026-12-14・2026-12-26）。作成前のコミットは `main` にローカルで取り込み、作成時の 1 回だけ `git push origin main` で送った（`but` は、基点のブランチそのものを送れない）。以降は、次の規則に従う。
+リポジトリは **GitHub の公開リポジトリ `takemo101/sound-adv`**（2026-12-26 に作成し、2026-12-27 に公開にした。コミット・PR は誰でも読める。秘密・個人の情報を入れない）。運用は、rikai と同じ（利用者の判断：2026-12-14・2026-12-26）。作成前のコミットは `main` にローカルで取り込み、作成時の 1 回だけ `git push origin main` で送った（`but` は、基点のブランチそのものを送れない）。以降は、次の規則に従う。
 
 - 基本のブランチは `main`、target は `origin/main`。**Git の書込みは `but`**（raw Git の `add`・`commit`・`checkout`・`merge`・`rebase`・`push` で書き込まない。読取りは可）。変更は、専用の branch に `but commit -b <branch> -m <message> <ids…>`。`main` へ直接 commit しない。新しい branch は `but branch new <名前>`。
 - 変更の確認：`but diff`・`but status`。ID は、直前の出力からそのまま写す。

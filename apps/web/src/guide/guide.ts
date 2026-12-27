@@ -15,7 +15,7 @@ export function createGuide(mixer: Mixer<Role>, onStatus: (reason: string) => vo
   const load = (id: GuideId) => {
     let buffer = fetched.get(id);
     if (!buffer) {
-      buffer = fetch(`/guide/${id}.ogg`).then(async (res) => {
+      buffer = fetch(`${import.meta.env.BASE_URL}guide/${id}.ogg`).then(async (res) => {
         if (!res.ok) throw new Error(`${id}（${res.status}）`);
         return mixer.context.decodeAudioData(await res.arrayBuffer());
       });
