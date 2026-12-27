@@ -43,3 +43,16 @@ export function hintFor(
   if (view.heard !== null) return `聞き取り：「${view.heard}」`;
   return view.listening ? listeningHint : current;
 }
+
+/** 字幕に添える、話し手の名前。語り（N）には付けない */
+export const SPEAKERS: Partial<Record<Role, string>> = { ほし: "ほし", I: "心の声", DM: "DM" };
+
+/**
+ * 字幕の文を、文ごと・読点や「……」の切れ目ごとに分ける。画面は、文で行を改め、切れ目でだけ折り返す。
+ * 行末の句点は省く（台詞の終わりには句点のないものがあり、そろわないので。区切りは改行で分かる）。
+ */
+export const phrases = (text: string): string[][] =>
+  (text.match(/.*?(?:[。！？!?]+[」』）)]*|$)/g) ?? [])
+    .map((sentence) => sentence.trim().replace(/。+(?=[」』）)]*$)/, ""))
+    .filter((sentence) => sentence !== "")
+    .map((sentence) => sentence.match(/.*?(?:、|……(?!」)|」(?=（)|）(?=.)|$)/g)?.filter((p) => p !== "") ?? [sentence]);
