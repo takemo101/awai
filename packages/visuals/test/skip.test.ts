@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { SKIP_MS, skipStartAt, skipStrength } from "../src/skip";
+import { SHAKE_MS, SKIP_MS, shakeOffset, skipStartAt, skipStrength } from "../src/skip";
 
 describe("場面を飛ばす演出", () => {
   test("連打しても、始め直すのは演出が終わってから（1 秒に 3 回を超えない）", () => {
@@ -17,5 +17,18 @@ describe("場面を飛ばす演出", () => {
     expect([skipStrength(0), skipStrength(SKIP_MS)]).toEqual([0, 0]);
     expect(skipStrength(SKIP_MS / 2)).toBeCloseTo(1);
     for (let t = 0; t <= SKIP_MS; t += 16) expect(Math.abs(skipStrength(t + 16) - skipStrength(t))).toBeLessThan(0.1);
+  });
+
+  test("飛ばせないときの揺れは、小さく、1 秒に 3 往復以下で、元の位置に止まる", () => {
+    const path = Array.from({ length: SHAKE_MS + 1 }, (_, t) => shakeOffset(t));
+    expect([path[0], path[SHAKE_MS]]).toEqual([0, 0]);
+    expect(Math.max(...path.map(Math.abs))).toBeLessThan(0.02);
+    // 向きが変わる回数（1 往復で 2 回）
+    let turns = 0;
+    for (let t = 2; t < path.length; t++) {
+      const before = (path[t - 1] ?? 0) - (path[t - 2] ?? 0);
+      if (before * ((path[t] ?? 0) - (path[t - 1] ?? 0)) < 0) turns++;
+    }
+    expect((turns / 2) * (1000 / SHAKE_MS)).toBeLessThanOrEqual(3);
   });
 });

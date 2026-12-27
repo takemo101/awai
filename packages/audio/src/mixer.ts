@@ -55,8 +55,8 @@ export interface Mixer<Bus extends string> {
   cue(sounds: readonly OneShot[], signal?: AbortSignal): Promise<void>;
   /** 選択を受け付ける合図の短い音（小さく）。 */
   chime(): void;
-  /** 声が聞こえた合図（発声が終わった瞬間。結果を待たずに鳴らす。F4）／聞き取れなかった合図（低く短く）／場面を飛ばした合図（早送りの音）。 */
-  tick(kind: "heard" | "rejected" | "skip"): void;
+  /** 声が聞こえた合図（発声が終わった瞬間。結果を待たずに鳴らす。F4）／聞き取れなかった合図（低く短く）／場面を飛ばした合図（早送りの音）／飛ばせない合図（低い 2 度のブザー）。 */
+  tick(kind: "heard" | "rejected" | "skip" | "blocked"): void;
   /** 全体の音量（利得）。上限は 0.8（N5）。 */
   setVolume(gain: number): void;
   /** ヘッドホンの左右を確かめる短い音。side は -1 が左、1 が右。 */
@@ -189,10 +189,17 @@ export function createMixer<Bus extends string>(routes: Record<Bus, Route>): Mix
   const tone = (
     freq: number,
     at: number,
-    { peak, attack, decay, stop }: { peak: number; attack: number; decay: number; stop: number },
+    {
+      peak,
+      attack,
+      decay,
+      stop,
+      wave = "sine",
+    }: { peak: number; attack: number; decay: number; stop: number; wave?: OscillatorType },
     to: AudioNode = master,
   ) => {
     const osc = ctx.createOscillator();
+    osc.type = wave;
     const g = ctx.createGain();
     osc.frequency.value = freq;
     g.gain.setValueAtTime(0, at);
@@ -407,6 +414,12 @@ export function createMixer<Bus extends string>(routes: Record<Bus, Route>): Mix
     tick(kind) {
       if (kind === "skip") {
         whoosh();
+        return;
+      }
+      if (kind === "blocked") {
+        const buzz = { peak: 0.2, attack: 0.01, decay: 0.1, stop: 0.12, wave: "triangle" } as const;
+        tone(196, ctx.currentTime, buzz);
+        tone(196, ctx.currentTime + 0.14, buzz);
         return;
       }
       tone(kind === "heard" ? 1320 : 330, ctx.currentTime, { peak: 0.07, attack: 0.01, decay: 0.16, stop: 0.2 });

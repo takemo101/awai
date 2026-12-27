@@ -1,6 +1,6 @@
 import { BINS, Reactive, type ReactiveFrame } from "./reactive";
 import { BLEND, FEED, FRAG, POST, VERT } from "./shader";
-import { skipStartAt, skipStrength } from "./skip";
+import { shakeOffset, skipStartAt, skipStrength } from "./skip";
 import { type Tone, TRANSITIONS, type TransitionKind, transitionFor } from "./transition";
 
 /** 画面効果が受け取る音の信号。ゲームの状態は渡さない（N3） */
@@ -16,6 +16,8 @@ export interface Visual {
   setScene(scene: number, tone: Tone | null): void;
   /** 場面を飛ばした合図。早送りの印を出し、動きを許す設定では、絵も横に流す */
   skip(): void;
+  /** 選ぶところで飛ばそうとした合図。斜線の入った印を出し、動きを許す設定では、絵を左右に小さく揺らす */
+  blocked(): void;
   /** フレームの描画の平均（ms）を、直近 1 秒ごとに知らせる */
   onFrameStats(cb: (avgMs: number) => void): void;
   dispose(): void;
@@ -134,6 +136,8 @@ export function mount(canvas: HTMLCanvasElement, signals: Signals, options: { re
     vig: uni(progPost, "uVig"),
     skip: uni(progPost, "uSkip"),
     mark: uni(progPost, "uMark"),
+    block: uni(progPost, "uBlock"),
+    shake: uni(progPost, "uShake"),
   };
 
   let rtW = 2;
@@ -180,6 +184,7 @@ export function mount(canvas: HTMLCanvasElement, signals: Signals, options: { re
   let transition: { from: number; kind: TransitionKind; start: number } | null = null;
   let sceneStart = performance.now();
   let skipStart = -Infinity;
+  let blockedStart = -Infinity;
   const calm: ReactiveFrame = {
     bins: new Float32Array(BINS),
     level: 0.25,
@@ -336,6 +341,8 @@ export function mount(canvas: HTMLCanvasElement, signals: Signals, options: { re
     const skipped = skipStrength(now - skipStart);
     gl.uniform1f(P.skip, skipped * motion);
     gl.uniform1f(P.mark, skipped);
+    gl.uniform1f(P.block, skipStrength(now - blockedStart));
+    gl.uniform1f(P.shake, shakeOffset(now - blockedStart) * motion);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     feed = { read: write, write: read };
     raf = requestAnimationFrame(frame);
@@ -355,6 +362,9 @@ export function mount(canvas: HTMLCanvasElement, signals: Signals, options: { re
     },
     skip() {
       skipStart = skipStartAt(skipStart, performance.now());
+    },
+    blocked() {
+      blockedStart = skipStartAt(blockedStart, performance.now());
     },
     onFrameStats(cb) {
       statsCb = cb;

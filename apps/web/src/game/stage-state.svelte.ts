@@ -15,6 +15,7 @@ export interface StageDeps {
   reducedMotion: boolean;
   showScene(scene: number, tone: SessionView["tone"]): void;
   showSkip(): void;
+  showBlocked(): void;
   /** 物語が終わった（または、続けられなくなった） */
   finished(view: SessionView): void;
 }
@@ -29,6 +30,8 @@ export function createStage(deps: StageDeps) {
   let caption = $state.raw({ text: "", inner: false, on: false });
   let comments = $state.raw<readonly FloatingComment[]>([]);
   let hint = $state("");
+  /** 選ぶところで飛ばそうとした回数（言葉を揺らすきっかけ。動きを減らす設定では増やさない） */
+  let shakes = $state(0);
   let listeningHint = "";
   let scene: number | null = null;
   let tone: SessionView["tone"] = null;
@@ -69,6 +72,9 @@ export function createStage(deps: StageDeps) {
       if (!isPublicVoice(e.role)) hideCaption();
     } else if (e.type === "sceneSkipped") {
       deps.showSkip();
+    } else if (e.type === "skipBlocked") {
+      deps.showBlocked();
+      if (!deps.reducedMotion) shakes++;
     } else {
       deps.note(e.text);
     }
@@ -112,6 +118,9 @@ export function createStage(deps: StageDeps) {
     },
     get hint() {
       return hint;
+    },
+    get shakes() {
+      return shakes;
     },
     removeComment,
     /** 進行につなぐ。voiceHint は、答えを待つあいだの案内。 */

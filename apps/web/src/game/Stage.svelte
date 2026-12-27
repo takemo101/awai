@@ -20,6 +20,16 @@
     el.style.left = `${at.left}px`;
     el.style.top = `${at.top}px`;
   }
+
+  /** 選ぶところで飛ばそうとしたら、言葉を左右に振る（選んでほしい、の合図）。 */
+  function shake(el: HTMLElement): void {
+    // 連打しても、揺れている間はやり直さない（画面の演出と同じ 0.7 秒。1 秒に 3 往復以下）
+    if (app.stage.shakes === 0 || el.getAnimations().length > 0) return;
+    el.animate(
+      { translate: ["0", "-14px", "12px", "-6px", "0", "0"], offset: [0, 0.18, 0.36, 0.54, 0.72, 1] },
+      { duration: 700 },
+    );
+  }
 </script>
 
 <div id="overlay" aria-hidden="true">
@@ -28,7 +38,7 @@
   {/each}
 </div>
 <div id="cap" class:on={app.stage.caption.on} class:inner={app.stage.caption.inner} role="status" aria-live="polite">{app.stage.caption.text}</div>
-<div id="words" class:listening={view?.listening} hidden={!wordsVisible(choices !== null, app.mode, app.voiceOn)} aria-hidden="true">
+<div id="words" class:listening={view?.listening} hidden={!wordsVisible(choices !== null, app.mode, app.voiceOn)} aria-hidden="true" {@attach shake}>
   {#each choices ?? [] as label, i}
     <!-- キーでは、数字と矢印で選ぶ（window で受ける）。読み上げは、声が担う -->
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
