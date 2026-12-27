@@ -3,7 +3,7 @@ import { createActor, type SnapshotFrom } from "xstate";
 import { createSessionMachine } from "./machine";
 import { type MachineContext, messageOf, type SessionEvent } from "./model";
 import type { AudioPort, VoicePort } from "./ports";
-import { silence } from "./setup";
+import { type Prepare, silence } from "./setup";
 
 /** 画面が描く状態。画面は購読して表示し、書き換えない。 */
 export interface SessionView {
@@ -53,6 +53,8 @@ interface SessionDeps {
   story: Story;
   audio: AudioPort;
   voice: VoicePort | null;
+  /** カードに入る前に、その音をそろえる。先に読み込まないなら省く */
+  prepare?: Prepare;
   /** テストは仮想の時計を渡す */
   clock?: NonNullable<Parameters<typeof createActor>[1]>["clock"];
 }
@@ -93,14 +95,14 @@ function viewOf(s: Snapshot): SessionView {
   };
 }
 
-export function createSession({ story, audio, voice, clock }: SessionDeps): Session {
+export function createSession({ story, audio, voice, prepare, clock }: SessionDeps): Session {
   /** 機械が例外で止まると、呼び出しは片付けられない。鳴っている効果音は、これで止める */
   const crash = new AbortController();
   const guarded: AudioPort = {
     ...audio,
     cue: (sounds, signal) => audio.cue(sounds, signal ? AbortSignal.any([signal, crash.signal]) : crash.signal),
   };
-  const actor = createActor(createSessionMachine(story, guarded, voice), clock ? { clock } : {});
+  const actor = createActor(createSessionMachine(story, guarded, voice, prepare), clock ? { clock } : {});
   // 購読の error がないと、XState は例外を外へ投げ直す。ここで受けて、音を止める
   actor.subscribe({
     error: () => {

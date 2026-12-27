@@ -1,6 +1,7 @@
 /** 声で選ぶための一式：取り込み（マイクか、試験用の音）・認識エンジンの読み込み・雑音の測定。 */
 import { openMic } from "@sound-adv/audio";
-import { createRecognizer, rms } from "@sound-adv/recognition-engines";
+import type { createRecognizer } from "@sound-adv/recognition-engines";
+import { rms } from "@sound-adv/recognition-engines/signal";
 import { calibrate, createVoice, type VoicePort } from "@sound-adv/runtime";
 import type { Story } from "@sound-adv/story";
 import { cueOnListen, openFake } from "./fake-mic";
@@ -30,7 +31,9 @@ export interface VoiceRigOptions {
 /** 認識エンジンの読み込み（モデルは約 50MB）。 */
 export const recognizerLoader = () =>
   loadOnce(async (report: (status: string) => void) => {
-    const recognizer = createRecognizer("vosk", ASSETS);
+    // エンジン（約 6MB）は、声を使うと決めてから読む
+    const engines = await import("@sound-adv/recognition-engines");
+    const recognizer = engines.createRecognizer("vosk", ASSETS);
     await recognizer.load(report);
     return recognizer;
   });
@@ -41,7 +44,7 @@ export function fakeClipUrls(story: Story, labels: readonly string[]): string[] 
   return labels.map((label) => {
     const clip = clips.find((c) => c.role === "選択" && c.text === label);
     if (!clip) throw new Error(`試験用の声がない：${label}`);
-    return `/voices/${clip.id}.wav`;
+    return `/voices/${clip.id}.ogg`;
   });
 }
 

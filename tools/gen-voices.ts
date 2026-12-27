@@ -1,12 +1,13 @@
 // 範囲の台詞（すべての選択の分かれ方）と選択肢の言葉を、apps/web/public/voices/ に置く（生成物。git に入れない）。
 // 本番の声を収録してある台詞（record-voices.ts）は、音量を揃えて取り込む。ほかは macOS の `say` で合成する。
-// 元が変わっていないものは、作り直さない。
+// 配るのは Ogg Opus。元が変わっていないものは、作り直さない。
 // 使い方（リポジトリのルートで）: bun tools/gen-voices.ts
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Role } from "../packages/story/src/index";
+import { BITRATE, encodeOpus } from "./encode";
 import { loadReadings, loadScenario, publicDir } from "./scenario";
 import { loadTakes, readIndex, takeFile } from "./takes";
 import { LEVELING, level, readSamples, toWav } from "./wav";
@@ -62,7 +63,7 @@ const rows: string[] = [];
 const escapeHtml = (t: string) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 let made = 0;
 for (const { id, card, role, text, rate } of story.clips()) {
-  const wav = join(dir, `${id}.wav`);
+  const out = join(dir, `${id}.ogg`);
   const said = spoken(text);
   const take = takes.get(id);
   const mp3 = take && recorded[id] === take.source && existsSync(takeFile(id)) ? takeFile(id) : undefined;
@@ -70,10 +71,12 @@ for (const { id, card, role, text, rate } of story.clips()) {
   const source = mp3
     ? `take|${createHash("sha1").update(readFileSync(mp3)).digest("hex")}|${LEVELING}`
     : `${SAY_VOICE[role]}|${rate}|${said}`;
-  if (!existsSync(wav) || previous[id]?.source !== source) {
+  let dur = previous[id]?.dur ?? 0;
+  if (!existsSync(out) || previous[id]?.source !== source) {
     // 作り直しの途中で止まっても、古い記録で飛ばさないように、先に記録を消しておく
     delete previous[id];
     writeFileSync(manifestFile, JSON.stringify(previous));
+    const wav = join(dir, `${id}.wav`);
     if (mp3) {
       const raw = join(dir, `${id}.raw.wav`);
       run("afconvert", ["-f", "WAVE", "-d", "LEI16@24000", "-c", "1", mp3, raw], id);
@@ -85,18 +88,23 @@ for (const { id, card, role, text, rate } of story.clips()) {
       run("afconvert", ["-f", "WAVE", "-d", "LEI16@24000", "-c", "1", aiff, wav], id);
       rmSync(aiff);
     }
+    // 16bit・mono・24 kHz（ヘッダは 44 バイトを仮定。短すぎる音声の検出にだけ使う）
+    dur = (readFileSync(wav).byteLength - 44) / 2 / 24000;
+    encodeOpus(wav, out, BITRATE.voice);
+    rmSync(wav);
     made++;
   }
-  // 16bit・mono・24 kHz（ヘッダは 44 バイトを仮定。短すぎる音声の検出にだけ使う）
-  const dur = (readFileSync(wav).byteLength - 44) / 2 / 24000;
   if (!(dur > 0.25)) throw new Error(`音声が短すぎる（${dur.toFixed(2)}s）：${id} ${role}「${text}」`);
   manifest[id] = { role, text, source, dur };
   previous[id] = manifest[id];
   rows.push(
-    `<tr><td>${escapeHtml(card)}</td><td>${escapeHtml(role)}</td><td>${mp3 ? "本番" : "say"}</td><td>${escapeHtml(text)}${said === text ? "" : `<br><small>読み：${escapeHtml(said)}</small>`}</td><td><audio controls preload="none" src="${id}.wav"></audio></td></tr>`,
+    `<tr><td>${escapeHtml(card)}</td><td>${escapeHtml(role)}</td><td>${mp3 ? "本番" : "say"}</td><td>${escapeHtml(text)}${said === text ? "" : `<br><small>読み：${escapeHtml(said)}</small>`}</td><td><audio controls preload="none" src="${id}.ogg"></audio></td></tr>`,
   );
 }
 writeFileSync(manifestFile, JSON.stringify(manifest, null, 1));
+// 台本から消えた台詞の音は、残さない（公開物に入る）
+for (const file of readdirSync(dir))
+  if (/^v-[0-9a-f]+\./.test(file) && !(file.endsWith(".ogg") && manifest[file.slice(0, -4)])) rmSync(join(dir, file));
 // 読み違いを聞いて見つけるためのページ（開発サーバーの /voices/index.html）
 writeFileSync(
   join(dir, "index.html"),

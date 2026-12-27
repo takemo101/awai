@@ -43,7 +43,8 @@ export function canProceed(state: SetupState): boolean {
     case "ear":
       return state.earResult !== null;
     case "voice":
-      return state.mic === "ready" || state.mic === "failed";
+      // 準備中でも先へ進める（認識の読み込みは、裏で続く）
+      return state.mic === "preparing" || state.mic === "ready" || state.mic === "failed";
     case "text":
       return false;
   }

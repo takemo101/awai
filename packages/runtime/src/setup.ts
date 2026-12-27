@@ -43,7 +43,10 @@ export const silence = (audio: AudioPort): void => {
   audio.setListening(false);
 };
 
-export function createSessionSetup(audio: AudioPort, voice: VoicePort | null) {
+/** カードの音をそろえる。すぐ鳴らせるなら null（待たない） */
+export type Prepare = (card: string) => Promise<void> | null;
+
+export function createSessionSetup(audio: AudioPort, voice: VoicePort | null, prepare?: Prepare) {
   /**
    * 鳴らしている「場面の始まりの音」。場面を飛ばすときに止める。
    * invoke にしない（一時停止で状態を出ると止まる。始まりの音は、鳴り切らせる）。
@@ -56,6 +59,25 @@ export function createSessionSetup(audio: AudioPort, voice: VoicePort | null) {
       emitted: {} as SessionEvent, // 同上
     },
     actors: {
+      prepare: fromCallback<MachineEvent, { card: string }>(({ sendBack, input }) => {
+        const wait = prepare?.(input.card) ?? null;
+        if (wait === null) {
+          sendBack({ type: "PLAYED" });
+          return;
+        }
+        let live = true;
+        wait.then(
+          () => {
+            if (live) sendBack({ type: "PLAYED" });
+          },
+          (e: unknown) => {
+            if (live) sendBack({ type: "FAILED", message: messageOf(e) });
+          },
+        );
+        return () => {
+          live = false;
+        };
+      }),
       play: fromCallback<MachineEvent, { role: Role; clip: string; pan?: number }>(({ sendBack, input }) =>
         untilDone(
           sendBack,

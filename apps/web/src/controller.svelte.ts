@@ -3,7 +3,7 @@ import { createMixer, DEFAULT_VOLUME, type Mixer } from "@sound-adv/audio";
 import { createSession, type Session, type SessionView, type VoicePort } from "@sound-adv/runtime";
 import type { Role, Story } from "@sound-adv/story";
 import { mount, type Tone as SceneTone, type Signals, type Visual } from "@sound-adv/visuals";
-import { loadClips, loadSounds } from "./assets";
+import { type CardLoader, createCardLoader } from "./assets";
 import { keyCommand } from "./game/keys";
 import { createStage } from "./game/stage-state.svelte";
 import { nextMode, type TextMode } from "./game/text";
@@ -64,6 +64,8 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
   let debugCards = $state.raw<readonly string[]>([]);
 
   let engine = $state.raw<Engine | null>(null);
+  /** 声・音の読み込み。準備ができる（ready）までは null */
+  let loader: CardLoader | null = null;
 
   let visual: Visual | null = null;
   let guide: Guide | null = null;
@@ -135,12 +137,13 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
       import.meta.env.DEV && params.useRecordings
         ? await listRecordings().catch(() => new Set<string>())
         : new Set<string>();
-    await loadSounds(mixer, story);
-    const { count, summary } = await loadClips(mixer, story, recorded, report);
-    report(summary);
+    loader = createCardLoader(mixer, story, recorded, note);
+    await loader.first(params.from ?? story.start, (done, total) => report(`読み込んでいます… ${done}/${total}`));
+    const own = story.clips().filter((c) => recorded.has(c.id)).length;
+    report(`準備ができました${own > 0 ? `（自分の声 ${own} 本）` : ""}`);
     debugCards = story.cards;
     ready = true;
-    note(`ready:${count}`);
+    note(`ready:${story.clips().length}`);
   }
 
   const signals = ({ mixer: audio, voice }: Engine): Signals => ({
@@ -236,7 +239,8 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
     },
 
     async navigate(type: "next" | "back"): Promise<void> {
-      if (!ready) return;
+      // 始めている途中で戻ると、「声を使わない」に変えられて、止めたマイクのまま始まってしまう
+      if (!ready || starting) return;
       await engine?.mixer.resume();
       send({ type });
     },
@@ -277,6 +281,8 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
       await mixer.resume();
       const outcome = await voice.prepare((text) => {
         micReport = text;
+        // 準備の途中で「物語を始める」を押していたら、進み具合を、その画面にも出す
+        if (starting) report(text);
       });
       // 準備の途中で「使わない」と決めていたら、この結果は遷移で捨てられる
       send({ type: outcome.ok ? "micReady" : "micFailed" });
@@ -294,11 +300,13 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
     setMode,
 
     async go(): Promise<void> {
-      if (!ready || starting || !engine) return;
+      if (!ready || starting || !engine || !loader) return;
       const { story, mixer, voice } = engine;
       starting = true;
       guide?.hush();
       await mixer.resume();
+      // 声の準備を待つ間は、その進み具合を出す
+      if (setup.mic === "preparing") report(micReport);
       playing = true;
       void keepAwake();
       let hint = KEYS_HINT;
@@ -317,7 +325,7 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
         }
       }
       voiceOn = port !== null;
-      session = createSession({ story, audio: mixer, voice: port });
+      session = createSession({ story, audio: mixer, voice: port, prepare: loader.open });
       stage.connect(session, hint);
       screen = "game";
       note("start");

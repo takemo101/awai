@@ -1,6 +1,6 @@
 import type { FrameSource } from "@sound-adv/audio";
 import type { CommandRecognizer, Option } from "@sound-adv/recognition";
-import { resampleTo16k, rms, UtteranceDetector } from "@sound-adv/recognition-engines";
+import { resampleTo16k, rms, UtteranceDetector } from "@sound-adv/recognition-engines/signal";
 import type { Choice } from "@sound-adv/story";
 import type { VoiceEvent, VoicePort } from "./ports";
 

@@ -5,7 +5,8 @@
   "description": "声のコマンド認識の実装（Vosk・sherpa-onnx）・発声の検出・16kHz へのリサンプル・createRecognizer。ブラウザ依存（モデル・wasm は git に入れない）",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./signal": "./src/signal.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",

@@ -28,4 +28,9 @@ describe("案内の文", () => {
     const asking = { ...initialSetup("ear"), earAsking: -1 as const };
     expect(guideLine("setup", asking, "").delayMs).toBeGreaterThan(1500);
   });
+
+  test("声の準備中は、どの画面でも読まない（雑音を測るマイクに入らないように）", () => {
+    const spoken = states.filter((s) => s.mic === "preparing").map((s) => guideLine("setup", s, "").text);
+    expect(spoken.filter((text) => text !== "")).toEqual([]);
+  });
 });

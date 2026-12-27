@@ -18,6 +18,8 @@ export const SETTINGS_GUIDE =
   "設定です。物語は止まっています。画面に出す文字と、音の大きさを変えられます。閉じると、続きから始まります。";
 
 function setupLine({ step, earAsking, earResult, mic }: SetupState): GuideLine {
+  // 声の準備中は、どの画面でも黙る（雑音の大きさを測るマイクに、案内が入らないように）
+  if (mic === "preparing") return SILENT;
   switch (step) {
     // 題の画面は、利用者が触るまで、ブラウザが音を出させない
     case "title":
@@ -31,7 +33,6 @@ function setupLine({ step, earAsking, earResult, mic }: SetupState): GuideLine {
         "ヘッドホンをつけてください。この物語には、職場でのいやがらせや、ネット上の中傷、生活への不安を扱う場面があります。つらくなったら、無理をせず、閉じてください。音を鳴らすボタンを押すと、左右を確かめます。",
       );
     case "voice":
-      if (mic === "preparing") return SILENT;
       if (mic === "ready") return line("何か、話してみてください。聞こえたら、次へ進んでください。");
       if (mic === "failed") return line("マイクは使えませんでした。大丈夫です。選択肢の言葉を押して、遊べます。");
       return line(

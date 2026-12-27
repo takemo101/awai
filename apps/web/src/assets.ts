@@ -1,4 +1,6 @@
-/** 声・効果音の読み込み。 */
+/**
+ * 声・効果音・曲の読み込み。展開した音は大きいので、いまの場面と、次に行きうる場面の分だけを持つ。
+ */
 import type { Mixer } from "@sound-adv/audio";
 import type { Role, Story } from "@sound-adv/story";
 import { messageOf } from "./error-message";
@@ -11,47 +13,70 @@ interface Asset {
   fix: string;
 }
 
-async function loadAll(mixer: Mixer<Role>, items: readonly Asset[], onLoaded?: () => void): Promise<void> {
-  // 1 つ失敗しても、残りは読み込み続ける。進み具合の表示で、失敗の表示を消さない
-  let failed = false;
-  await Promise.all(
-    items.map(async ({ id, url, fix }) => {
-      try {
-        await mixer.load(id, url);
-      } catch (e) {
-        failed = true;
-        throw new Error(`${id}：${messageOf(e)}。${fix}`);
-      }
-      if (!failed) onLoaded?.();
-    }),
-  );
+export interface CardLoader {
+  /** このカードに入る。いまの分がそろっていれば null。次に行きうるカードの分は、あとから裏で読む */
+  open(card: string): Promise<void> | null;
+  /** 最初のカードの分を読む（準備の画面）。`onLoaded` は、1 本ごと */
+  first(card: string, onLoaded: (done: number, total: number) => void): Promise<void>;
 }
 
-/** 物語で鳴らす効果音と曲を、すべて読み込む。 */
-export async function loadSounds(mixer: Mixer<Role>, story: Story): Promise<void> {
-  const inDir = (ids: readonly string[], dir: string): Asset[] =>
-    ids.map((id) => ({ id, url: `/${dir}/${id}.wav`, fix: `bun tools/setup-${dir}.ts で置く` }));
-  await loadAll(mixer, [...inDir(story.sounds(), "sfx"), ...inDir(story.music(), "bgm")]);
-}
-
-/** 物語の範囲の声を、すべて読み込む（収録があれば、合成音声より優先）。準備できたことを伝える文を返す。 */
-export async function loadClips(
-  mixer: Mixer<Role>,
+export function createCardLoader(
+  mixer: Pick<Mixer<Role>, "load" | "loaded" | "keep">,
   story: Story,
   recorded: ReadonlySet<string>,
-  report: (text: string) => void,
-): Promise<{ count: number; summary: string }> {
-  const ids = story.clips().map((c) => c.id);
-  const items = ids.map((id) =>
-    recorded.has(id)
-      ? { id, url: recordingUrl(id), fix: "収録を確かめる" }
-      : { id, url: `/voices/${id}.wav`, fix: "bun tools/gen-voices.ts で作る" },
-  );
-  let loaded = 0;
-  await loadAll(mixer, items, () => report(`声を読み込んでいます… ${++loaded}/${ids.length}`));
-  const own = ids.filter((id) => recorded.has(id)).length;
+  note: (entry: string) => void,
+): CardLoader {
+  const assetsOf = (card: string): Asset[] => {
+    const { clips, sounds, music } = story.assets(card);
+    const inDir = (ids: readonly string[], dir: string): Asset[] =>
+      ids.map((id) => ({ id, url: `/${dir}/${id}.ogg`, fix: `bun tools/setup-${dir}.ts で置く` }));
+    return [
+      // 収録があれば、合成音声より優先
+      ...clips.map((id) =>
+        recorded.has(id)
+          ? { id, url: recordingUrl(id), fix: "収録を確かめる" }
+          : { id, url: `/voices/${id}.ogg`, fix: "bun tools/gen-voices.ts で作る" },
+      ),
+      ...inDir(sounds, "sfx"),
+      ...inDir(music, "bgm"),
+    ];
+  };
+  const nextOf = (card: string): string[] => {
+    const labels = [null, ...story.card(card).choices.map((c) => c.label)];
+    return [...new Set(labels.map((label) => story.next(card, label)).filter((id) => id !== null))];
+  };
+  const load = async (card: string, onLoaded?: (done: number, total: number) => void) => {
+    const items = assetsOf(card);
+    let done = 0;
+    // 1 つ失敗したら、そのあとに届いた分の進み具合は知らせない（失敗の表示を消さない）
+    let failed = false;
+    await Promise.all(
+      items.map(async ({ id, url, fix }) => {
+        try {
+          await mixer.load(id, url);
+        } catch (e) {
+          failed = true;
+          throw new Error(`${id}：${messageOf(e)}。${fix}`);
+        }
+        if (!failed) onLoaded?.(++done, items.length);
+      }),
+    );
+  };
+  /** 次の場面の分。失敗は、その場面に入るときに取り直して、そこで知らせる */
+  const ahead = (card: string, after: Promise<void>) => {
+    after.then(() => Promise.all(nextOf(card).map((next) => load(next)))).catch((e) => note(`preload:${messageOf(e)}`));
+  };
+
   return {
-    count: ids.length,
-    summary: `準備ができました（声 ${ids.length} 本${own > 0 ? `・うち自分の声 ${own} 本` : ""}）`,
+    open(card) {
+      mixer.keep(new Set([card, ...nextOf(card)].flatMap((c) => assetsOf(c).map((a) => a.id))));
+      const current = assetsOf(card).every((a) => mixer.loaded(a.id)) ? null : load(card);
+      ahead(card, current ?? Promise.resolve());
+      return current;
+    },
+    async first(card, onLoaded) {
+      await load(card, onLoaded);
+      ahead(card, Promise.resolve());
+    },
   };
 }

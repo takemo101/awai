@@ -6,7 +6,7 @@
 
 ```bash
 uv run tools/sfx/generate.py scenarios/streamer/sfx.json   # 効果音・環境音を端末内で作る（初回はモデル約 10GB。tools/sfx/out/）
-bun tools/gen-voices.ts        # 台詞の声を置く（apps/web/public/voices/。git に入れない）。収録した声は取り込み、ほかは macOS の say。読みの確認は /voices/index.html
+bun tools/gen-voices.ts        # 台詞の声を置く（apps/web/public/voices/。git に入れない。音を置く道具は ffmpeg が要る）。収録した声は取り込み、ほかは macOS の say。読みの確認は /voices/index.html
 ./tools/setup-web-assets.sh    # Vosk のモデル（spikes/recognition で取得したもの）をリンクし、案内の声のモデル（chibi-tts。初回は取得する）・効果音・曲を置く（曲は、ルートの zip から）
 pnpm --filter @sound-adv/web dev   # http://127.0.0.1:5180/
 ```
