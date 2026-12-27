@@ -106,7 +106,7 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
         failure = view.error ?? "";
         note(`error:${failure}`);
       }
-      // マイクの使用中の表示を消す
+      // 結末の場面で閉じているが、失敗で終わったときは、ここで閉じる
       engine?.voice.close();
     },
   });
@@ -389,10 +389,13 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
       const cards = loader;
       session = createSession({ story, audio: mixer, voice: port, prepare: (card) => prepareScene(cards, card) });
       stage.connect(session, hint);
-      if (params.from === null)
-        session.on((e) => {
-          if (e.type === "card") save.saveProgress(story, e);
-        });
+      session.on((e) => {
+        if (e.type !== "card") return;
+        if (params.from === null) save.saveProgress(story, e);
+        // 結末の場面では、もう聞き取らないので、ここでマイクを閉じる。閉じると、端末によっては出力が
+        // 一瞬切り替わるので、エンディングの曲の途中（結末の画面に移るとき）には、閉じない
+        if (story.card(e.card).choices.length === 0 && story.next(e.card, null) === null) voice.close();
+      });
       screen = "game";
       note("start");
       if (params.from !== null) session.start(params.from, params.chosen);
