@@ -1,0 +1,84 @@
+{
+  "model": "eleven_v4",
+  "voices": {
+    "主人公": {
+      "id": "vszVFdfjKdo6T72iEIzz",
+      "description": "A native Japanese woman in her mid-twenties, speaking natural standard Japanese. Soft, slightly low, warm and intimate voice. Reserved and quiet in everyday speech, but able to sound bright and lively when streaming. Close-microphone, clean studio recording, no background noise."
+    },
+    "上司": {
+      "id": "HJOTPlf5XjjKWsOQiJ1D",
+      "description": "A native Japanese man in his late forties, an office manager. Low, dry, impatient and condescending voice, natural standard Japanese. Close-microphone, clean studio recording."
+    },
+    "同僚": {
+      "id": "AQfrq2uR5e25FlIiTrtx",
+      "description": "A native Japanese woman in her late twenties, an office coworker who gossips. Light, slightly nasal voice with a snide edge, natural standard Japanese. Close-microphone, clean studio recording."
+    },
+    "事務所": {
+      "id": "YkO6DlaYsGFamq9AcNy3",
+      "description": "A native Japanese man in his mid-thirties, a talent agency staff member. Calm, formal, businesslike and emotionally detached polite speech, natural standard Japanese. Close-microphone, clean studio recording."
+    }
+  },
+  "roles": {
+    "ほし": {
+      "voice": "主人公",
+      "tag": ""
+    },
+    "I": {
+      "voice": "主人公",
+      "tag": "softly, to herself"
+    },
+    "選択": {
+      "voice": "主人公",
+      "tag": "calmly, softly"
+    },
+    "上司": {
+      "voice": "上司",
+      "tag": "cold, irritated"
+    },
+    "同僚": {
+      "voice": "同僚",
+      "tag": "whispering, gossiping"
+    },
+    "事務所": {
+      "voice": "事務所",
+      "tag": "formal, businesslike"
+    }
+  },
+  "directions": {
+    "素": "naturally, low and plain",
+    "少し高く": "slightly higher pitch",
+    "作った声": "putting on a cute streaming voice",
+    "作った声のまま": "putting on a cute streaming voice",
+    "素に戻そうとして": "strained, trying to drop the act",
+    "作った明るい声。棒読み": "forced cheerfulness, flat",
+    "棒読み": "flat, monotone",
+    "反射的に、明るく": "quickly, cheerfully",
+    "小さく": "quietly",
+    "小さく、ふるえる": "nervous, quietly, trembling",
+    "笑って": "chuckles",
+    "笑う": "chuckles",
+    "小さく笑って": "with a small laugh",
+    "息をはいて、笑う": "exhales, chuckles",
+    "当時": "cheerfully",
+    "当時・明るい": "cheerfully, brightly",
+    "当時・録音。明るい": "cheerfully, brightly",
+    "当時・録音": "gently, hopeful",
+    "当時・疲れて、小さく笑って": "tired, with a small laugh",
+    "当時・かすれる": "hoarse, weakly",
+    "トイレの個室で、小さく": "whispering to herself, shaky",
+    "配信を切ったあと。独り言": "quietly, to herself, tired",
+    "メッセージを録音する。小さく": "quietly, hesitant",
+    "声を荒げる": "angry, raising her voice",
+    "切り抜きの再生": "angry, raising her voice",
+    "本人": "quietly, firmly",
+    "公式声明。丁寧。結論は決まっている": "formal, official statement",
+    "丁寧。結論は、もう決まっている": "polite but firm, cold",
+    "画面を見たまま": "distracted, flat",
+    "大きな声": "shouting angrily",
+    "席の前で、ため息のあと": "sighs, patronizing",
+    "記憶・短く": "sharp, distant",
+    "小声、笑い": "whispering, snickering",
+    "聞こえよがし": "loudly enough to be overheard, sarcastic",
+    "給湯室。小声": "whispering"
+  }
+}
