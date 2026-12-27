@@ -64,6 +64,9 @@
       </fieldset>
       <p class="meta">あとから、右上の歯車で変えられます</p>
       <KeyHelp />
+      {#if app.starting && app.setup.mic !== "skipped"}
+        <div class="meter load" class:waiting={app.micProgress === null} role="progressbar" aria-label="声の準備" aria-valuemin="0" aria-valuemax="100" aria-valuenow={app.micProgress === null ? undefined : Math.round(app.micProgress * 100)} style:--level={app.micProgress}></div>
+      {/if}
       <div class="row">
         <button type="button" class="quiet" onclick={() => app.navigate("back")}>戻る</button>
         <button type="button" class="primary" id="go" class:busy={app.starting} disabled={!app.ready || app.starting} onclick={() => app.go()}>{app.starting ? "準備しています…" : "物語を始める"}</button>

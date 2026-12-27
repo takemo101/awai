@@ -6,12 +6,16 @@ import { calibrate, createVoice, type VoicePort } from "@sound-adv/runtime";
 import type { Story } from "@sound-adv/story";
 import { cueOnListen, openFake } from "./fake-mic";
 import { loadOnce } from "./load-once";
+import { fetchModel } from "./model-cache";
 
 const BASE = import.meta.env.BASE_URL;
 const ASSETS = {
   voskModelUrl: `${BASE}models/vosk-model-small-ja-0.22-grammar.tar.gz`,
   sherpaBaseUrl: `${BASE}sherpa/`,
 };
+
+/** 声の準備の様子。`progress`（0〜1）は、認識データを読み込んでいる間だけ */
+export type VoiceReport = (status: string, progress?: number) => void;
 
 export interface VoiceRig {
   port: VoicePort;
@@ -27,18 +31,26 @@ export interface VoiceRigOptions {
   context: AudioContext;
   /** 空でなければ、マイクの代わりに、この音声を、声の窓が開くたびに順に流す */
   fakeClipUrls: readonly string[];
-  report(status: string): void;
+  report: VoiceReport;
   /** `recognizerLoader` の戻り値。開き直しても、同じものを使う */
-  recognizer(report: (status: string) => void): Promise<ReturnType<typeof createRecognizer>>;
+  recognizer(report: VoiceReport): Promise<ReturnType<typeof createRecognizer>>;
 }
 
 /** 認識エンジンの読み込み（モデルは約 33MB）。 */
-export const recognizerLoader = () =>
-  loadOnce(async (report: (status: string) => void) => {
+export const recognizerLoader = (note: (entry: string) => void) =>
+  loadOnce(async (report: VoiceReport) => {
     // エンジン（約 6MB）は、声を使うと決めてから読む
     const engines = await import("@sound-adv/recognition-engines");
+    await fetchModel(
+      ASSETS.voskModelUrl,
+      // 読み上げが細かく鳴り続けないように、文は 1 割ごとに変える（棒は、そのつど進む）
+      (ratio) => report(`認識データを読み込んでいます…（${Math.floor(ratio * 10) * 10}%）`, ratio),
+      { fetch: (url, init) => fetch(url, init), caches: globalThis.caches, note },
+    );
+    report("認識の準備をしています…");
     const recognizer = engines.createRecognizer("vosk", ASSETS);
-    await recognizer.load(report);
+    // エンジンの様子の文（開発者向け）は出さず、上の「準備をしています」のままにする
+    await recognizer.load(() => {});
     return recognizer;
   });
 

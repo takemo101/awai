@@ -481,6 +481,29 @@ input[type="range"] {
   transform: scaleX(var(--level, 0));
   transition: transform 0.08s linear;
 }
+/* 読み込みの棒は、左から伸びる */
+.meter.load {
+  height: 4px;
+}
+.meter.load::after {
+  transform-origin: left;
+}
+.meter.waiting {
+  overflow: hidden;
+}
+.meter.waiting::after {
+  width: 40%;
+  transform: none;
+  animation: slide 1.2s ease-in-out infinite;
+}
+@keyframes slide {
+  from {
+    translate: -100% 0;
+  }
+  to {
+    translate: 250% 0;
+  }
+}
 .meter.heard {
   background: var(--line-2);
 }
@@ -765,6 +788,7 @@ body:has(#settings[open]) .cm * {
   .star,
   button.busy,
   #loading i,
+  .meter.waiting::after,
   #settings[open] {
     animation: none;
   }

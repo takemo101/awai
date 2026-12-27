@@ -16,7 +16,7 @@ import { createSave, type Progress } from "./save";
 import { initialSetup, type SetupEvent, type Side, setupReducer } from "./setup/flow";
 import { loadStreamerStory } from "./story";
 import { synthSpectrum } from "./synth";
-import { createVoiceRig, fakeClipUrls, recognizerLoader } from "./voice";
+import { createVoiceRig, fakeClipUrls, recognizerLoader, type VoiceReport } from "./voice";
 import { createVoiceAccess, type VoiceAccess } from "./voice-access";
 
 export type Screen = "setup" | "game" | "end" | "failed";
@@ -77,6 +77,8 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
   /** 題の画面で「続きから」を選んだ */
   let resuming = false;
   let micReport = $state("");
+  /** 認識データの読み込みの進み具合（0〜1）。読み込んでいないときは null */
+  let micProgress = $state<number | null>(null);
   let voiceOn = $state(false);
   let hud = $state("");
   let debugCards = $state.raw<readonly string[]>([]);
@@ -125,6 +127,13 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
     status = { text, error: false };
   };
 
+  const voiceReport: VoiceReport = (text, progress) => {
+    micReport = text;
+    micProgress = progress ?? null;
+    // 準備の途中で「物語を始める」を押していたら、進み具合を、その画面にも出す
+    if (starting) report(text);
+  };
+
   async function load(): Promise<void> {
     const story = loadStreamerStory();
     const mixer = createMixer<Role>(ROUTES);
@@ -136,9 +145,9 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
         if (reason) note(`guide:error:${reason}`);
         guideError = reason;
       });
-    const recognizer = recognizerLoader();
+    const recognizer = recognizerLoader(note);
     // async：試験用の声が見つからない例外も、声の準備の失敗として扱う
-    const open = async (onReport: (text: string) => void) =>
+    const open = async (onReport: VoiceReport) =>
       createVoiceRig({
         context: mixer.context,
         fakeClipUrls: fakeClipUrls(story, params.fakemic),
@@ -243,6 +252,9 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
     get volume() {
       return volume;
     },
+    get micProgress() {
+      return micProgress;
+    },
     get micReport() {
       return micReport;
     },
@@ -340,11 +352,8 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
       const { mixer, voice } = engine;
       send({ type: "micRequested" });
       await mixer.resume();
-      const outcome = await voice.prepare((text) => {
-        micReport = text;
-        // 準備の途中で「物語を始める」を押していたら、進み具合を、その画面にも出す
-        if (starting) report(text);
-      });
+      const outcome = await voice.prepare(voiceReport);
+      micProgress = null;
       // 準備の途中で「使わない」と決めていたら、この結果は遷移で捨てられる
       send({ type: outcome.ok ? "micReady" : "micFailed" });
     },
@@ -377,7 +386,8 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
         voice.close();
       } else {
         // 「声」の画面を通っていなければ、ここで準備する（マイクの許可は、このクリックのあとに求める）
-        const outcome = await voice.prepare(report);
+        const outcome = await voice.prepare(voiceReport);
+        micProgress = null;
         if (outcome.ok) {
           port = outcome.port;
           hint = VOICE_HINT;
