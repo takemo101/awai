@@ -1,6 +1,7 @@
 import { createAmbience, type Layer } from "./ambience";
 import { type OneShot, playCue } from "./cue";
 import { createEarcons } from "./earcons";
+import { connectThroughLimiter } from "./limiter";
 import { createMusic, type TrackChange } from "./music";
 import { createSamples } from "./samples";
 import { createVoices, type Route } from "./voices";
@@ -44,14 +45,7 @@ export function createMixer<Bus extends string>(routes: Record<Bus, Route>): Mix
   const ctx = new AudioContext();
   const master = ctx.createGain();
   master.gain.value = DEFAULT_VOLUME;
-  // 出力にリミッター（N5）
-  const limiter = ctx.createDynamicsCompressor();
-  limiter.threshold.value = -10;
-  limiter.knee.value = 0;
-  limiter.ratio.value = 20;
-  limiter.attack.value = 0.003;
-  limiter.release.value = 0.15;
-  master.connect(limiter).connect(ctx.destination);
+  connectThroughLimiter(ctx, master);
 
   /** 全ての声（環境音・合図を除く）のスペクトル。輪の動きに使う */
   const viz = ctx.createAnalyser();
