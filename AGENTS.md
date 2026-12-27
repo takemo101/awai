@@ -53,7 +53,7 @@
 
 作業状態は **mikan で管理する**（rikai と同じ運用。利用者の判断：2026-12-14）。**初期化済み**（`mikan init -k SAD -n sound-adv`。Issue の ID は `SAD-<番号>`）。`.mikan/` は Git 対象外（`.git/info/exclude`）で、配下を直接参照・編集せず、文書のリンク対象にしない。Issue の作成・読取り・Status 遷移・Report 追加は MCP だけで行う。運用は [開発手順](docs/development.md#mikan-の-issue-進行) に従う（`backlog → ready → active → completed`、active の実装 Issue は最大 1 件、Report に対象・検証・レビュー・PR・同期・未実施を残す）。
 
-Git は **GitButler で進める**（同上。rikai と同じ流れ）。基本のブランチは `main`、target は `origin/main`（GitHub の**公開**リポジトリ `takemo101/awai`。2026-12-27、利用者の判断。コミット・PR は誰でも読める）。**流れは、専用 branch → `but commit` → `but pr new`（push を含む）→ `main` へ normal merge → `but pull`**。変更を依頼されたら、**PR の作成と merge まで含めて行う**（毎回の確認は要らない。利用者の依頼：2026-12-26）。公開範囲の変更・リリース・配信（`tools/deploy-pages.sh`）は、依頼があるときだけ。規則は [開発手順](docs/development.md#git-と-gitbutler) に従う。
+Git は **GitButler で進める**（同上。rikai と同じ流れ）。基本のブランチは `main`、target は `origin/main`（GitHub の**公開**リポジトリ `takemo101/awai`。2026-12-27、利用者の判断。コミット・PR は誰でも読める）。**流れは、専用 branch → `but commit` → `but pr new`（push を含む）→ `main` へ normal merge → `but pull`**。変更を依頼されたら、**PR の作成と merge まで含めて行う**（毎回の確認は要らない。利用者の依頼：2026-12-26）。マージした修正は、そのまま `tools/deploy-pages.sh` で配信してよい（利用者の判断：2026-12-27）。公開範囲の変更・リリースは、依頼があるときだけ。規則は [開発手順](docs/development.md#git-と-gitbutler) に従う。
 
 - Git の書込みは `but`（raw Git の `add`・`commit`・`checkout`・`merge`・`rebase`・`push` は使わない。読取りは可）。変更は専用 branch に `but commit -b <branch> -m <message> <ids…>`。`main` へ直接 commit しない。同期は `but pull`。
 - **`but merge`・`but land` で、PR を飛ばさない**（`main` へ直接送られる）。admin・force・保護の迂回をしない。
