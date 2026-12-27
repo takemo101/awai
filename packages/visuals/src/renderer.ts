@@ -55,6 +55,8 @@ export function createRenderer(
     "uCrack",
     "uScan",
     "uGlitch",
+    "uSpec",
+    "uFx",
   ]);
   const blendU = uniforms(gl, progBlend, ["uFrom", "uTo", "uRes", "uK", "uKind"]);
   const postU = uniforms(gl, progPost, ["uTex", "uRes", "uSkip", "uMark", "uBlock", "uShake"]);
@@ -108,6 +110,8 @@ export function createRenderer(
     gl.uniform1f(sceneU.uCrack, look.crack);
     gl.uniform1f(sceneU.uScan, look.scan);
     gl.uniform1f(sceneU.uGlitch, look.glitch);
+    gl.uniform1fv(sceneU.uSpec, f.bins);
+    gl.uniform4fv(sceneU.uFx, look.fx);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
 

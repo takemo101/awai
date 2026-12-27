@@ -61,9 +61,6 @@ body {
   line-height: 1.5;
   font-size: clamp(14px, 2.6vmin, 20px);
   color: rgba(235, 230, 220, 0.78);
-  opacity: 0;
-  will-change: opacity, filter, transform;
-  animation: wash ease-in-out forwards;
   text-shadow:
     var(--halo),
     0 0 12px rgba(255, 235, 200, 0.25);
@@ -74,6 +71,50 @@ body {
     var(--halo),
     0 0 16px rgba(255, 235, 200, 0.55);
 }
+.cm span {
+  display: block;
+  position: relative; /* 波紋より手前に描く */
+  opacity: 0;
+  will-change: opacity, filter, transform;
+  animation: wash ease-in-out forwards;
+}
+/* 声の波紋：文字の中心から、輪が 3 つ、少しずつ遅れて広がって消える */
+.cm .wave {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 13em;
+  height: 13em;
+  margin: -6.5em 0 0 -6.5em;
+  border: 1.5px solid rgba(255, 236, 205, 0.75);
+  border-radius: 50%;
+  box-shadow:
+    0 0 10px rgba(255, 220, 170, 0.25),
+    inset 0 0 10px rgba(255, 220, 170, 0.2);
+  animation: wave 2.4s cubic-bezier(0.2, 0.6, 0.35, 1) both;
+}
+.cm .wave:nth-child(2) {
+  animation-delay: 0.32s;
+}
+.cm .wave:nth-child(3) {
+  animation-delay: 0.64s;
+}
+.cm.hot .wave {
+  border-color: rgba(255, 214, 150, 0.8);
+}
+@keyframes wave {
+  0% {
+    opacity: 0;
+    transform: scale(0.08);
+  }
+  12% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
 /* 心の中にふわっと入ってきて、ぼかされながら消える（横に流れない） */
 @keyframes wash {
   0% {
@@ -81,7 +122,7 @@ body {
     filter: blur(14px);
     transform: translateY(4px) scale(1.06);
   }
-  28% {
+  12% {
     opacity: 1;
     filter: blur(0);
     transform: translateY(0) scale(1);
@@ -620,7 +661,7 @@ input[type="range"] {
   margin-top: 12px;
 }
 /* 設定を開いている間は、浮かんだコメントも止める */
-body:has(#settings[open]) .cm {
+body:has(#settings[open]) .cm * {
   animation-play-state: paused;
 }
 #vhud {
@@ -651,6 +692,9 @@ body:has(#settings[open]) .cm {
   color: var(--acc);
 }
 @media (prefers-reduced-motion: reduce) {
+  .cm .wave {
+    display: none;
+  }
   .step,
   .star,
   button.busy,

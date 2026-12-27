@@ -1,5 +1,7 @@
 # ADR-0020 声は、二つの塊でできた球で見せる
 
+→ [0022](0022-effects-around-orb-and-comment-waves.md) で一部変更（以前の背景の飾りを、球の周りに戻す）。
+
 - 日付：2026-12-27
 - 種別：AI の設計の判断
 - 関連の機能：[F22](../features/visuals.md#f22-音に反応する雰囲気だけの演出)・[F30](../features/narrative.md#f30-配信者シナリオ約-15-分)

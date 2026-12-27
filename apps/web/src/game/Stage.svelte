@@ -34,7 +34,11 @@
 
 <div id="overlay" aria-hidden="true">
   {#each app.stage.comments as c (c.id)}
-    <div class="cm" class:hot={c.hot} style={c.style} onanimationend={() => app.stage.removeComment(c.id)} {@attach place}>{c.text}</div>
+    <div class="cm" class:hot={c.hot} {@attach place}>
+      <!-- 文字と同時に、声の波紋が広がる -->
+      <i class="wave"></i><i class="wave"></i><i class="wave"></i>
+      <span style={c.style} onanimationend={() => app.stage.removeComment(c.id)}>{c.text}</span>
+    </div>
   {/each}
 </div>
 <div id="cap" class:on={app.stage.caption.on} class:inner={app.stage.caption.inner} role="status" aria-live="polite">{app.stage.caption.text}</div>
