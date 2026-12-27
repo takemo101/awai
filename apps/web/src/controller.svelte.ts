@@ -46,6 +46,12 @@ async function keepAwake(): Promise<void> {
   }
 }
 
+/** 読み込みの失敗の伝え方。音はすべて Ogg Opus なので、読めないブラウザには、直し方の分かる言葉で伝える */
+const loadFailure = (e: unknown): string =>
+  new Audio().canPlayType('audio/ogg; codecs="opus"') === ""
+    ? "このブラウザでは、音を再生できません。iPhone は iOS 18.4 以降、ほかは新しい版の Chrome などで開いてください。"
+    : String(e);
+
 /** 場面の音を待つ間の表示は、これより長くかかるときだけ出す（一瞬の表示で、画面をちらつかせない） */
 const LOADING_SHOW_MS = 400;
 
@@ -261,7 +267,7 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
       try {
         await load();
       } catch (e) {
-        status = { text: String(e), error: true };
+        status = { text: loadFailure(e), error: true };
         note(`error:${String(e)}`);
       }
     },

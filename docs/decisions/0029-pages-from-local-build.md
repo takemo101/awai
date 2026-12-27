@@ -8,7 +8,8 @@
 ## 決めたこと
 
 - `tools/deploy-pages.sh` が手元でビルドし、配信物をリリース `pages-site` に置いて、`pages` のワークフローが Pages に載せる。
-- サイトは下の階層（`/sound-adv/`）なので、素材の URL は Vite の `BASE_URL` から作る。
+- サイトは下の階層（`/awai/`）なので、素材の URL は Vite の `BASE_URL` から作る。
+- 未収録の台詞があると配らない（`say` の代用の声は公開に使えない：ADR-0019）。初回は、Pages の公開元をワークフローに設定する。
 - 使っている素材とライブラリの表記は `apps/web/public/licenses.txt`。
 
 ## 理由

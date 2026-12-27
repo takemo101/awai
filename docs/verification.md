@@ -666,6 +666,6 @@
 
 ## GitHub Pages での公開の準備（2026-12-27）
 
-- **対象**：下の階層（`/sound-adv/`）での配信・WebGPU の条件の削除・ファビコンと OGP・ライセンス表記（[ADR-0029](decisions/0029-pages-from-local-build.md)）。
-- **確認（手元のビルドを下の階層で配信、headless の Chromium 390×844）**：声の準備・声で 1 回選ぶまで通り、素材はすべて `/sound-adv/` の下から読めた。
+- **対象**：下の階層（`/awai/`）での配信・WebGPU の条件の削除・ファビコンと OGP・ライセンス表記（[ADR-0029](decisions/0029-pages-from-local-build.md)）。
+- **確認（手元のビルドを下の階層で配信、headless の Chromium 390×844）**：声の準備・声で 1 回選ぶまで通り、素材はすべて下の階層（当時の名前は `/sound-adv/`）の下から読めた。
 - **確かめていないこと**：スマホの実機（マイク・音・画面）、Safari。共有先での画像の表示。
