@@ -29,13 +29,17 @@ export function createCardLoader(
   const assetsOf = (card: string): Asset[] => {
     const { clips, sounds, music } = story.assets(card);
     const inDir = (ids: readonly string[], dir: string): Asset[] =>
-      ids.map((id) => ({ id, url: `/${dir}/${id}.ogg`, fix: `bun tools/setup-${dir}.ts で置く` }));
+      ids.map((id) => ({
+        id,
+        url: `${import.meta.env.BASE_URL}${dir}/${id}.ogg`,
+        fix: `bun tools/setup-${dir}.ts で置く`,
+      }));
     return [
       // 収録があれば、合成音声より優先
       ...clips.map((id) =>
         recorded.has(id)
           ? { id, url: recordingUrl(id), fix: "収録を確かめる" }
-          : { id, url: `/voices/${id}.ogg`, fix: "bun tools/gen-voices.ts で作る" },
+          : { id, url: `${import.meta.env.BASE_URL}voices/${id}.ogg`, fix: "bun tools/gen-voices.ts で作る" },
       ),
       ...inDir(sounds, "sfx"),
       ...inDir(music, "bgm"),

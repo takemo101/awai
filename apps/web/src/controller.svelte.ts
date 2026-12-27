@@ -18,9 +18,8 @@ import { loadStreamerStory } from "./story";
 import { synthSpectrum } from "./synth";
 import { createVoiceRig, fakeClipUrls, recognizerLoader } from "./voice";
 import { createVoiceAccess, type VoiceAccess } from "./voice-access";
-import { webgpuUnavailable } from "./webgpu";
 
-export type Screen = "setup" | "unsupported" | "game" | "end" | "failed";
+export type Screen = "setup" | "game" | "end" | "failed";
 
 export interface ControllerDeps {
   params: Params;
@@ -47,12 +46,17 @@ async function keepAwake(): Promise<void> {
   }
 }
 
+/** 読み込みの失敗の伝え方。音はすべて Ogg Opus なので、読めないブラウザには、直し方の分かる言葉で伝える */
+const loadFailure = (e: unknown): string =>
+  new Audio().canPlayType('audio/ogg; codecs="opus"') === ""
+    ? "このブラウザでは、音を再生できません。iPhone は iOS 18.4 以降、ほかは新しい版の Chrome などで開いてください。"
+    : String(e);
+
 /** 場面の音を待つ間の表示は、これより長くかかるときだけ出す（一瞬の表示で、画面をちらつかせない） */
 const LOADING_SHOW_MS = 400;
 
 export function createController({ params, note, reducedMotion }: ControllerDeps) {
   let screen = $state<Screen>("setup");
-  let unsupportedReason = $state("");
   let failure = $state("");
   let status = $state.raw({ text: "確認しています…", error: false });
   /** 案内の読み上げが使えない理由。読み込みの状態や失敗の表示を、上書きしない */
@@ -122,14 +126,6 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
   };
 
   async function load(): Promise<void> {
-    const why = await webgpuUnavailable();
-    // 音を鳴らす用意をする前に、遊べない環境を知らせる
-    if (why !== null) {
-      unsupportedReason = why;
-      screen = "unsupported";
-      note("unsupported");
-      return;
-    }
     const story = loadStreamerStory();
     const mixer = createMixer<Role>(ROUTES);
     mixer.setVolume(volume / 100);
@@ -215,9 +211,6 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
     get screen() {
       return screen;
     },
-    get unsupportedReason() {
-      return unsupportedReason;
-    },
     get failure() {
       return failure;
     },
@@ -274,7 +267,7 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
       try {
         await load();
       } catch (e) {
-        status = { text: String(e), error: true };
+        status = { text: loadFailure(e), error: true };
         note(`error:${String(e)}`);
       }
     },

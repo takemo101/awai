@@ -116,5 +116,8 @@ writeFileSync(
 );
 const total = Object.values(manifest).reduce((a, c) => a + c.dur, 0);
 console.log(`音声 ${story.clips().length} 本（今回の生成 ${made}）・合計 ${total.toFixed(1)} 秒`);
-if (unrecorded.length > 0)
+if (unrecorded.length > 0) {
   console.log(`本番の声がない（say で代用した）台詞 ${unrecorded.length} 本。bun tools/record-voices.ts で収録する`);
+  // say の声は公開に使えない（ADR-0019）。配信のときは、ここで止める
+  if (process.argv.includes("--takes-only")) process.exitCode = 1;
+}

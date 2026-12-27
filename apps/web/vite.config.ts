@@ -19,6 +19,8 @@ const dropDevFiles = (): Plugin => ({
 });
 
 export default defineConfig({
+  // GitHub Pages のように下の階層で配るときは、BASE_PATH で指定する（tools/deploy-pages.sh）
+  base: process.env.BASE_PATH ?? "/",
   plugins: [svelte(), recEndpoint(recDir), dropDevFiles()],
   // 台本（scenarios/）と各パッケージを、アプリの外の階層から読む
   server: { fs: { allow: [resolve(root, "../..")] } },

@@ -88,7 +88,7 @@
 | 認識エンジンの適合確認（合成クリップ） | `packages/recognition-engines/harness/setup.sh`（モデル・wasm・クリップを、スパイク A の置き場から、`harness/assets/` へリンク）→ `pnpm --filter @sound-adv/recognition-engines harness`（5177）→ `/?engines=vosk,sherpa` を、ブラウザで開く（タイトルが DONE になるまで。結果は `harness/out/conformance.json`） |
 | 声の操作（ドラマ。案内は chibi-tts のシステム音声） | 先に `cd spikes/tts && bun install && ./tools/fetch_models.sh`。`cd spikes/drama && ./tools/setup_voice.sh`（モデル・試験用の音・chibi のモデルのリンク）→ `bun run dev` → `/?engine=vosk`（マイクの許可が要る）。試験用：`?fakemic=a.wav+b.wav,c.wav`（マイクの代わり）・`?voice=0`（声を使わない） |
 | 案内の音声合成（chibi-tts） | `cd spikes/tts && bun install && ./tools/fetch_models.sh`（モデルの取得・ハッシュの照合）→ `./tools/say_baseline.sh`（比較の基準）→ `./node_modules/.bin/vite --host 127.0.0.1 --port 5178` → `?run=1&mode=worker&asr=1`（`asr=1` は、`spikes/recognition` の sherpa の配布物が要る）→ `bun tools/analyze.ts`。聞き比べは `?play=1`。手順は同ディレクトリの README |
-| **ゲーム本体**（配信者の物語。声での選択・自分の声の収録つき） | `bun tools/gen-voices.ts && ./tools/setup-web-assets.sh && pnpm --filter @sound-adv/web dev`（5180。WebGPU のあるブラウザ・ヘッドホン。効果音は、先に下の行の生成が要る。曲は、zip をリポジトリのルートに置く）。詳しくは [apps/web/README.md](../apps/web/README.md) |
+| **ゲーム本体**（配信者の物語。声での選択・自分の声の収録つき） | `bun tools/gen-voices.ts && ./tools/setup-web-assets.sh && pnpm --filter @sound-adv/web dev`（5180。ヘッドホン。効果音は、先に下の行の生成が要る。曲は、zip をリポジトリのルートに置く）。詳しくは [apps/web/README.md](../apps/web/README.md) |
 | 効果音・環境音の候補の生成 | `uv run tools/sfx/generate.py scenarios/streamer/sfx.json`（Apple Silicon。初回はモデル約 10GB を取得）→ `open tools/sfx/out/index.html` で聞き比べる。モデルは音ごとに `engine` で指定（電子音は MOSS、物理音は Stable Audio 3）。指定を変えた音だけ作り直す（[ADR-0012](decisions/0012-sfx-engine-per-sound.md)） |
 | 画面の効果（GLSL の見本） | `spikes/visuals/index.html` をブラウザで開く（依存なし。使い捨て） |
 | 選択肢の意味判定の評価 | `cd spikes/semantic && bun run dev`（5176。WebGPU のあるブラウザで開く）→ `bun tools/report.ts`（手順は同ディレクトリの README） |
@@ -226,7 +226,7 @@ scenarios/<name>/
 
 ## Git と GitButler
 
-リポジトリは **GitHub の非公開リポジトリ `takemo101/sound-adv`**（2026-12-26 に作成）。運用は、rikai と同じ（利用者の判断：2026-12-14・2026-12-26）。作成前のコミットは `main` にローカルで取り込み、作成時の 1 回だけ `git push origin main` で送った（`but` は、基点のブランチそのものを送れない）。以降は、次の規則に従う。
+リポジトリは **GitHub の公開リポジトリ `takemo101/awai`**（2026-12-26 に作成し、2026-12-27 に公開にした。コミット・PR は誰でも読める。秘密・個人の情報を入れない）。運用は、rikai と同じ（利用者の判断：2026-12-14・2026-12-26）。作成前のコミットは `main` にローカルで取り込み、作成時の 1 回だけ `git push origin main` で送った（`but` は、基点のブランチそのものを送れない）。以降は、次の規則に従う。
 
 - 基本のブランチは `main`、target は `origin/main`。**Git の書込みは `but`**（raw Git の `add`・`commit`・`checkout`・`merge`・`rebase`・`push` で書き込まない。読取りは可）。変更は、専用の branch に `but commit -b <branch> -m <message> <ids…>`。`main` へ直接 commit しない。新しい branch は `but branch new <名前>`。
 - 変更の確認：`but diff`・`but status`。ID は、直前の出力からそのまま写す。

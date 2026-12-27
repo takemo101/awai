@@ -22,7 +22,7 @@ VOICEVOX Nemo の役を録り直すときは、先にエンジンを起動する
 
 声と、台本の指示に当てる演技の指定は `scenarios/streamer/voices.json`、読みの指定は `scenarios/streamer/readings.json`。
 
-WebGPU が使えるブラウザ（Chrome・Edge の最近の版）と、ヘッドホンが要る。WebGPU とマイクは、安全な接続（https か localhost）でだけ使える。
+最近のブラウザと、ヘッドホンが要る。マイクは、安全な接続（https か localhost）でだけ使える。
 
 ## 遊び方
 

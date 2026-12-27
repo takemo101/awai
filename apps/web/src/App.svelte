@@ -36,15 +36,6 @@
 
 <Setup {app} />
 
-<div class="panel" id="unsupported" hidden={app.screen !== "unsupported"}>
-  <div class="box">
-    <p class="star" aria-hidden="true">✦</p>
-    <h2 class="bad">この環境では、遊べません</h2>
-    <p>このゲームには、WebGPU が使えるブラウザ（最近の Chrome・Edge など）が必要です。</p>
-    <p class="meta" id="why">{app.unsupportedReason}</p>
-  </div>
-</div>
-
 <div class="panel" class:art={app.screen === "end"} id="end" hidden={app.screen !== "end" && app.screen !== "failed"}>
   <div class="box">
     {#if app.screen === "failed"}
@@ -61,7 +52,7 @@
         <h2>{app.stage.view?.card?.title}</h2>
         <p class="line">結末は、四つあります。ほかの選び方も、聞いてみてください。</p>
         <button type="button" class="primary" id="again" onclick={() => location.reload()}>最初から</button>
-        <p class="credit">声：VOICEVOX Nemo・ElevenLabs</p>
+        <p class="credit">声：VOICEVOX Nemo・ElevenLabs　<a class="license-link" href="{import.meta.env.BASE_URL}licenses.txt">ライセンス</a></p>
       </div>
     {/if}
   </div>
