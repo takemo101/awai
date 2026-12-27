@@ -158,12 +158,25 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
         ? await listRecordings().catch(() => new Set<string>())
         : new Set<string>();
     loader = createCardLoader(mixer, story, recorded, note);
-    await loader.first(params.from ?? saved?.card ?? story.start, (done, total) => {
-      progress = done / total;
-      report(`読み込んでいます… ${done}/${total}`);
-    });
+    const cards = loader;
+    const readFirst = (card: string) =>
+      cards.first(card, (done, total) => {
+        progress = done / total;
+        report(`読み込んでいます… ${done}/${total}`);
+      });
+    let lost = "";
+    try {
+      await readFirst(params.from ?? saved?.card ?? story.start);
+    } catch (e) {
+      // 続きの場面の音が取れなくても、最初からは遊べるようにする
+      if (saved === null) throw e;
+      note(`resume:error:${String(e)}`);
+      saved = null;
+      lost = "・前回の続きは読み込めませんでした";
+      await readFirst(story.start);
+    }
     const own = story.clips().filter((c) => recorded.has(c.id)).length;
-    report(`準備ができました${own > 0 ? `（自分の声 ${own} 本）` : ""}`);
+    report(`準備ができました${own > 0 ? `（自分の声 ${own} 本）` : ""}${lost}`);
     debugCards = story.cards;
     ready = true;
     note(`ready:${story.clips().length}`);
@@ -392,6 +405,8 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
       if (params.from !== null) session.start(params.from, params.chosen);
       else if (resuming && saved) session.start(saved.card, saved.history);
       else session.start(story.start);
+      // 声の準備を待つ間に設定を開いていたら、物語は、閉じるまで止めておく
+      if (settingsOpen) session.pause();
     },
 
     choose(index: number): void {

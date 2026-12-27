@@ -102,6 +102,7 @@
 | F20 | [マイクが使えないときの代替](docs/features/onboarding.md#f20-マイクが使えないときの代替) | 実装済み・一部確認 |
 | F21 | [初回のロードとキャッシュ](docs/features/onboarding.md#f21-初回のロードとキャッシュ) | 実装済み・一部確認 |
 | F29 | [WebGPU が使えない環境では、対応外と案内する](docs/features/onboarding.md#f29-webgpu-が使えない環境では対応外と案内する) | 実装済み・一部確認 |
+| F31 | [途中から続ける・設定を覚える](docs/features/onboarding.md#f31-途中から続ける設定を覚える) | 実装済み・一部確認 |
 
 ### 画面の演出
 
