@@ -1,17 +1,21 @@
 /** 画面の状態と操作をまとめる。音・認識・進行の実体はここが持ち、画面の部品は、状態を描いて操作を呼ぶだけ。 */
-import { createMixer, type Mixer } from "@sound-adv/audio";
-import { createSession, type Session, type SessionView } from "@sound-adv/runtime";
+import { createMixer, DEFAULT_VOLUME, type Mixer } from "@sound-adv/audio";
+import { createSession, type Session, type SessionView, type VoicePort } from "@sound-adv/runtime";
 import type { Role, Story } from "@sound-adv/story";
 import { mount, type Tone as SceneTone, type Signals, type Visual } from "@sound-adv/visuals";
-import { fetchRecorded, loadClips, loadSounds, webgpuUnavailable } from "./assets";
+import { loadClips, loadSounds } from "./assets";
+import { keyCommand } from "./game/keys";
 import { createStage } from "./game/stage-state.svelte";
 import { nextMode, type TextMode } from "./game/text";
 import type { Params } from "./params";
+import { listRecordings } from "./recordings";
 import { ROUTES } from "./routes";
 import { initialSetup, type SetupEvent, type Side, setupReducer } from "./setup/flow";
 import { loadStreamerStory } from "./story";
 import { synthSpectrum } from "./synth";
-import { createVoiceRig, type VoiceRig } from "./voice";
+import { createVoiceRig, fakeClipUrls } from "./voice";
+import { createVoiceAccess, type VoiceAccess } from "./voice-access";
+import { webgpuUnavailable } from "./webgpu";
 
 export type Screen = "setup" | "unsupported" | "game" | "end" | "failed";
 
@@ -22,16 +26,15 @@ export interface ControllerDeps {
   reducedMotion: boolean;
 }
 
-interface VoiceOutcome {
-  rig: VoiceRig | null;
-  /** 答えを待つあいだの案内 */
-  hint: string;
+/** 音の用意ができたら、そろって決まるもの */
+interface Engine {
+  story: Story;
+  mixer: Mixer<Role>;
+  voice: VoiceAccess;
 }
 
 const KEYS_HINT = "言葉を押すか、キー（1・2・3）で選んでください";
 const VOICE_HINT = "選択肢の言葉を言ってください（「もう一度」で読み直し）";
-
-const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 async function keepAwake(): Promise<void> {
   try {
@@ -50,21 +53,17 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
   let starting = $state(false);
   let setup = $state.raw(initialSetup(params.from === null ? "title" : "text"));
   let mode = $state<TextMode>("abstract");
-  let volume = $state(60);
+  let volume = $state(Math.round(DEFAULT_VOLUME * 100));
   let micReport = $state("");
   let voiceOn = $state(false);
   let hud = $state("");
-  let settingsOpen = $state(false);
-  let audioReady = $state(false);
   let debugCards = $state.raw<readonly string[]>([]);
 
-  let story: Story | null = null;
-  let mixer: Mixer<Role> | null = null;
+  let engine = $state.raw<Engine | null>(null);
+
   let visual: Visual | null = null;
   let session: Session | null = null;
-  let voice: Promise<VoiceOutcome> | null = null;
-  let rig: VoiceRig | null = null;
-  let metering = false;
+  let settingsOpen = false;
   let playing = false;
 
   const stage = createStage({
@@ -81,8 +80,7 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
         note(`error:${failure}`);
       }
       // マイクの使用中の表示を消す
-      void rig?.stop();
-      rig = null;
+      engine?.voice.close();
     },
   });
 
@@ -108,54 +106,40 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
       note("unsupported");
       return;
     }
-    const loadedStory = loadStreamerStory();
-    const audio = createMixer<Role>(ROUTES);
-    story = loadedStory;
-    mixer = audio;
-    audioReady = true;
+    const story = loadStreamerStory();
+    const mixer = createMixer<Role>(ROUTES);
+    // async：試験用の声が見つからない例外も、声の準備の失敗として扱う
+    const open = async (onReport: (text: string) => void) =>
+      createVoiceRig({
+        context: mixer.context,
+        fakeClipUrls: fakeClipUrls(story, params.fakemic),
+        report: onReport,
+      });
+    // 画面効果は、声の読み込みを待たずに出すので、ここで決める
+    engine = { story, mixer, voice: createVoiceAccess(params.voice ? open : null, note) };
 
-    const recorded = params.useRecordings ? await fetchRecorded() : new Set<string>();
-    await loadSounds(audio, loadedStory);
-    const { count, summary } = await loadClips(audio, loadedStory, recorded, report);
+    // 収録は開発サーバーだけにある。読めなければ、合成音声だけで進む
+    const recorded =
+      import.meta.env.DEV && params.useRecordings
+        ? await listRecordings().catch(() => new Set<string>())
+        : new Set<string>();
+    await loadSounds(mixer, story);
+    const { count, summary } = await loadClips(mixer, story, recorded, report);
     report(summary);
-    debugCards = loadedStory.cards;
+    debugCards = story.cards;
     ready = true;
     note(`ready:${count}`);
   }
 
-  async function setupVoice(onReport: (text: string) => void): Promise<VoiceOutcome> {
-    if (!params.voice || !mixer || !story) return { rig: null, hint: KEYS_HINT };
-    try {
-      const clips = story.clips();
-      const fakeClipUrls = params.fakemic.map((label) => {
-        const clip = clips.find((c) => c.role === "選択" && c.text === label);
-        if (!clip) throw new Error(`試験用の声がない：${label}`);
-        return `/voices/${clip.id}.wav`;
-      });
-      const opened = await createVoiceRig({ context: mixer.context, fakeClipUrls, report: onReport });
-      note(`voice:on:${opened.engine}`);
-      return { rig: opened, hint: VOICE_HINT };
-    } catch (e) {
-      const why = messageOf(e);
-      note(`voice:off:${why}`);
-      return { rig: null, hint: `声は使えません（${why}）。${KEYS_HINT}` };
-    }
-  }
-
-  /** 準備は 1 回だけ（マイクを 2 つ開かない）。 */
-  const prepareVoice = (onReport: (text: string) => void): Promise<VoiceOutcome> => {
-    voice ??= setupVoice(onReport);
-    return voice;
-  };
-
-  const signals = (audio: Mixer<Role>): Signals => ({
+  const signals = ({ mixer: audio, voice }: Engine): Signals => ({
     sampleRate: audio.sampleRate,
     fftSize: audio.fftSize,
     read(spectrum) {
       if (params.synth) synthSpectrum(spectrum, performance.now(), audio.sampleRate, audio.fftSize);
       else audio.spectrum(spectrum);
       // 自分の声に反応させるのは、聞いている間だけ
-      return metering || stage.view?.listening ? (rig?.level() ?? 0) : 0;
+      const testingMic = screen === "setup" && setup.step === "voice" && setup.mic === "ready";
+      return testingMic || stage.view?.listening ? voice.level() : 0;
     },
   });
 
@@ -213,8 +197,8 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
 
     /** 画面効果を canvas につなぐ。音の用意ができてから（それまでは何もしない）。 */
     mountVisual(canvas: HTMLCanvasElement): (() => void) | undefined {
-      if (!audioReady || !mixer) return;
-      const mounted = mount(canvas, signals(mixer), { reducedMotion });
+      if (!engine) return;
+      const mounted = mount(canvas, signals(engine), { reducedMotion });
       visual = mounted;
       mounted?.onFrameStats((ms) => {
         hud = `フレーム ${ms.toFixed(1)} ms`;
@@ -231,12 +215,13 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
 
     async navigate(type: "next" | "back"): Promise<void> {
       if (!ready) return;
-      await mixer?.resume();
+      await engine?.mixer.resume();
       send({ type });
     },
 
     async playEarTones(): Promise<void> {
-      if (!ready || !mixer) return;
+      if (!ready || !engine) return;
+      const { mixer } = engine;
       await mixer.resume();
       // どちらが先かは、毎回変える（聞かずに当てられないように）
       const first: Side = Math.random() < 0.5 ? -1 : 1;
@@ -251,91 +236,88 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
 
     setVolume(percent: number): void {
       volume = percent;
-      mixer?.setVolume(percent / 100);
+      engine?.mixer.setVolume(percent / 100);
     },
 
     chime(): void {
-      mixer?.chime();
+      engine?.mixer.chime();
     },
 
     async requestMic(): Promise<void> {
-      if (!ready || !mixer) return;
+      if (!ready || !engine) return;
+      const { mixer, voice } = engine;
       send({ type: "micRequested" });
       await mixer.resume();
-      const outcome = await prepareVoice((text) => {
+      const outcome = await voice.prepare((text) => {
         micReport = text;
       });
-      send({ type: outcome.rig ? "micReady" : "micFailed" });
-      // 準備の途中で「使わない」と決めていたら、使わない
-      if (setup.mic === "ready") rig = outcome.rig;
+      // 準備の途中で「使わない」と決めていたら、この結果は遷移で捨てられる
+      send({ type: outcome.ok ? "micReady" : "micFailed" });
     },
 
     skipVoice(): void {
       if (ready) send({ type: "micSkipped" });
     },
 
-    /** マイクを試している間だけ、輪を自分の声に反応させる。 */
-    setMetering(on: boolean): void {
-      metering = on;
-    },
-
-    micLevel: (): number => rig?.level() ?? 0,
+    micLevel: (): number => engine?.voice.level() ?? 0,
 
     setMode,
 
     async go(): Promise<void> {
-      if (!ready || starting || !mixer || !story) return;
+      if (!ready || starting || !engine) return;
+      const { story, mixer, voice } = engine;
       starting = true;
       await mixer.resume();
       playing = true;
       void keepAwake();
       let hint = KEYS_HINT;
+      let port: VoicePort | null = null;
       if (setup.mic === "skipped") {
         // 準備の途中で「使わない」と決めた分は、届きしだい閉じる
-        void voice?.then((o) => o.rig?.stop());
-        rig = null;
+        voice.close();
       } else {
         // 「声」の画面を通っていなければ、ここで準備する（マイクの許可は、このクリックのあとに求める）
-        const outcome = await prepareVoice(report);
-        rig = outcome.rig;
-        hint = outcome.hint;
+        const outcome = await voice.prepare(report);
+        if (outcome.ok) {
+          port = outcome.port;
+          hint = VOICE_HINT;
+        } else if (outcome.reason !== null) {
+          hint = `声は使えません（${outcome.reason}）。${KEYS_HINT}`;
+        }
       }
-      voiceOn = rig !== null;
-      session = createSession({ story, audio: mixer, voice: rig?.port ?? null });
+      voiceOn = port !== null;
+      session = createSession({ story, audio: mixer, voice: port });
       stage.connect(session, hint);
       screen = "game";
       note("start");
-      session.start(params.from ?? story.start, params.from === null ? [] : params.chosen.split(","));
+      session.start(params.from ?? story.start, params.from === null ? [] : params.chosen);
     },
 
     choose(index: number): void {
       session?.choose(index);
     },
 
-    /** いまの場面を飛ばす。遊んでいる画面でなければ、何もせず false（キーの元の動きを残す）。 */
-    skipScene(repeat: boolean): boolean {
-      if (settingsOpen || screen !== "game" || !session) return false;
-      if (!repeat) session.skipScene();
-      return true;
-    },
-
-    key(key: string): void {
-      if (settingsOpen) return;
-      if (key === "t" || key === "T") {
-        if (ready) setMode(nextMode(mode));
-        return;
+    /** キーを受ける。ブラウザの元の動きを止めるなら true。 */
+    onKey(e: KeyboardEvent): boolean {
+      if (settingsOpen) return false;
+      const command = keyCommand(e, stage.view?.choices?.length ?? null);
+      if (!command) return false;
+      if (command.type === "mode") {
+        if (!e.repeat && ready) setMode(nextMode(mode));
+        return false;
       }
-      if (screen !== "game" || !session) return;
-      if (key === "s" || key === "S") {
-        session.skip();
-        return;
+      if (screen !== "game" || !session) return false;
+      // Tab の長押しは、飛ばさないが、ボタンへの移動もさせない
+      if (command.type === "skipScene") {
+        if (!e.repeat) session.skipScene();
+        return true;
       }
-      const choices = stage.view?.choices;
-      if (!choices) return;
-      if (/^[1-9]$/.test(key)) session.choose(Number(key) - 1);
-      else if (key === "ArrowLeft") session.choose(0);
-      else if (key === "ArrowRight") session.choose(choices.length - 1);
-      else if (key === "r" || key === "R") session.repeat();
+      // 押しっぱなしの自動の繰り返しで、確かめの要る選択が決まらないようにする
+      if (e.repeat) return false;
+      if (command.type === "skipLine") session.skip();
+      else if (command.type === "repeat") session.repeat();
+      else session.choose(command.index);
+      return false;
     },
 
     /** 設定を開いている間は、物語を止める。途中だった声は、閉じたあと最初から鳴り直す。 */
@@ -363,7 +345,7 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
     visible(): void {
       if (!playing || document.visibilityState !== "visible") return;
       void keepAwake();
-      void mixer?.resume();
+      void engine?.mixer.resume();
     },
   };
 }

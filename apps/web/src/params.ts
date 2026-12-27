@@ -4,8 +4,8 @@ export function readParams(search: string) {
   return {
     /** このカードから始める */
     from: p.get("from") || null,
-    /** from を指定したときの、それまでの選択（`カード=選択肢` をカンマ区切り） */
-    chosen: p.get("chosen") ?? "react=人違い,recall=思い出す",
+    /** from を指定したときの、それまでの選択（`カード=選択肢`。URL ではカンマ区切り） */
+    chosen: (p.get("chosen") ?? "react=人違い,recall=思い出す").split(","),
     /** `voice=0`：声を使わない */
     voice: p.get("voice") !== "0",
     /** `fakemic=a,b`：マイクの代わりに、選択肢の声を、順に流す */

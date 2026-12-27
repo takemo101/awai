@@ -1,14 +1,37 @@
 // 効果音を apps/web/public/sfx/ に置く（git に入れない）。
 // sfx.json の `pick` の候補（tools/sfx/out/。tools/sfx/generate.py で作る）を写し、耳鳴り（S9）は、ここで合成する。
 // 使い方（リポジトリのルートで）: bun tools/setup-sfx.ts
-import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { loadScenario, readJson, root } from "./scenario";
+import { emptyPublicDir, loadScenario, readJson, root } from "./scenario";
 
 interface Sound {
   id: string;
   engine: string;
   pick: number;
+}
+
+/** 候補を作らず、ここで合成する音（耳鳴り） */
+const SYNTHESIZED = "S9";
+
+/** sfx.json のうち、この道具が使う項目だけを確かめる。 */
+function parseSounds(spec: unknown): Sound[] {
+  if (typeof spec !== "object" || spec === null || !("sounds" in spec) || !Array.isArray(spec.sounds))
+    throw new Error("sfx.json: sounds が配列でない");
+  return spec.sounds.map((s: unknown, i) => {
+    if (
+      typeof s === "object" &&
+      s !== null &&
+      "id" in s &&
+      typeof s.id === "string" &&
+      "engine" in s &&
+      typeof s.engine === "string" &&
+      "pick" in s &&
+      typeof s.pick === "number"
+    )
+      return { id: s.id, engine: s.engine, pick: s.pick };
+    throw new Error(`sfx.json: sounds[${i}] の id・engine・pick がそろっていない`);
+  });
 }
 
 /** 耳鳴り：高い正弦波を、急に鳴らさず、ゆっくり立ち上げて消す（N5）。 */
@@ -43,16 +66,16 @@ function tinnitus(): Uint8Array {
   return new Uint8Array(wav.buffer);
 }
 
-const spec = readJson("sfx.json") as { sounds: Sound[] };
+const sounds = parseSounds(readJson("sfx.json"));
 const source = (s: Sound) => join(root, "tools/sfx/out", s.engine, `${s.id}-${s.pick}.wav`);
 
-const made = new Set([...spec.sounds.map((s) => s.id), "S9"]);
+const made = new Set([...sounds.map((s) => s.id), SYNTHESIZED]);
 const unknown = loadScenario()
   .sounds()
   .filter((id) => !made.has(id));
 if (unknown.length > 0) throw new Error(`sounds.json の音が、sfx.json にない：${unknown.join("・")}`);
 
-const missing = spec.sounds.filter((s) => !existsSync(source(s)));
+const missing = sounds.filter((s) => !existsSync(source(s)));
 if (missing.length > 0) {
   throw new Error(
     `効果音の候補がない：${missing.map((s) => `${s.engine} ${s.id}-${s.pick}`).join("・")}\n` +
@@ -60,9 +83,7 @@ if (missing.length > 0) {
   );
 }
 
-const dir = join(root, "apps/web/public/sfx");
-rmSync(dir, { recursive: true, force: true });
-mkdirSync(dir, { recursive: true });
-for (const s of spec.sounds) copyFileSync(source(s), join(dir, `${s.id}.wav`));
-writeFileSync(join(dir, "S9.wav"), tinnitus());
-console.log(`効果音 ${spec.sounds.length + 1} 本を置いた：${dir}`);
+const dir = emptyPublicDir("sfx");
+for (const s of sounds) copyFileSync(source(s), join(dir, `${s.id}.wav`));
+writeFileSync(join(dir, `${SYNTHESIZED}.wav`), tinnitus());
+console.log(`効果音 ${sounds.length + 1} 本を置いた：${dir}`);

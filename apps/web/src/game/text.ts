@@ -1,7 +1,11 @@
 /** 画面に出す文字の決まり（F：文字なし・抽象・全文）。DOM に触れない。 */
+import type { SessionView } from "@sound-adv/runtime";
 import type { Role } from "@sound-adv/story";
 
 export type TextMode = "none" | "abstract" | "full";
+
+/** 文字の段階の名前（準備の画面と設定で、同じ言葉を使う） */
+export const MODE_LABELS = { none: "なし", abstract: "抽象", full: "全文" } as const satisfies Record<TextMode, string>;
 
 /** 世間の声：励ましも中傷も、上司・同僚・事務所の声も、同じ見え方（ぼかしのコメント）にする。 */
 const PUBLIC_VOICES: ReadonlySet<Role> = new Set<Role>(["C", "上司", "同僚", "事務所"]);
@@ -26,3 +30,16 @@ export const nextMode = (mode: TextMode): TextMode => NEXT_MODE[mode];
 /** 選択肢の言葉を出すか。「文字なし」は、声で選べるときだけ隠す（声がなければ、押して選ぶので残す）。 */
 export const wordsVisible = (choosing: boolean, mode: TextMode, voiceOn: boolean): boolean =>
   choosing && !(mode === "none" && voiceOn);
+
+/** 答えを待つあいだの案内。読み直しの間は、直前の案内（current）を残す。 */
+export function hintFor(
+  view: Pick<SessionView, "choices" | "voiceError" | "confirming" | "heard" | "listening">,
+  listeningHint: string,
+  current: string,
+): string {
+  if (view.choices === null) return "";
+  if (view.voiceError !== null) return `声の認識でエラー：${view.voiceError}。言葉を押すか、キーで選べます`;
+  if (view.confirming !== null) return `「${view.choices[view.confirming]}」で決めるなら、もう一度、選んでください`;
+  if (view.heard !== null) return `聞き取り：「${view.heard}」`;
+  return view.listening ? listeningHint : current;
+}

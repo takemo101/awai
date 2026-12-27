@@ -19,7 +19,6 @@
   // 輪の下の棒：マイクを試している間だけ動かす（毎フレームなので、状態を経ずに直接書く）
   $effect(() => {
     if (!metering) return;
-    app.setMetering(true);
     let frame = 0;
     const tick = () => {
       const level = app.micLevel();
@@ -28,10 +27,7 @@
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
-    return () => {
-      cancelAnimationFrame(frame);
-      app.setMetering(false);
-    };
+    return () => cancelAnimationFrame(frame);
   });
 
   const message = $derived.by(() => {

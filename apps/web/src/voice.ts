@@ -1,11 +1,11 @@
 /** 声で選ぶための一式：取り込み（マイクか、試験用の音）・認識エンジンの読み込み・雑音の測定。 */
-import { clipSource, openMic } from "@sound-adv/audio";
+import { openMic } from "@sound-adv/audio";
 import { createRecognizer, rms } from "@sound-adv/recognition-engines";
 import { calibrate, createVoice, type VoicePort } from "@sound-adv/runtime";
+import type { Story } from "@sound-adv/story";
+import { cueOnListen, openFake } from "./fake-mic";
 
 const ASSETS = { voskModelUrl: "/models/vosk-model-small-ja-0.22.tar.gz", sherpaBaseUrl: "/sherpa/" };
-/** 試験用の声は、聞き始めてから、この時間のあとに流す */
-const FAKE_CUE_MS = 1500;
 
 export interface VoiceRig {
   port: VoicePort;
@@ -24,14 +24,14 @@ export interface VoiceRigOptions {
   report(status: string): void;
 }
 
-async function openFake(context: AudioContext, urls: readonly string[]) {
-  const clips = await Promise.all(
-    urls.map(async (url) => {
-      const decoded = await context.decodeAudioData(await (await fetch(url)).arrayBuffer());
-      return decoded.getChannelData(0).slice();
-    }),
-  );
-  return clipSource(context.sampleRate, clips);
+/** 試験用の声（`fakemic`）の言葉を、生成済みの選択肢の声の URL にする。 */
+export function fakeClipUrls(story: Story, labels: readonly string[]): string[] {
+  const clips = story.clips();
+  return labels.map((label) => {
+    const clip = clips.find((c) => c.role === "選択" && c.text === label);
+    if (!clip) throw new Error(`試験用の声がない：${label}`);
+    return `/voices/${clip.id}.wav`;
+  });
 }
 
 export async function createVoiceRig({ context, fakeClipUrls, report }: VoiceRigOptions): Promise<VoiceRig> {
@@ -47,33 +47,7 @@ export async function createVoiceRig({ context, fakeClipUrls, report }: VoiceRig
     await recognizer.load(report);
     report("静かにしてください（雑音の大きさを測ります）…");
     const voice = createVoice(source, recognizer, await calibrate(source, 1200));
-    // 試験用：選択ごとに 1 語。同じ選択の窓を開き直しても（読み直し・再開）、番号は進めない
-    let asked: readonly unknown[] | null = null;
-    let n = -1;
-    let cued = -1;
-    const port: VoicePort = fake
-      ? {
-          listen(choices, on) {
-            if (choices !== asked) {
-              asked = choices;
-              n++;
-            }
-            const close = voice.listen(choices, on);
-            const mine = n;
-            const timer =
-              mine < fakeClipUrls.length && cued < mine
-                ? setTimeout(() => {
-                    cued = mine;
-                    fake.play(mine);
-                  }, FAKE_CUE_MS)
-                : undefined;
-            return () => {
-              clearTimeout(timer);
-              close();
-            };
-          },
-        }
-      : voice;
+    const port = fake ? cueOnListen(voice, (i) => fake.play(i), fakeClipUrls.length) : voice;
     return { port, engine: recognizer.label, level: () => level, stop: () => source.stop() };
   } catch (e) {
     await source.stop();

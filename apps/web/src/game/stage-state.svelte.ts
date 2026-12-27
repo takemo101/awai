@@ -1,6 +1,6 @@
 /** 進行（runtime の Session）の状態と出来事を、画面の状態（字幕・浮かぶコメント・声の案内）にする。 */
 import type { Session, SessionEvent, SessionView } from "@sound-adv/runtime";
-import { isPublicVoice, presentation, type TextMode } from "./text";
+import { hintFor, isPublicVoice, presentation, type TextMode } from "./text";
 
 export interface FloatingComment {
   id: number;
@@ -80,15 +80,6 @@ export function createStage(deps: StageDeps) {
     }
   };
 
-  /** 答えを待つあいだの案内。読み直しの間は、直前の案内を残す。 */
-  const hintFor = (next: SessionView): string => {
-    if (next.choices === null) return "";
-    if (next.voiceError !== null) return `声の認識でエラー：${next.voiceError}。言葉を押すか、キーで選べます`;
-    if (next.confirming !== null) return `「${next.choices[next.confirming]}」で決めるなら、もう一度、選んでください`;
-    if (next.heard !== null) return `聞き取り：「${next.heard}」`;
-    return next.listening ? listeningHint : hint;
-  };
-
   const onView = (next: SessionView) => {
     const previous = view?.phase;
     view = next;
@@ -99,7 +90,7 @@ export function createStage(deps: StageDeps) {
       deps.showScene(scene, tone);
       dropCaption();
     }
-    hint = hintFor(next);
+    hint = hintFor(next, listeningHint, hint);
     if (next.phase !== previous && (next.phase === "ended" || next.phase === "failed")) {
       dropCaption();
       deps.finished(next);
