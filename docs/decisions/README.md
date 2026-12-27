@@ -34,3 +34,4 @@
 | [0015](0015-tab-skips-card.md) | 2026-12-27 | Tab は、いまのカードの残りを飛ばす。選択は飛ばさない | [F30](../features/narrative.md#f30-配信者シナリオ約-15-分) |
 | [0016](0016-split-by-reason-to-change.md) | 2026-12-27 | 大きくなったモジュールは、変わる理由で分け、共通の抽象は作らない | （構造のみ） |
 | [0017](0017-limiter-without-makeup-gain.md) | 2026-12-27 | リミッターの自動の補償利得は、打ち消す | [F17](../features/narrative.md#f17-音の優先順位とミキシング) |
+| [0018](0018-reading-overrides-for-tts.md) | 2026-12-27 | 読み上げの読みは、画面の文と分けて指定する | [F30](../features/narrative.md#f30-配信者シナリオ約-15-分) |

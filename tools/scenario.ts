@@ -22,6 +22,24 @@ export const loadScenario = (): Story =>
     ),
   });
 
+/**
+ * 読みの指定（readings.json：台本の表記 → 読み上げに渡す書き方）。画面の文と台本は変えず、合成に渡す文だけを直す。
+ * どの台詞にもない表記は、書き間違いか台本の変更なので、止める。
+ */
+export function loadReadings(story: Story): (text: string) => string {
+  const raw = readJson("readings.json");
+  if (typeof raw !== "object" || raw === null) throw new Error("readings.json：オブジェクトではない");
+  const texts = story.clips().map((c) => c.text);
+  const entries = Object.entries(raw).map(([written, said]): [string, string] => {
+    if (typeof said !== "string" || said === "") throw new Error(`readings.json の「${written}」：読みが空`);
+    if (!texts.some((t) => t.includes(written))) throw new Error(`readings.json の「${written}」：どの台詞にもない`);
+    return [written, said];
+  });
+  // 長い表記から当てる（短い表記が、長い表記の中を先に書き換えないように）
+  entries.sort(([a], [b]) => b.length - a.length);
+  return (text) => entries.reduce((t, [written, said]) => t.replaceAll(written, said), text);
+}
+
 /** 生成物の置き場（git に入れない）。 */
 export const publicDir = (name: "voices" | "sfx" | "bgm"): string => join(root, "apps/web/public", name);
 
