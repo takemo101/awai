@@ -732,3 +732,90 @@ body:has(#settings[open]) .cm * {
     display: none;
   }
 }
+/* 最初と最後の画面：原作の曲のサムネイルの絵（文字なしで描き直したもの）を全面に出し、サムネイルと同じく、下の中央に題を置く */
+.panel.art {
+  background:
+    linear-gradient(to top, rgba(5, 5, 10, 0.8), rgba(5, 5, 10, 0.45) 22%, rgba(5, 5, 10, 0) 42%),
+    url("./title/awai.jpg") center / cover no-repeat,
+    #0c0f14;
+}
+.panel.art .box {
+  max-width: 40rem;
+  margin: auto auto 0;
+}
+.panel.art .cover:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: #fdfbf6;
+}
+.panel.art .name {
+  color: #fdfbf6;
+  font-family: var(--display);
+  line-height: 1.15;
+  text-shadow:
+    0 2px 6px rgba(5, 5, 10, 0.55),
+    0 0 28px rgba(5, 5, 10, 0.45);
+}
+.panel.art .name :is(h1, .logo) {
+  color: inherit;
+  margin: 0;
+  font-size: clamp(48px, 13vmin, 128px);
+  font-weight: 400;
+  letter-spacing: 0.28em;
+  text-indent: 0.28em; /* 字の後ろの空きの分だけ、中央を合わせる */
+}
+.panel.art .name [aria-hidden] {
+  margin: 0;
+  font-size: clamp(11px, 1.8vmin, 16px);
+  letter-spacing: 0.9em;
+  text-indent: 0.9em;
+}
+.panel.art .cover h2 {
+  margin: 10px 0 0;
+  font-size: 18px;
+}
+.panel.art .cover .line {
+  margin: 8px 0 0;
+  font-size: clamp(13px, 2.2vmin, 17px);
+}
+.panel.art .cover button {
+  margin-top: 12px;
+}
+.panel.art :is(.credit, #status) {
+  margin: 6px 0 0;
+  font-size: 11px;
+}
+.credit {
+  color: var(--mut);
+}
+/* 縦長の画面は、縦に描き直した絵 */
+@media (max-aspect-ratio: 1 / 1) {
+  .panel.art {
+    background:
+      linear-gradient(to top, rgba(5, 5, 10, 0.85), rgba(5, 5, 10, 0.5) 24%, rgba(5, 5, 10, 0) 40%),
+      url("./title/awai-tall.jpg") center top / cover no-repeat,
+      #0c0f14;
+  }
+  .panel.art .name :is(h1, .logo) {
+    font-size: clamp(48px, 17vw, 128px);
+  }
+}
+/* 低い横長の画面（横向きの携帯）：余白を詰めて、絵を隠さない */
+@media (min-aspect-ratio: 1 / 1) and (max-height: 500px) {
+  .panel.art .name :is(h1, .logo) {
+    font-size: 10vmin;
+  }
+  .panel.art .name [aria-hidden] {
+    display: none;
+  }
+  .panel.art .cover :is(h2, .line) {
+    margin-top: 2px;
+  }
+  .panel.art .cover button {
+    margin-top: 6px;
+  }
+  .panel.art :is(.credit, #status) {
+    margin-top: 2px;
+  }
+}

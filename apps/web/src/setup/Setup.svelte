@@ -27,7 +27,7 @@
   ] as const;
 </script>
 
-<div class="panel" id="start" hidden={app.screen !== "setup"} bind:this={panel}>
+<div class="panel" class:art={step === "title"} id="start" hidden={app.screen !== "setup"} bind:this={panel}>
   <div class="box">
     <ol class="steps" id="steps" aria-label="準備の手順" hidden={step === "title"}>
       {#each steps as [id, label] (id)}
@@ -35,12 +35,12 @@
       {/each}
     </ol>
 
-    <section class="step" data-step="title" hidden={step !== "title"}>
-      <p class="star" aria-hidden="true">✦</p>
-      <h1 tabindex="-1">配信者の物語</h1>
+    <section class="step cover" data-step="title" hidden={step !== "title"}>
+      <div class="name">
+        <h1 tabindex="-1">あわい</h1>
+        <p aria-hidden="true">AWAI</p>
+      </div>
       <p class="line">「……声だけなら、いいかな」</p>
-      <p class="meta"><span>1 周 約 10〜17 分</span><span>ヘッドホン必須</span><span>声で選ぶ</span></p>
-      <p class="care">この物語には、職場でのハラスメント、ネット上の誹謗中傷、生活への不安を扱う場面があります。つらくなったら、無理をせず、閉じてください。</p>
       <button class="primary" type="button" onclick={() => app.navigate("next")}>準備をはじめる</button>
     </section>
 
