@@ -1,11 +1,11 @@
 # コーディング指針
 
-具体的な書き方の指針。原則の選択と理由は [参考にした設計原則と調査](references.md)、構造は [構成説明](architecture.md)、工程は [開発手順](development.md)。**「守っている」と書いたものは、いまのコードが守っているもの**。組み立て（画面）に判断や割り当てを書くときは、**DOM・rune のない `.ts` に出して、テストする**（例：`game/keys.ts`・`voice-access.ts`）。まだコードがない規則は「（計画）」と書く。**いまのコードは `packages/{acoustics,recognition,recognition-engines,story,audio,runtime,visuals}` と `apps/web`**。IR の畳み込み・保存・ink は計画。スパイクのコードは、この指針に合わせていない部分がある（スパイクは使い捨て）。
+具体的な書き方の指針。原則の選択と理由は [参考にした設計原則と調査](references.md)、構造は [構成説明](architecture.md)、工程は [開発手順](development.md)。**「守っている」と書いたものは、いまのコードが守っているもの**。組み立て（画面）に判断や割り当てを書くときは、**DOM・rune のない `.ts` に出して、テストする**（例：`game/keys.ts`・`voice-access.ts`）。まだコードがない規則は「（計画）」と書く。**いまのコードは `packages/{acoustics,recognition,recognition-engines,story,audio,runtime,visuals}` と `apps/web`**。IR の畳み込み・ink は計画。スパイクのコードは、この指針に合わせていない部分がある（スパイクは使い捨て）。
 
 ## 構成と依存
 
 - **言語は TypeScript（strict・`noUncheckedIndexedAccess`）**（`pnpm typecheck`。`tsconfig.base.json` は `lib: ES2024`・`types: []`：DOM・Node の型を持たない。必要なパッケージだけ足す）。`any`・`as any`・`@ts-ignore`・`@ts-expect-error` を使わない。外から来る値は `unknown` で受けて、境界で検査する。型の主張（`as`）は、理由を 1 行で書いたものだけ。
-- **依存は一方向**（[構成説明](architecture.md#全体)）。`packages/` は、`apps/`・`spikes/` を import しない。`acoustics`・`story` は、DOM・Web Audio・UI を import しない。`visuals` は、どのパッケージも import しない（信号は呼び出し側が渡す）。**`packages/acoustics`・`packages/recognition` については、`pnpm ael`（`ael check --strict`。試用）で、DOM・UI・エンジン系の依存を禁じている**。ほかのパッケージは、これから。
+- **依存は一方向**（[構成説明](architecture.md#全体)）。`packages/` は、`apps/`・`spikes/` を import しない。`acoustics`・`story` は、DOM・Web Audio・UI を import しない。`visuals` は、どのパッケージも import しない（信号は呼び出し側が渡す）。**`packages/acoustics`・`packages/recognition`・`packages/story` については、`pnpm ael`（`ael check --strict`。試用）で、DOM・UI・エンジン系の依存を禁じている**。ほかのパッケージは、所有の割り当てだけ。
 - 置き場所は、**変わる理由**で決める。「util」「helper」に、無関係なものを集めない。
 - **状態は、モジュールの変数に置かない**：資源・設定・乱数は、引数・作成関数（`createX(deps)`）で渡す（DI）。テストが、互いに干渉せず、ブラウザなしで試せる。
 - 新しい依存は、**保守状況・ライセンス・大きさ**を確かめてから足す（[AGENTS.md](../AGENTS.md#進め方)）。バンドルに入るものは、ライセンスの表示を、ビルドの成果物に含める。
@@ -38,6 +38,7 @@
 ## 画面（Svelte 5・DOM・アクセシビリティ）
 
 - Svelte 5 の runes（`$state`・`$derived`・`$props`）で書く。**`$effect` は、DOM の同期など、外の世界との橋渡しだけ**に使う。状態の導出は `$derived`。外部の状態（`runtime` のアクター）は、`.svelte.ts` のモジュールで購読して、`$state` に写す。
+- CSS は、`apps/web/src/styles/` に**画面ごと**に置き、`main.ts` で決まった順に読む（読む順が、同じ強さの指定の勝ち負けになる）。部品の `<style>`（スコープ）は、指定の強さが変わるので使わない。
 - **操作は、DOM で作る**（Canvas だけの UI を作らない）。ボタン・見出し・フォームは、意味のある要素を使い、名前（`aria-label`）を付ける。**アイコンだけのボタンは、名前を付ける**。
 - すべての操作が、**キーだけでできる**（F25）。フォーカスを見失わせない。フォーカスの見た目を消さない。**IME の変換中の Esc・Enter は処理しない**（`isComposing` か `keyCode 229`。**計画**：文字の入力欄がなく、まだ実装していない）。
 - 状態の変化は、`aria-live` の領域で伝える。ゲーム中は、読み上げと音声が、うるさく重ならないように、必要最小限にする。

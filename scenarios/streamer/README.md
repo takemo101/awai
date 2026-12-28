@@ -6,7 +6,7 @@
 | --- | --- |
 | [flow.json](flow.json) | 物語の分岐（カード 25 枚・線 32 本）。カードの `id` が、台本のファイル名と、のちの ink の節の名前の手がかり |
 | [script/](script/) | カードごとの台本（役・セリフ・音の指定・選択肢）。**セリフは、仮（推敲の前）** |
-| [stage.json](stage.json) | 遊べる範囲（開始と、含むカード）・カードごとの画面の場面と意味（`tone`：`memory`＝記憶・`dawn`＝朝。切り替えの見せ方が変わる。なくてよい）・場面の環境音・確認を挟む選択肢（`confirm`）と確認の文（`confirmPrompt`）・旧名の仮の名前。**rikai の書き出しでは上書きされない**（手で直す） |
+| [stage.json](stage.json) | 遊べる範囲（開始と、含むカード）・カードごとの画面の場面と意味（`tone`：`memory`＝記憶・`dawn`＝朝。切り替えの見せ方が変わる。なくてよい）・確認を挟む選択肢（`confirm`）と確認の文（`confirmPrompt`）・旧名の仮の名前。**rikai の書き出しでは上書きされない**（手で直す） |
 | [vocabulary.json](vocabulary.json) | 選択肢の言葉ごとの、声の認識の語彙。範囲の選択肢に語彙がなければ、読み込みで失敗する |
 | [design-notes.md](design-notes.md) | 設定・役の割り当て・選択肢の言葉・変数・長さの見積もり・配慮・未決 |
 | [music-plan.md](music-plan.md) | 音楽の置き場所の案（曲ができる前に書いた、場面ごとの役割） |
@@ -15,6 +15,7 @@
 | [readings.json](readings.json) | 読み上げの読みの指定（台本の表記 → 合成に渡す書き方。画面の文は変えない） |
 | [voices.json](voices.json)・`voices/` | 本番の声の指定（役ごとの声・演技の指定）と、収録した声（[ADR-0019](../../docs/decisions/0019-recorded-takes-for-acted-voices.md)・[ADR-0021](../../docs/decisions/0021-local-voicevox-for-narration-and-comments.md)） |
 | [sounds.json](sounds.json) | カードごとの環境音・始まりの音・台本の「（音）」の行の音と、曲（始まり・台本の行で替える）と、音量（[ADR-0013](../../docs/decisions/0013-sound-cues-as-data.md)・[ADR-0014](../../docs/decisions/0014-music-single-channel.md)）。**rikai の書き出しでは上書きされない**。行の文が台本と合わないと、読み込みで止まる |
+| [echoes.json](echoes.json) | 響きを焼き込む台詞の指定（`tools/gen-voices.ts` が使う） |
 | [sfx.json](sfx.json) | 効果音・環境音を生成する指定（`tools/sfx/generate.py`）と、ゲームで使う候補（`pick`） |
 | [SOURCE.json](SOURCE.json) | 書き出した rikai の資料と、ページごとの版 |
 
