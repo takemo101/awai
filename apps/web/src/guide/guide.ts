@@ -1,5 +1,5 @@
 /** 案内の声：事前に作った声を鳴らす。新しい案内が来たら、前の案内は止める。読めないときは、画面の文字だけになる。 */
-import type { Mixer } from "@sound-adv/audio";
+import { HttpError, type Mixer } from "@sound-adv/audio";
 import type { Role } from "@sound-adv/story";
 import { messageOf } from "../error-message";
 import type { GuideId } from "./messages";
@@ -15,9 +15,9 @@ export function createGuide(mixer: Mixer<Role>, onStatus: (reason: string) => vo
   const load = (id: GuideId) => {
     let buffer = fetched.get(id);
     if (!buffer) {
-      buffer = fetch(`${import.meta.env.BASE_URL}guide/${id}.ogg`).then(async (res) => {
-        if (!res.ok) throw new Error(`${id}（${res.status}）`);
-        return mixer.context.decodeAudioData(await res.arrayBuffer());
+      buffer = mixer.decode(`${import.meta.env.BASE_URL}guide/${id}.ogg`).catch((e: unknown) => {
+        // 画面に出す理由は、短く（どの案内か・HTTP の状態）
+        throw e instanceof HttpError ? new Error(`${id}（${e.status}）`) : e;
       });
       // 失敗は覚えない（次の機会に、取り直す）
       buffer.catch(() => fetched.delete(id));

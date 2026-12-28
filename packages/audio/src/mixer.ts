@@ -1,6 +1,8 @@
 import { createAmbience, type Layer } from "./ambience";
+import { createAnnouncer } from "./announcer";
 import { type OneShot, playCue } from "./cue";
-import { createEarcons } from "./earcons";
+import { decodeUrl } from "./decode";
+import { createEarcons, type TickKind } from "./earcons";
 import { connectThroughLimiter } from "./limiter";
 import { createMusic, type TrackChange } from "./music";
 import { createSamples } from "./samples";
@@ -13,6 +15,8 @@ export interface Mixer<Bus extends string> {
   /** 読み込み済みなら何もしない。HTTP の失敗は例外。 */
   load(id: string, url: string): Promise<void>;
   loaded(id: string): boolean;
+  /** `url` の音声を取って、展開する。素材としては持たない。HTTP の失敗は HttpError。 */
+  decode(url: string): Promise<AudioBuffer>;
   /** これ以外の素材を手放す。鳴っている音は、鳴り続ける */
   keep(ids: ReadonlySet<string>): void;
   /** 声を鳴らして、終わる（または飛ばされる）まで待つ。pan は左右の位置（−1〜1）。省くと経路の設定に従う。読み込んでいない id は例外。 */
@@ -36,7 +40,7 @@ export interface Mixer<Bus extends string> {
   /** 選択を受け付ける合図の短い音（小さく）。 */
   chime(): void;
   /** 声が聞こえた合図（発声が終わった瞬間。結果を待たずに鳴らす。F4）／聞き取れなかった合図（低く短く）／場面を飛ばした合図（早送りの音）／飛ばせない合図（低い 2 度のブザー）。 */
-  tick(kind: "heard" | "rejected" | "skip" | "blocked"): void;
+  tick(kind: TickKind): void;
   /** 全体の音量（利得）。上限は 0.8（N5）。 */
   setVolume(gain: number): void;
   /** ヘッドホンの左右を確かめる短い音。side は -1 が左、1 が右。 */
@@ -47,7 +51,7 @@ export interface Mixer<Bus extends string> {
   spectrum(out: Uint8Array<ArrayBuffer>): void;
 }
 
-/** 開始の操作（クリック・キー）のあとに呼ぶ（AudioContext を作るため）。 */
+/** ページの読み込みで作ってよい。自動再生の制限で止まっている間は鳴らないので、利用者の操作のあとに `resume` する。 */
 export function createMixer<Bus extends string>(routes: Record<Bus, Route>): Mixer<Bus> {
   const ctx = new AudioContext();
   const master = ctx.createGain();
@@ -63,26 +67,15 @@ export function createMixer<Bus extends string>(routes: Record<Bus, Route>): Mix
 
   const samples = createSamples(ctx);
   let speaking = false;
+  let announcing = false;
   let listening = false;
-
-  let guide: AudioBufferSourceNode | null = null;
-
-  // 声が鳴る間は、環境音と曲を下げる（ダッキング）。声の窓の間は、曲をさらに下げる
-  const duck = () => {
-    const voiced = speaking || guide !== null;
-    bed.gain.setTargetAtTime(voiced ? 0.45 : 1, ctx.currentTime, 0.4);
-    score.gain.setTargetAtTime(voiced ? 0.5 : listening ? 0.35 : 1, ctx.currentTime, 0.4);
-  };
-
-  const hush = () => {
-    if (!guide) return;
-    guide.stop();
-    guide = null;
-    duck();
-  };
 
   const voices = createVoices(ctx, routes, samples, master, viz, (next) => {
     speaking = next;
+    duck();
+  });
+  const announcer = createAnnouncer(ctx, master, viz, (next) => {
+    announcing = next;
     duck();
   });
   // 鳴らし続ける音（環境音・心拍など）は、まとめて 1 つの経路へ
@@ -93,6 +86,13 @@ export function createMixer<Bus extends string>(routes: Record<Bus, Route>): Mix
   score.connect(master);
   const music = createMusic(ctx, samples, score);
   const earcons = createEarcons(ctx, master);
+
+  // 声が鳴る間は、環境音と曲を下げる（ダッキング）。声の窓の間は、曲をさらに下げる
+  const duck = () => {
+    const voiced = speaking || announcing;
+    bed.gain.setTargetAtTime(voiced ? 0.45 : 1, ctx.currentTime, 0.4);
+    score.gain.setTargetAtTime(voiced ? 0.5 : listening ? 0.35 : 1, ctx.currentTime, 0.4);
+  };
 
   return {
     context: ctx,
@@ -105,26 +105,12 @@ export function createMixer<Bus extends string>(routes: Record<Bus, Route>): Mix
 
     load: samples.load,
     loaded: samples.loaded,
+    decode: (url) => decodeUrl(ctx, url),
     keep: samples.keep,
     play: voices.play,
     skip: voices.skip,
-    hush,
-
-    announce(buffer) {
-      hush();
-      const source = ctx.createBufferSource();
-      source.buffer = buffer;
-      source.connect(master);
-      source.connect(viz);
-      source.onended = () => {
-        if (guide !== source) return;
-        guide = null;
-        duck();
-      };
-      guide = source;
-      duck();
-      source.start();
-    },
+    announce: announcer.announce,
+    hush: announcer.hush,
     setAmbience,
     setMusic: music.change,
     finishMusic: music.finish,
