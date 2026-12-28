@@ -1,10 +1,11 @@
-import type { CardView, Choice, Cue, Story } from "@sound-adv/story";
+import type { CardView, Choice, Cue } from "@sound-adv/story";
 import { describe, expect, test } from "vitest";
 import { SimulatedClock } from "xstate";
 import { type AudioPort, createSession, type SessionEvent, type VoiceEvent, type VoicePort } from "../src";
+import type { StoryPort } from "../src/ports";
 import { REVEAL_MS } from "../src/timing";
 
-const line = (role: "N" | "C" | "I", text: string): Cue => ({ kind: "line", role, text, dir: "", rate: 1, clip: text });
+const line = (role: "N" | "C" | "I", text: string): Cue => ({ kind: "line", role, text, clip: text });
 const choice = (label: string, confirm: string | null = null): Choice => ({
   label,
   clip: `choice-${label}`,
@@ -28,9 +29,8 @@ const cards: Record<string, CardView> = {
   // x と z は、結末へ直行する（確かめが要る）
   c: card("c", 0, [choice("x", "sure-x"), choice("y"), choice("z", "sure-z")]),
 };
-const story: Story = {
+const story: StoryPort = {
   start: "a",
-  cards: ["a", "b"],
   card: (id) => {
     const c = cards[id];
     if (!c) throw new Error(id);
@@ -41,10 +41,6 @@ const story: Story = {
   after: (id, history) =>
     id === "b" ? [line("N", history.has("b=x") ? "chose x" : history.has("b=y") ? "chose y" : "none")] : [],
   next: (id) => (id === "a" ? "b" : null),
-  clips: () => [],
-  sounds: () => [],
-  music: () => [],
-  assets: () => ({ clips: [], sounds: [], music: [] }),
 };
 
 /** 鳴らした音を記録し、テストが終わらせる（skip は、本物と同じく、待ちを解く）。 */
@@ -113,7 +109,7 @@ const flush = async () => {
   for (let i = 0; i < 10; i++) await null;
 };
 
-function harness(opts: { voice?: boolean; audio?: AudioPort; story?: Story } = {}) {
+function harness(opts: { voice?: boolean; audio?: AudioPort; story?: StoryPort } = {}) {
   const clock = new SimulatedClock();
   const audio = fakeAudio();
   const voice = fakeVoice();
@@ -421,15 +417,10 @@ describe("場面の切り替え", () => {
     const h = harness({
       story: {
         start: "a",
-        cards: ["a", "b"],
-        sounds: () => [],
-        music: () => [],
-        assets: () => ({ clips: [], sounds: [], music: [] }),
         card: (id) => two.find((c) => c.id === id) as CardView,
         before: (id) => [line("N", `in ${id}`)],
         after: () => [],
         next: (id) => (id === "a" ? "b" : null),
-        clips: () => [],
       },
     });
     h.session.start();
@@ -445,7 +436,7 @@ describe("場面の切り替え", () => {
 describe("曲", () => {
   const track = { id: "M2", db: -7, loop: true, muffle: null, rate: 1, wobble: 0 };
   // a は曲つきで、2 つ目の台詞でぴたりと止まる。b は曲なし
-  const scored: Story = {
+  const scored: StoryPort = {
     ...story,
     card: (id) => ({ ...card(id, 0, []), music: id === "a" ? track : null }),
     before: (id) =>
@@ -495,7 +486,7 @@ describe("場面を飛ばす", () => {
     ...line("N", text),
     music: { play: { id, db: 0, loop: false, muffle: null, rate: 1, wobble: 0 } },
   });
-  const skippable: Story = {
+  const skippable: StoryPort = {
     ...story,
     card: (id) => ({ ...card(id, 0, id === "b" ? [choice("x", "sure-x"), choice("y")] : []), enter: [] }),
     before: (id) => (id === "a" ? [line("I", "one"), sung("two", "M5"), sung("three", "M1"), line("N", "four")] : []),
@@ -551,7 +542,7 @@ describe("場面を飛ばす", () => {
   });
 
   test("場面の始まりの音を止める（再開で鳴らし直しても、残らない）", async () => {
-    const loud: Story = {
+    const loud: StoryPort = {
       ...skippable,
       card: (id) => ({ ...card(id, 0, []), enter: [{ id: "S17", db: 0, at: 0, seconds: null }] }),
     };
@@ -571,7 +562,7 @@ describe("場面を飛ばす", () => {
 describe("音の指定と環境音", () => {
   const ping: Cue = { kind: "sfx", text: "（音）通知", sounds: [{ id: "S1", db: -9, at: 0, seconds: null }] };
   // 2 枚は、画面の場面の番号が同じで、鳴らし続ける音が違う
-  const sounding: Story = {
+  const sounding: StoryPort = {
     ...story,
     card: (id) => card(id, 0, []),
     before: (id) => (id === "a" ? [ping, line("N", "after")] : [line("I", "next")]),
@@ -632,7 +623,7 @@ describe("音の指定と環境音", () => {
 
 describe("失敗", () => {
   test("機械の中で例外が出ても、黙って止まらず、失敗の画面にして、音を止める", async () => {
-    const broken: Story = {
+    const broken: StoryPort = {
       ...story,
       card: () => {
         throw new Error("知らないカード：z");
@@ -663,7 +654,7 @@ describe("失敗", () => {
 
   test("例外で止まったら、鳴っている場面の始まりの音も止める", async () => {
     const audio = fakeAudio();
-    const loud: Story = {
+    const loud: StoryPort = {
       ...story,
       card: (id) => ({ ...card(id, 0, []), enter: [{ id: "S17", db: 0, at: 0, seconds: null }] }),
     };
@@ -673,7 +664,7 @@ describe("失敗", () => {
         if ("play" in change) throw new Error("読み込んでいない音声：M1");
       },
     };
-    const playing: Story = {
+    const playing: StoryPort = {
       ...loud,
       before: () => [
         { ...line("N", "one"), music: { play: { id: "M1", db: 0, loop: true, muffle: null, rate: 1, wobble: 0 } } },

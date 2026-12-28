@@ -14,7 +14,8 @@ export interface Rect extends Size {
 const GAP = 10;
 const COLUMNS = 7;
 
-const meets = (a: Rect, b: Rect, gap: number): boolean =>
+/** 2 つの矩形が、`gap` より近いか（0 なら、重なっているか） */
+export const meets = (a: Rect, b: Rect, gap: number): boolean =>
   a.left < b.left + b.width + gap &&
   a.left + a.width + gap > b.left &&
   a.top < b.top + b.height + gap &&
@@ -62,4 +63,24 @@ export function placeComment(view: Size, el: Size, taken: readonly Rect[], rand:
   }
   const free = clear.length > 0 ? clear : onOrb;
   return free[Math.min(free.length - 1, Math.floor(rand() * free.length))] ?? null;
+}
+
+/**
+ * `placeComment` で置けるまで、古いコメントから消して空ける。`fixed` は消せない文字、`others` は出ているコメント（古い順）。
+ * `dropped` は、消す数（先頭から）。全部消しても置けなければ、`at` は null。
+ */
+export function placeWithRoom(
+  view: Size,
+  el: Size,
+  fixed: readonly Rect[],
+  others: readonly Rect[],
+  rand: () => number,
+): { at: Rect | null; dropped: number } {
+  let dropped = 0;
+  let at = placeComment(view, el, [...fixed, ...others], rand);
+  while (!at && dropped < others.length) {
+    dropped++;
+    at = placeComment(view, el, [...fixed, ...others.slice(dropped)], rand);
+  }
+  return { at, dropped };
 }

@@ -1,4 +1,4 @@
-import type { CardView, Story } from "@sound-adv/story";
+import type { CardView } from "@sound-adv/story";
 import { describe, expect, test } from "vitest";
 import { createSave } from "../src/save";
 
@@ -12,8 +12,7 @@ const card = (id: string, labels: string[]): CardView => ({
   enter: [],
   choices: labels.map((label) => ({ label, clip: label, forms: { vosk: [label], aliases: [] }, confirm: null })),
 });
-const cards: Record<string, CardView> = { a: card("a", ["x", "y"]), b: card("b", []) };
-const story = { start: "a", cards: ["a", "b"], card: (id: string) => cards[id] } as unknown as Story;
+const story = { start: "a", cards: ["a", "b"], card: (id: string) => card(id, id === "a" ? ["x", "y"] : []) };
 
 const memory = () => {
   const data = new Map<string, string>();

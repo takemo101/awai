@@ -1,7 +1,7 @@
 /** マイクでの録音と、録ったものの再生。 */
 const SAMPLE_RATE = 24000;
 
-export interface Take {
+interface Take {
   samples: Float32Array;
   sampleRate: number;
 }

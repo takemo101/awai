@@ -2,12 +2,12 @@ import type { FrameSource } from "@sound-adv/audio";
 import type { CommandRecognizer, Option } from "@sound-adv/recognition";
 import { resampleTo16k, rms, UtteranceDetector } from "@sound-adv/recognition-engines/signal";
 import type { Choice } from "@sound-adv/story";
+import { messageOf } from "./model";
 import type { VoiceEvent, VoicePort } from "./ports";
 
 /** 「もう一度」：選択肢を、読み直す（声でも言える。F28）。 */
 const AGAIN: Option = {
   id: "again",
-  label: "もう一度",
   spoken: "もう一度",
   vosk: ["もう一度"],
   aliases: ["もういちど", "もう一回", "もういっかい"],
@@ -19,7 +19,6 @@ const optionsOf = (choices: readonly Choice[]): Option[] => [
   ...choices.map(
     (c, i): Option => ({
       id: choiceId(i),
-      label: c.label,
       spoken: c.label,
       vosk: c.forms.vosk,
       aliases: c.forms.aliases,
@@ -67,7 +66,7 @@ export function createVoice(
           const r = await recognizer.recognize(await resample(pcm, sampleRate), options);
           if (open) on(outcome(r.choice, r.text, choices.length));
         } catch (e) {
-          if (open) on({ type: "error", message: e instanceof Error ? e.message : String(e) });
+          if (open) on({ type: "error", message: messageOf(e) });
         } finally {
           recognizing = false;
           report();

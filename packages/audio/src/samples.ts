@@ -1,3 +1,5 @@
+import { decodeUrl, HttpError } from "./decode";
+
 /** 読み込んだ素材。 */
 export interface Samples {
   /** 読み込み済み・読み込み中なら、重ねて取らない。HTTP の失敗は例外（次の呼び出しで取り直す）。 */
@@ -13,9 +15,12 @@ export function createSamples(ctx: AudioContext): Samples {
   const buffers = new Map<string, AudioBuffer>();
   const pending = new Map<string, Promise<void>>();
   const fetchSample = async (id: string, url: string) => {
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`音声を読めない：${id}（${res.status}：${url}）`);
-    buffers.set(id, await ctx.decodeAudioData(await res.arrayBuffer()));
+    try {
+      buffers.set(id, await decodeUrl(ctx, url));
+    } catch (e) {
+      if (e instanceof HttpError) throw new Error(`音声を読めない：${id}（${e.status}：${url}）`);
+      throw e;
+    }
   };
   return {
     load(id, url) {

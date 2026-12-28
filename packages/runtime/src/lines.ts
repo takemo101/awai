@@ -50,7 +50,7 @@ export const linesStates = (s: SessionSetup) =>
         entry: { type: "activity", params: "speaking" },
         always: { guard: "skipPending", target: "soundEnd", actions: "clearSkip" },
         invoke: { src: "sound", input: ({ context }) => ({ sounds: soundsAt(context) }) },
-        on: { PLAYED: "soundEnd", SKIP: "soundEnd" },
+        on: { DONE: "soundEnd", SKIP: "soundEnd" },
       },
       soundEnd: {
         entry: { type: "activity", params: "idle" },
@@ -64,7 +64,7 @@ export const linesStates = (s: SessionSetup) =>
           input: ({ context }) => ({ role: lineAt(context).role, clip: lineAt(context).clip }),
         },
         on: {
-          PLAYED: "gap",
+          DONE: "gap",
           SKIP: "gap",
           // 途中で抜けるので、ここで台詞の終わりを知らせる（字幕が残らないように）
           SKIP_SCENE: { target: "next", actions: ["lineEnd", ...SKIP_CUE, dropAfterCurrent, "toEnd"] },

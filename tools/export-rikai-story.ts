@@ -20,8 +20,9 @@ const versionOf = (file: string): number => {
 const pages = await readdir(srcDir);
 const versions: Record<string, number> = {};
 const scriptDir = join(outDir, "script");
-await rm(scriptDir, { recursive: true, force: true });
-await mkdir(scriptDir, { recursive: true });
+const withNewline = (text: string) => (text.endsWith("\n") ? text : `${text}\n`);
+// 全部のページを読んで確かめてから、消して書く（途中で失敗しても、前の台本が残るように）
+const writes: [file: string, body: string][] = [];
 
 for (const page of pages.sort()) {
   const files = await readdir(join(srcDir, page));
@@ -31,13 +32,17 @@ for (const page of pages.sort()) {
   const text = await readFile(join(srcDir, page, latest), "utf8");
   if (latest.endsWith(".flow.json")) {
     // JSON は整形して書く（差分が読めるように）
-    await writeFile(join(outDir, "flow.json"), `${JSON.stringify(JSON.parse(text), null, 2)}\n`);
+    writes.push([join(outDir, "flow.json"), `${JSON.stringify(JSON.parse(text), null, 2)}\n`]);
   } else if (page === "design-notes" || page === "music-plan") {
-    await writeFile(join(outDir, `${page}.md`), text.endsWith("\n") ? text : `${text}\n`);
+    writes.push([join(outDir, `${page}.md`), withNewline(text)]);
   } else {
-    await writeFile(join(scriptDir, `${page}.md`), text.endsWith("\n") ? text : `${text}\n`);
+    writes.push([join(scriptDir, `${page}.md`), withNewline(text)]);
   }
 }
+
+await rm(scriptDir, { recursive: true, force: true });
+await mkdir(scriptDir, { recursive: true });
+for (const [file, body] of writes) await writeFile(file, body);
 
 const source = { topic, versions };
 await writeFile(join(outDir, "SOURCE.json"), `${JSON.stringify(source, null, 2)}\n`);

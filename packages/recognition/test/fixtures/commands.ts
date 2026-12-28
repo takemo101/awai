@@ -22,7 +22,6 @@ export const commands: CommandSet = {
   global: [
     {
       id: "cancel",
-      label: "取り消し",
       spoken: "取り消し",
       vosk: ["取り消し"],
       aliases: ["とりけし", "取り消し", "やり直し"],
@@ -35,14 +34,12 @@ export const commands: CommandSet = {
       options: [
         {
           id: "water",
-          label: "水路へ",
           spoken: "水路へ",
           vosk: ["水路 へ", "水路"],
           aliases: ["すいろ", "すいろへ", "水路に"],
         },
         {
           id: "gallery",
-          label: "回廊へ",
           spoken: "回廊へ",
           vosk: ["回廊 へ", "回廊"],
           aliases: ["かいろう", "かいろうへ", "回廊に"],
@@ -55,14 +52,12 @@ export const commands: CommandSet = {
       options: [
         {
           id: "hear",
-          label: "聞こえる？",
           spoken: "聞こえる",
           vosk: ["聞こえる"],
           aliases: ["きこえる", "聞こえる？", "聞こえます"],
         },
         {
           id: "help",
-          label: "応答して",
           spoken: "応答して",
           vosk: ["応答 して"],
           aliases: ["おうとうして", "応答して", "応答しろ"],
@@ -75,21 +70,18 @@ export const commands: CommandSet = {
       options: [
         {
           id: "tap",
-          label: "叩く",
           spoken: "叩く",
           vosk: ["叩く", "たたく"],
           aliases: ["たたく", "叩く"],
         },
         {
           id: "listen",
-          label: "聞き取る",
           spoken: "聞き取る",
           vosk: ["聞き取る"],
           aliases: ["ききとる", "聞き取る", "聞き耳"],
         },
         {
           id: "hide",
-          label: "隠れる",
           spoken: "隠れる",
           vosk: ["隠れる", "かくれる"],
           aliases: ["かくれる"],
@@ -102,14 +94,12 @@ export const commands: CommandSet = {
       options: [
         {
           id: "call",
-          label: "呼ぶ",
           spoken: "呼ぶ",
           vosk: ["呼ぶ", "よぶ", "おーい"],
           aliases: ["よぶ", "おーい", "おおい"],
         },
         {
           id: "silent",
-          label: "黙る",
           spoken: "黙る",
           vosk: ["黙る", "静か に"],
           aliases: ["だまる", "黙る", "しずかに", "静かに"],

@@ -1,21 +1,20 @@
 // ゲームの案内の声（設定の画面・結末など）を、収録（record-voices.ts）から apps/web/public/guide/ に置く（git に入れない）。
 // 文は apps/web/src/guide/messages.ts。
 // 使い方（リポジトリのルートで）: bun tools/gen-guide.ts
-import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { BITRATE, encodeOpus } from "./encode";
+import { BITRATE, encodeOpus, ffmpeg } from "./encode";
 import { emptyPublicDir, loadScenario } from "./scenario";
-import { guideLines, guideTakeId, loadTakes, readIndex, takeFile } from "./takes";
-import { activeDb, LOUDNESS, readSamples, toWav } from "./wav";
+import { guideLines, guideTakeId, isRecorded, loadTakes, readIndex, takeFile } from "./takes";
+import { LOUDNESS, level, readSamples, toWav, VOICE_RATE } from "./wav";
 
 const story = loadScenario();
 const takes = loadTakes(story);
-const recorded = await readIndex();
+const recorded = readIndex();
 const lines = guideLines(story);
 const missing = lines.filter(([name]) => {
-  const id = guideTakeId(name);
-  return recorded[id] !== takes.get(id)?.source || !existsSync(takeFile(id));
+  const take = takes.get(guideTakeId(name));
+  return !take || !isRecorded(take, recorded);
 });
 if (missing.length > 0)
   throw new Error(
@@ -24,24 +23,9 @@ if (missing.length > 0)
 const dir = emptyPublicDir("guide");
 for (const [name] of lines) {
   const wav = join(dir, `${name}.wav`);
-  execFileSync("ffmpeg", [
-    "-loglevel",
-    "error",
-    "-y",
-    "-i",
-    takeFile(guideTakeId(name)),
-    "-ar",
-    "24000",
-    "-ac",
-    "1",
-    wav,
-  ]);
-  const samples = readSamples(readFileSync(wav));
-  let peak = 0;
-  for (const s of samples) peak = Math.max(peak, Math.abs(s));
-  // 物語の声（−19 dBFS 付近）に揃える。いちばん大きい点が上限を超える分は上げない
-  const gain = Math.min(10 ** ((LOUDNESS.min - activeDb(samples)) / 20), (10 ** (LOUDNESS.peak / 20) * 32767) / peak);
-  writeFileSync(wav, toWav(samples.map((s) => Math.round(s * gain))));
+  ffmpeg(["-i", takeFile(guideTakeId(name)), "-ar", String(VOICE_RATE), "-ac", "1", wav]);
+  // 物語の声の幅の下（−19 dBFS）に揃える
+  writeFileSync(wav, toWav(level(readSamples(readFileSync(wav)), { ...LOUDNESS, max: LOUDNESS.min })));
   encodeOpus(wav, join(dir, `${name}.ogg`), BITRATE.voice);
   rmSync(wav);
 }

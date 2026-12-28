@@ -25,3 +25,23 @@ export function keyCommand(
   if (key === "r" || key === "R") return { type: "repeat" };
   return null;
 }
+
+interface KeyAction {
+  /** 実行する操作。なければ null */
+  command: KeyCommand | null;
+  /** ブラウザの元の動きを止める */
+  preventDefault: boolean;
+}
+
+/** キーが押されたときに、何をするか。`playing` は、遊んでいる画面にいる。 */
+export function keyAction(
+  e: Pick<KeyboardEvent, "key" | "shiftKey" | "ctrlKey" | "altKey" | "metaKey" | "repeat">,
+  { playing, settingsOpen, choiceCount }: { playing: boolean; settingsOpen: boolean; choiceCount: number | null },
+): KeyAction {
+  const command = settingsOpen ? null : keyCommand(e, choiceCount);
+  // 遊んでいる画面の外で効くのは、文字の段階の切り替えだけ
+  if (!command || (command.type !== "mode" && !playing)) return { command: null, preventDefault: false };
+  // 押しっぱなしの自動の繰り返しでは、何もしない（確かめの要る選択が決まらないように）。
+  // ただし Tab は、長押しでも、ボタンへの移動をさせない
+  return { command: e.repeat ? null : command, preventDefault: command.type === "skipScene" };
+}

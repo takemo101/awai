@@ -2,17 +2,22 @@
 import { shakeOffset, skipStartAt, skipStrength } from "./skip";
 import { type Tone, TRANSITIONS, type TransitionSpec, transitionFor } from "./transition";
 
-/** ある時刻に、何を描くか。 */
-export interface Moment {
-  scene: number;
-  /** 切り替えの間だけ、前の場面。ほかは null（spec も同じ） */
-  from: number | null;
-  spec: TransitionSpec | null;
+export interface Transition {
+  /** 前の場面 */
+  from: number;
+  spec: TransitionSpec;
   /**
    * 切り替えの途中で次へ移ったときの通し番号（それ以外は 0）。0 でなければ、前の場面を描き直さず、
    * そのとき出ていた絵から切り替える（絵が跳ばないように。N4）
    */
   held: number;
+}
+
+/** ある時刻に、何を描くか。 */
+export interface Moment {
+  scene: number;
+  /** 切り替えの間だけ。ほかは null */
+  transition: Readonly<Transition> | null;
   /** 切り替えの進み具合（0〜1。切り替えていなければ 1） */
   k: number;
   /** 早送りの印の強さ（0〜1） */
@@ -35,18 +40,18 @@ export interface Timeline {
 export function createTimeline(reducedMotion: boolean): Timeline {
   let scene = 0;
   let tone: Tone | null = null;
-  let transition: { from: number; spec: TransitionSpec; start: number } | null = null;
+  let transition: (Transition & { start: number }) | null = null;
   let skipStart = -Infinity;
   let blockedStart = -Infinity;
-  let held = 0;
   let interrupts = 0;
-  const moment: Moment = { scene: 0, from: null, spec: null, held: 0, k: 1, skip: 0, block: 0, shake: 0 };
+  const moment: Moment = { scene: 0, transition: null, k: 1, skip: 0, block: 0, shake: 0 };
 
   return {
     setScene(next, nextTone, now) {
       if (next === scene && nextTone === tone) return;
-      held = transition && now - transition.start < transition.spec.ms ? ++interrupts : 0;
-      transition = { from: scene, spec: TRANSITIONS[transitionFor(tone, nextTone, reducedMotion)], start: now };
+      const held = transition && now - transition.start < transition.spec.ms ? ++interrupts : 0;
+      const spec = TRANSITIONS[transitionFor(tone, nextTone, reducedMotion)];
+      transition = { from: scene, spec, held, start: now };
       scene = next;
       tone = nextTone;
     },
@@ -61,9 +66,7 @@ export function createTimeline(reducedMotion: boolean): Timeline {
       const k = transition ? Math.min(1, Math.max(0, (now - transition.start) / transition.spec.ms)) : 1;
       if (k >= 1) transition = null;
       moment.scene = scene;
-      moment.from = transition ? transition.from : null;
-      moment.spec = transition ? transition.spec : null;
-      moment.held = transition ? held : 0;
+      moment.transition = transition;
       moment.k = k;
       moment.skip = skipStrength(now - skipStart);
       moment.block = skipStrength(now - blockedStart);

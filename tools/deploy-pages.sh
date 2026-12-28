@@ -29,4 +29,9 @@ for _ in $(seq 30); do
   [ "$run" != "$before" ] && break
   sleep 2
 done
+# 新しい実行が現れないまま前の実行を見ると、前の結果で成功と表示してしまう
+if [ "$run" = "$before" ]; then
+  echo "配信のワークフロー（pages.yml）の新しい実行が現れません（gh run list --workflow pages.yml で確かめてください）" >&2
+  exit 1
+fi
 gh run watch "$run" --exit-status

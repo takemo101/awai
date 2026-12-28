@@ -2,7 +2,7 @@
   import type { Controller } from "../controller.svelte";
   import VolumeSlider from "../VolumeSlider.svelte";
   import KeyHelp from "./KeyHelp.svelte";
-  import { MODE_LABELS, type TextMode } from "./text";
+  import { MODE_LABELS, TEXT_MODES } from "./text";
 
   let { app }: { app: Controller } = $props();
 
@@ -13,8 +13,6 @@
     app.openSettings();
     dialog.showModal();
   }
-
-  const modes: readonly TextMode[] = ["none", "abstract", "full"];
 </script>
 
 <button id="gear" type="button" aria-label="設定" onclick={open}>
@@ -36,7 +34,7 @@
     {#if playing}<p class="meta">開いている間、物語は止まります</p>{/if}
     <fieldset class="segment">
       <legend>画面に出す文字</legend>
-      {#each modes as value (value)}
+      {#each TEXT_MODES as value (value)}
         <label><input type="radio" name="set-text" {value} checked={app.mode === value} onchange={() => app.setMode(value)} />{MODE_LABELS[value]}</label>
       {/each}
     </fieldset>

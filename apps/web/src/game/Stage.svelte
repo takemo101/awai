@@ -1,14 +1,14 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import type { Controller } from "../controller.svelte";
-  import { placeComment, type Rect } from "./layout";
+  import { meets, placeWithRoom, type Rect } from "./layout";
   import { phrases, SPEAKERS, wordsVisible } from "./text";
 
   let { app }: { app: Controller } = $props();
 
   const view = $derived(app.stage.view);
   const choices = $derived(view?.choices ?? null);
-  /** 消すコメントを薄める時間（app.css の .cm[data-gone] と同じ） */
+  /** 消すコメントを薄める時間（styles/stage.css の .cm[data-gone] と同じ） */
   const FADE_MS = 300;
 
   const rectOf = (el: HTMLElement): Rect => ({
@@ -40,13 +40,11 @@
       }
       // 先に出た順。置き終わっていないもの（これから置く分）と、消すと決めたものは数えない
       const others = [...overlay.querySelectorAll<HTMLElement>(".cm[data-placed]:not([data-gone])")];
-      let at = placeComment(view, size, [...fixed, ...others.map(rectOf)], Math.random);
-      while (!at && others.length > 0) {
-        const oldest = others.shift() as HTMLElement;
+      const { at, dropped } = placeWithRoom(view, size, fixed, others.map(rectOf), Math.random);
+      for (const oldest of others.slice(0, dropped)) {
         oldest.dataset.gone = "";
         oldest.hidden = true;
         app.stage.removeComment(Number(oldest.dataset.id));
-        at = placeComment(view, size, [...fixed, ...others.map(rectOf)], Math.random);
       }
       // 字幕などで埋まっていて 1 つも置けなければ、出さない（重ねて読めなくしない）
       if (!at) {
@@ -64,10 +62,9 @@
   function clearUnder(cap: HTMLElement): void {
     if (!app.stage.caption.on || app.stage.caption.text === "") return;
     requestAnimationFrame(() => {
-      const bottom = cap.offsetTop + cap.offsetHeight;
+      const under = rectOf(cap);
       for (const el of document.querySelectorAll<HTMLElement>(".cm[data-placed]:not([data-gone])")) {
-        const side = el.offsetLeft + el.offsetWidth > cap.offsetLeft && el.offsetLeft < cap.offsetLeft + cap.offsetWidth;
-        if (!side || el.offsetTop >= bottom || el.offsetTop + el.offsetHeight <= cap.offsetTop) continue;
+        if (!meets(rectOf(el), under, 0)) continue;
         el.dataset.gone = "";
         setTimeout(() => app.stage.removeComment(Number(el.dataset.id)), FADE_MS);
       }

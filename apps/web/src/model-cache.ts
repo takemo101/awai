@@ -4,7 +4,7 @@
  */
 
 /** public/sw.js と同じ名前 */
-export const MODEL_CACHE = "awai-model";
+const MODEL_CACHE = "awai-model";
 
 /** これだけの間、何も届かなければ、打ち切る（止まったまま、始められなくならないように） */
 const STALL_MS = 30_000;

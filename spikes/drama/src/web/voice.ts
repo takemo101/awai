@@ -57,7 +57,9 @@ export class Voice {
     assets: VoiceAssets,
     onStatus: (s: string) => void,
   ): Promise<Voice> {
-    const recognizer = createRecognizer(kind, assets);
+    const recognizer = createRecognizer(
+      kind === "vosk" ? { kind, modelUrl: assets.voskModelUrl } : { kind, baseUrl: assets.sherpaBaseUrl },
+    );
     await recognizer.load(onStatus);
     onStatus("静かにしてください（雑音の大きさを測ります）…");
     const noiseFloor = await calibrate(source, 1200);

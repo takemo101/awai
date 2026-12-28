@@ -1,17 +1,12 @@
 /** 試験用の声（`fakemic`）：マイクの代わりに、用意した音声を、声の窓が開くたびに順に流す。 */
-import { clipSource } from "@sound-adv/audio";
+import { clipSource, decodeUrl } from "@sound-adv/audio";
 import type { VoicePort } from "@sound-adv/runtime";
 
 /** 試験用の声は、聞き始めてから、この時間のあとに流す */
 const FAKE_CUE_MS = 1500;
 
 export async function openFake(context: AudioContext, urls: readonly string[]) {
-  const clips = await Promise.all(
-    urls.map(async (url) => {
-      const decoded = await context.decodeAudioData(await (await fetch(url)).arrayBuffer());
-      return decoded.getChannelData(0).slice();
-    }),
-  );
+  const clips = await Promise.all(urls.map(async (url) => (await decodeUrl(context, url)).getChannelData(0).slice()));
   return clipSource(context.sampleRate, clips);
 }
 

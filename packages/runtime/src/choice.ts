@@ -1,8 +1,11 @@
 /** 選択肢の読み上げ、確かめ、声の窓の状態。 */
-import { assign, emit, not, raise } from "xstate";
+import { and, assign, emit, not, raise } from "xstate";
 import { cardOf, log } from "./model";
-import { BLOCKED, OPEN_WINDOW, type SessionSetup, SKIP_CUE } from "./setup";
-import { choicePan, MAX_REREADS, REREAD_LIMIT_MS, REREAD_MS, roleGapMs, SETTLE_MS } from "./timing";
+import { AUTO_REREAD, BLOCKED, OPEN_WINDOW, type SessionSetup, SKIP_CUE } from "./setup";
+import { choicePan, REREAD_LIMIT_MS, REREAD_MS, roleGapMs, SETTLE_MS } from "./timing";
+
+/** 読み上げや確かめの文を飛ばして、声の窓を開く */
+const skipToListening = { target: "#listening", actions: [...SKIP_CUE, ...OPEN_WINDOW] } as const;
 
 export const choiceState = (s: SessionSetup) =>
   s.createStateConfig({
@@ -33,7 +36,7 @@ export const choiceState = (s: SessionSetup) =>
     states: {
       reading: {
         // 場面を飛ばしても、選ぶのは利用者。読み上げだけを飛ばして、声の窓を開く
-        on: { SKIP_SCENE: { target: "#listening", actions: [...SKIP_CUE, ...OPEN_WINDOW] } },
+        on: { SKIP_SCENE: skipToListening },
         id: "reading",
         initial: "option",
         states: {
@@ -50,7 +53,7 @@ export const choiceState = (s: SessionSetup) =>
                 return { role: "選択", clip: choice.clip, pan: choicePan(i, choices.length) };
               },
             },
-            on: { PLAYED: "gap", SKIP: "gap" },
+            on: { DONE: "gap", SKIP: "gap" },
           },
           gap: {
             entry: { type: "activity", params: "idle" },
@@ -70,7 +73,7 @@ export const choiceState = (s: SessionSetup) =>
       /** 確かめの文を読み上げてから、もう一度聞く（飛ばせる） */
       asking: {
         initial: "prompt",
-        on: { SKIP_SCENE: { target: "#listening", actions: [...SKIP_CUE, ...OPEN_WINDOW] } },
+        on: { SKIP_SCENE: skipToListening },
         states: {
           prompt: {
             entry: { type: "activity", params: "speaking" },
@@ -83,7 +86,7 @@ export const choiceState = (s: SessionSetup) =>
                 return { role: "選択", clip };
               },
             },
-            on: { PLAYED: "gap", SKIP: "gap" },
+            on: { DONE: "gap", SKIP: "gap" },
           },
           gap: {
             entry: { type: "activity", params: "idle" },
@@ -114,17 +117,9 @@ export const choiceState = (s: SessionSetup) =>
           [REREAD_MS]: [
             // 話している途中や認識中は、窓を閉じない（答えを捨てない）。受け終わってから読み直す
             { guard: ({ context }) => context.voiceBusy, actions: assign({ rereadDue: true }) },
-            {
-              guard: ({ context }) => context.rereads < MAX_REREADS,
-              target: "reading",
-              actions: [assign(({ context }) => ({ rereads: context.rereads + 1 })), "rereadFrom"],
-            },
+            { guard: "canReread", target: "reading", actions: AUTO_REREAD },
           ],
-          [REREAD_LIMIT_MS]: {
-            guard: ({ context }) => context.rereads < MAX_REREADS,
-            target: "reading",
-            actions: [assign(({ context }) => ({ rereads: context.rereads + 1 })), "rereadFrom"],
-          },
+          [REREAD_LIMIT_MS]: { guard: "canReread", target: "reading", actions: AUTO_REREAD },
         },
         states: {
           settling: { after: { [SETTLE_MS]: "open" } },
@@ -155,9 +150,9 @@ export const choiceState = (s: SessionSetup) =>
               busy: [
                 {
                   // 受け終わって、まだ決まっていなければ、待たせていた読み直しをする
-                  guard: ({ context, event }) => !event.busy && context.rereadDue && context.rereads < MAX_REREADS,
+                  guard: and(["canReread", ({ context, event }) => !event.busy && context.rereadDue]),
                   target: "#reading",
-                  actions: [assign(({ context }) => ({ rereads: context.rereads + 1 })), "rereadFrom"],
+                  actions: AUTO_REREAD,
                 },
                 {
                   actions: assign(({ context, event }) => ({

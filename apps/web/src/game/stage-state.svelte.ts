@@ -3,14 +3,14 @@ import type { Session, SessionEvent, SessionView } from "@sound-adv/runtime";
 import type { Role } from "@sound-adv/story";
 import { hintFor, isPublicVoice, presentation, type TextMode } from "./text";
 
-export interface FloatingComment {
+interface FloatingComment {
   id: number;
   text: string;
   hot: boolean;
   style: string;
 }
 
-export interface StageDeps {
+interface StageDeps {
   note(entry: string): void;
   mode(): TextMode;
   reducedMotion: boolean;

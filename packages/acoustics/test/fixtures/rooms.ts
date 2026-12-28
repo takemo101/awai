@@ -2,49 +2,42 @@ import { makeWall, materials, rect, type World } from "../../src/index";
 
 export interface Room {
   id: string;
-  title: string;
   world: World;
   start: { x: number; y: number; facing: number };
-  truth: { size: "small" | "medium" | "large" | "corridor"; material: string };
 }
 
 const N = Math.PI / 2;
 
 export const rooms: Room[] = [
   {
+    // 小部屋（木）3×4m
     id: "closet",
-    title: "小部屋（木）3×4m",
     world: { walls: rect(0, 0, 3, 4, materials.wood), vertical: { height: 2.5, alpha: [0.15, 0.1, 0.08] } },
     start: { x: 1.5, y: 2, facing: N },
-    truth: { size: "small", material: "wood" },
   },
   {
+    // 石室 6×8m
     id: "chamber",
-    title: "石室 6×8m",
     world: { walls: rect(0, 0, 6, 8, materials.ruinStone), vertical: { height: 4, alpha: [0.04, 0.06, 0.09] } },
     start: { x: 3, y: 4, facing: N },
-    truth: { size: "medium", material: "ruinStone" },
   },
   {
+    // 広間（石）10×14m
     id: "hall",
-    title: "広間（石）10×14m",
     world: { walls: rect(0, 0, 10, 14, materials.ruinStone), vertical: { height: 5, alpha: [0.04, 0.06, 0.09] } },
     start: { x: 5, y: 7, facing: N },
-    truth: { size: "large", material: "ruinStone" },
   },
   {
+    // 大空洞（岩）30×40m
     id: "cavern",
-    title: "大空洞（岩）30×40m",
     world: { walls: rect(0, 0, 30, 40, materials.rock), vertical: { height: 12, alpha: [0.12, 0.25, 0.35] } },
     start: { x: 15, y: 20, facing: N },
-    truth: { size: "large", material: "rock" },
   },
   {
+    // 回廊（石）2×30m
     id: "corridor",
-    title: "回廊 2×30m（石）",
     world: { walls: rect(0, 0, 2, 30, materials.ruinStone), vertical: { height: 3, alpha: [0.04, 0.06, 0.09] } },
     start: { x: 1, y: 15, facing: N },
-    truth: { size: "corridor", material: "ruinStone" },
   },
 ];
 
@@ -63,10 +56,8 @@ export function hallWithCorridor(): Room {
   ];
   return {
     id: "hallCorridor",
-    title: "広間+通路（開口は北）",
     world: { walls, vertical: { height: 5, alpha: [0.04, 0.06, 0.09] } },
     start: { x: 5, y: 7, facing: N },
-    truth: { size: "large", material: "ruinStone" },
   };
 }
 
@@ -81,9 +72,7 @@ export function pillarHall(): Room {
   }
   return {
     id: "pillarHall",
-    title: "柱の広間 16×20m",
     world: { walls, vertical: { height: 5, alpha: [0.04, 0.06, 0.09] } },
     start: { x: 1.5, y: 2, facing: N },
-    truth: { size: "large", material: "ruinStone" },
   };
 }

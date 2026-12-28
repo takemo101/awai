@@ -1,3 +1,4 @@
+import { playTone } from "./earcons";
 import type { Samples } from "./samples";
 import { dbToGain } from "./volume";
 
@@ -104,16 +105,9 @@ export function createVoices<Bus extends string>(
       onSpeaking(true);
       let at = ctx.currentTime;
       if (route.notice) {
-        const osc = ctx.createOscillator();
-        osc.frequency.value = BLIP.freq;
-        const envelope = ctx.createGain();
-        envelope.gain.setValueAtTime(0, at);
-        envelope.gain.linearRampToValueAtTime(BLIP.peak, at + 0.008);
-        envelope.gain.exponentialRampToValueAtTime(0.0005, at + BLIP.seconds);
-        osc.connect(envelope).connect(panner);
-        osc.start(at);
-        osc.stop(at + BLIP.seconds);
-        at += BLIP.lead;
+        const { freq, peak, seconds, lead } = BLIP;
+        playTone(ctx, panner, at, { freq, peak, attack: 0.008, decay: seconds, stop: seconds });
+        at += lead;
       }
       src.start(at);
       return promise;

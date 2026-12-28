@@ -12,11 +12,11 @@ import {
   messageOf,
   type SessionEvent,
 } from "./model";
-import type { AudioPort, VoicePort } from "./ports";
-import { roleGapMs } from "./timing";
+import type { AudioPort, TickKind, VoicePort } from "./ports";
+import { MAX_REREADS, roleGapMs } from "./timing";
 
 /**
- * 鳴り終わりを PLAYED、失敗を FAILED にして返す。状態を出たあとは何も送らず、音を止める。
+ * `run` の終わりを DONE、失敗を FAILED にして返す。状態を出たあとは何も送らず、音を止める。
  * `run` は async の中で呼ぶ（`play` は、読み込んでいない id を同期で throw する）。
  */
 const untilDone = (sendBack: (e: MachineEvent) => void, run: () => Promise<void>, stop: () => void) => {
@@ -24,7 +24,7 @@ const untilDone = (sendBack: (e: MachineEvent) => void, run: () => Promise<void>
   void (async () => {
     try {
       await run();
-      if (live) sendBack({ type: "PLAYED" });
+      if (live) sendBack({ type: "DONE" });
     } catch (e) {
       if (live) sendBack({ type: "FAILED", message: messageOf(e) });
     }
@@ -62,21 +62,14 @@ export function createSessionSetup(audio: AudioPort, voice: VoicePort | null, pr
       prepare: fromCallback<MachineEvent, { card: string }>(({ sendBack, input }) => {
         const wait = prepare?.(input.card) ?? null;
         if (wait === null) {
-          sendBack({ type: "PLAYED" });
+          sendBack({ type: "DONE" });
           return;
         }
-        let live = true;
-        wait.then(
-          () => {
-            if (live) sendBack({ type: "PLAYED" });
-          },
-          (e: unknown) => {
-            if (live) sendBack({ type: "FAILED", message: messageOf(e) });
-          },
+        return untilDone(
+          sendBack,
+          () => wait,
+          () => {}, // 読み込みは止めない（結果を受け取らないだけ）
         );
-        return () => {
-          live = false;
-        };
       }),
       play: fromCallback<MachineEvent, { role: Role; clip: string; pan?: number }>(({ sendBack, input }) =>
         untilDone(
@@ -112,6 +105,8 @@ export function createSessionSetup(audio: AudioPort, voice: VoicePort | null, pr
       repeatPending: ({ context }) => context.repeatPending,
       speaking: ({ context }) => context.activity === "speaking",
       listening: ({ context }) => context.activity === "listening",
+      /** 自分からの読み直しは、回数に上限がある */
+      canReread: ({ context }) => context.rereads < MAX_REREADS,
     },
     actions: {
       activity: assign((_, activity: MachineContext["activity"]) => ({ activity })),
@@ -135,9 +130,11 @@ export function createSessionSetup(audio: AudioPort, voice: VoicePort | null, pr
       logPicked: emit(({ context }) => log(`picked:${context.choice}`)),
       logHeard: emit(({ context }) => log(`heard:${context.heard}`)),
       rereadFrom: assign({ reading: 0, confirming: null, heard: null, voiceError: null }),
+      /** 自分からの読み直しだけを数える（利用者の「もう一度」は数えない） */
+      countReread: assign(({ context }) => ({ rereads: context.rereads + 1 })),
       chime: () => audio.chime(),
       clearHeard: assign({ reading: null, heard: null }),
-      tick: (_, kind: "heard" | "rejected" | "skip" | "blocked") => audio.tick(kind),
+      tick: (_, kind: TickKind) => audio.tick(kind),
       skipped: emit({ type: "sceneSkipped" }),
       blocked: emit({ type: "skipBlocked" }),
       logListening: emit(log("listening")),
@@ -194,6 +191,8 @@ export type SessionSetup = ReturnType<typeof createSessionSetup>;
 
 /** 声の窓を開くときの合図 */
 export const OPEN_WINDOW = ["chime", "clearHeard", "logListening"] as const;
+/** 答えがないので、自分から選択肢を読み直す */
+export const AUTO_REREAD = ["countReread", "rereadFrom"] as const;
 /** 飛ばしたことを、音と画面で分かるようにする */
 export const SKIP_CUE = [{ type: "tick", params: "skip" }, "skipped"] as const;
 export const BLOCKED = [{ type: "tick", params: "blocked" }, "blocked"] as const;

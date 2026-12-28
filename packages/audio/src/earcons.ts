@@ -4,38 +4,49 @@
 const SKIP_SECONDS = 0.4;
 const SKIP_PEAK = 0.35;
 
+/** 声が聞こえた／聞き取れなかった／場面を飛ばした／飛ばせない、の合図 */
+export type TickKind = "heard" | "rejected" | "skip" | "blocked";
+
+/** 立ち上がって指数で消える、短い合図の音を、`at` に鳴らして `to` へ流す。`wave` を省くと正弦波。 */
+export function playTone(
+  ctx: AudioContext,
+  to: AudioNode,
+  at: number,
+  {
+    freq,
+    peak,
+    attack,
+    decay,
+    stop,
+    wave,
+  }: { freq: number; peak: number; attack: number; decay: number; stop: number; wave?: OscillatorType },
+): void {
+  const osc = ctx.createOscillator();
+  if (wave) osc.type = wave;
+  const g = ctx.createGain();
+  osc.frequency.value = freq;
+  g.gain.setValueAtTime(0, at);
+  g.gain.linearRampToValueAtTime(peak, at + attack);
+  g.gain.exponentialRampToValueAtTime(0.0005, at + decay);
+  osc.connect(g).connect(to);
+  osc.start(at);
+  osc.stop(at + stop);
+}
+
 export function createEarcons(
   ctx: AudioContext,
   to: AudioNode,
 ): {
   chime(): void;
-  tick(kind: "heard" | "rejected" | "skip" | "blocked"): void;
+  tick(kind: TickKind): void;
   sideTone(side: -1 | 1, delaySec?: number): void;
 } {
-  /** 立ち上がって指数で消える、短い合図の音 */
   const tone = (
     freq: number,
     at: number,
-    {
-      peak,
-      attack,
-      decay,
-      stop,
-      wave = "sine",
-    }: { peak: number; attack: number; decay: number; stop: number; wave?: OscillatorType },
+    envelope: { peak: number; attack: number; decay: number; stop: number; wave?: OscillatorType },
     out: AudioNode = to,
-  ) => {
-    const osc = ctx.createOscillator();
-    osc.type = wave;
-    const g = ctx.createGain();
-    osc.frequency.value = freq;
-    g.gain.setValueAtTime(0, at);
-    g.gain.linearRampToValueAtTime(peak, at + attack);
-    g.gain.exponentialRampToValueAtTime(0.0005, at + decay);
-    osc.connect(g).connect(out);
-    osc.start(at);
-    osc.stop(at + stop);
-  };
+  ) => playTone(ctx, out, at, { freq, wave: "sine", ...envelope });
 
   // 早送りの音：雑音を、低い方から高い方へ、こすり上げる
   const whirr = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * SKIP_SECONDS), ctx.sampleRate);

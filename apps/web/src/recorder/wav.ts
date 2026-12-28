@@ -1,13 +1,13 @@
 /** 自分の声の収録：前後の無音を切り、音量をそろえ、16bit の WAV にする。収録は、端末の中だけ（保存先は、開発サーバーの apps/web/rec-data/）。 */
 
-export interface TrimOptions {
+interface TrimOptions {
   /** この大きさ（ピーク比ではなく絶対値。-1..1）を超えたところから「声」とみなす */
   threshold: number;
   /** 声の前後に残す余白（ms） */
   padMs: number;
 }
 
-export const defaultTrim: TrimOptions = { threshold: 0.02, padMs: 120 };
+const defaultTrim: TrimOptions = { threshold: 0.02, padMs: 120 };
 
 /** 前後の無音を切る。全体が無音なら、空（呼び出し側が、収録のやり直しを促す）。 */
 export function trimSilence(samples: Float32Array, sampleRate: number, o: TrimOptions = defaultTrim): Float32Array {

@@ -1,4 +1,5 @@
-import { type CommandSet, matchOption, type Option, sceneOptions } from "../../../packages/recognition/src/index";
+import { matchOption, type Option } from "../../../packages/recognition/src/index";
+import { type CommandSet, sceneOptions } from "../../../packages/recognition/test/fixtures/commands";
 import { OTHER } from "../data/scenes";
 import type { CaseResult } from "./web/run";
 

@@ -5,7 +5,7 @@
  * 条件のない見出しで、節の条件は解ける。表・見出しの外の文は読まない。
  */
 
-export const ROLES = ["N", "I", "ほし", "C", "DM", "同僚", "事務所", "上司", "選択"] as const;
+const ROLES = ["N", "I", "ほし", "C", "DM", "同僚", "事務所", "上司", "選択"] as const;
 export type Role = (typeof ROLES)[number];
 
 /** 台本に書ける役。「選択」は、選択肢の読み上げに使う内部の役で、台本には書けない。 */
@@ -21,7 +21,7 @@ export interface ScriptLine {
   when: readonly string[];
 }
 
-/** 音の指定・沈黙・息。音は鳴らさず、間だけを置く。 */
+/** 音の指定・沈黙・息。sounds.json で音を結んだ行は鳴らし、ほかは間だけを置く。 */
 export interface ScriptSfx {
   kind: "sfx";
   text: string;

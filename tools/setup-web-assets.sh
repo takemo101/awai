@@ -7,8 +7,6 @@ MODEL=vosk-model-small-ja-0.22
 SOURCE="spikes/recognition/web/public/models/$MODEL.tar.gz"
 [ -e "$SOURCE" ] || { echo "スパイク A の Vosk モデルがありません：$SOURCE（spikes/recognition の手順で取得してください）" >&2; exit 1; }
 mkdir -p apps/web/public/models
-# 前の版で置いたものは、公開物に入らないように消す
-rm -rf "apps/web/public/models/$MODEL.tar.gz" apps/web/public/models/chibi-tts apps/web/public/models/chibi-yomi
 tools/slim-vosk.sh "$SOURCE" "apps/web/public/models/$MODEL-grammar.tar.gz"
 ls -l apps/web/public/models
 bun tools/gen-guide.ts

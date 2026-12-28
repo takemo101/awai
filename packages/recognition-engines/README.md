@@ -5,10 +5,8 @@
 ```ts
 import { createRecognizer, UtteranceDetector, resampleTo16k } from "@sound-adv/recognition-engines";
 
-const recognizer = createRecognizer("vosk", {
-  voskModelUrl: "/models/vosk-model-small-ja-0.22.tar.gz",
-  sherpaBaseUrl: "/sherpa/",
-});
+const recognizer = createRecognizer({ kind: "vosk", modelUrl: "/models/vosk-model-small-ja-0.22-grammar.tar.gz" });
+// sherpa-onnx に切り替えるときは { kind: "sherpa", baseUrl: "/sherpa/" }
 await recognizer.load(console.log);
 const { choice } = await recognizer.recognize(pcm16k, options); // options 以外は選ばない。迷えば null（棄却）
 ```
@@ -37,7 +35,7 @@ curl -LO https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-o
 | sherpa-onnx（wasm）                      | Apache-2.0（配布元の表記）                                                                      | 同上。再確認していない                                             |
 | SenseVoice small のモデル                | FunASR のモデルライセンス（出典・モデル名の明記が条件。[references](../../docs/references.md)） | 検索の要約。**原文は、未確認**。製品に同梱する前に、原文で確かめる |
 
-製品に同梱するときの表示（ライセンスの文面・出典）は、公開の準備（M3）で整える。
+製品に同梱するときの表示（ライセンスの文面・出典）は、`apps/web/public/licenses.txt`。ゲームに配るのは Vosk だけで、モデルは使わない部分を外して置く（約 33MB。`tools/slim-vosk.sh`）。
 
 ## ブラウザでの適合確認（`harness/`）
 

@@ -1,4 +1,10 @@
-import type { AmbienceLayer, Choice, MusicChange, Role, SoundCue } from "@sound-adv/story";
+import type { AmbienceLayer, Choice, MusicChange, Role, SoundCue, Story } from "@sound-adv/story";
+
+/** 進行が物語に頼むこと。 */
+export type StoryPort = Pick<Story, "start" | "card" | "before" | "after" | "next">;
+
+/** 操作や認識の結果を知らせる短い音の種類。 */
+export type TickKind = "heard" | "rejected" | "skip" | "blocked";
 
 /**
  * 進行が音に頼むこと。`audio` の Mixer<Role> が、そのまま満たす。
@@ -19,7 +25,7 @@ export interface AudioPort {
   /** 効果音を鳴らし、鳴り終わるか、`signal` で止まるまで待つ。 */
   readonly cue: (sounds: readonly SoundCue[], signal?: AbortSignal) => Promise<void>;
   readonly chime: () => void;
-  readonly tick: (kind: "heard" | "rejected" | "skip" | "blocked") => void;
+  readonly tick: (kind: TickKind) => void;
 }
 
 export type VoiceEvent =
@@ -33,7 +39,11 @@ export type VoiceEvent =
   | { type: "reject"; text: string }
   | { type: "error"; message: string };
 
-/** 声の窓。開いている間の発声を、選択肢に照合して返す。戻り値で閉じる（閉じたあとは、何も返さない）。 */
+/**
+ * 声の窓。開いている間の発声を、選択肢に照合して返す。戻り値で閉じる（閉じたあとは、何も返さない）。
+ * 進行は、同じ選択の場面で窓を開き直す（読み直し・再開）とき、`choices` に同じ配列を渡す。
+ * 実装は、配列の同一性で、選択の場面を見分けてよい。
+ */
 export interface VoicePort {
   readonly listen: (choices: readonly Choice[], on: (e: VoiceEvent) => void) => () => void;
 }

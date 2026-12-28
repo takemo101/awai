@@ -1,16 +1,25 @@
 import type { Mixer } from "@sound-adv/audio";
-import type { Role, Story } from "@sound-adv/story";
+import type { CardView, Role } from "@sound-adv/story";
 import { describe, expect, it } from "vitest";
 import { createCardLoader } from "../src/assets";
 
 /** a → b → c の 3 枚。カードごとに、声が 1 本（名前は clip-<カード>） */
 const next: Record<string, string | null> = { a: "b", b: "c", c: null };
-// as：読み込みに使う部分だけの偽物
+const card = (id: string): CardView => ({
+  id,
+  title: id,
+  scene: 0,
+  tone: null,
+  music: null,
+  ambience: [],
+  enter: [],
+  choices: [],
+});
 const story = {
-  card: () => ({ choices: [] }),
+  card,
   next: (id: string) => next[id] ?? null,
   assets: (id: string) => ({ clips: [`clip-${id}`], sounds: [], music: [] }),
-} as unknown as Story;
+};
 
 /** 読み込んだものを覚える偽物。`fail` の id は失敗する */
 function fakeMixer(fail = new Set<string>()) {

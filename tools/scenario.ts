@@ -8,6 +8,10 @@ export const root = fileURLToPath(new URL("../", import.meta.url));
 const scenario = join(root, "scenarios/streamer");
 export const readJson = (file: string): unknown => JSON.parse(readFileSync(join(scenario, file), "utf8"));
 
+/** JSON の値が、配列でないオブジェクトか */
+export const isObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
 export const loadScenario = (): Story =>
   loadStory({
     flow: readJson("flow.json"),

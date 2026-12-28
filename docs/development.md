@@ -128,7 +128,7 @@
 ### 認識エンジンを足す・変える
 
 1. `packages/recognition-engines/src/` に、`CommandRecognizer` を実装する（自由文を書き起こすエンジンは、`Transcriber` を作り、`fromTranscriber` で包む）。**契約**：入力は 16kHz mono・`options` 以外を選ばない・迷ったら棄却（[F7](features/voice.md#f7-認識エンジンを差し替えられる)）。
-2. `createRecognizer`（`packages/recognition-engines/src/index.ts`）に足す。呼び出し側は変えない。
+2. `createRecognizer`（`packages/recognition-engines/src/index.ts`）に足し、`kind` ごとの設定（`RecognizerConfig`）を足す。呼び出し側は、設定を渡して選ぶ。
 3. 共通の適合確認（`packages/recognition` の `runConformance`。同じクリップ・同じ判定。ブラウザで流す入口は `packages/recognition-engines/harness/`：上の表）を通し、結果を [検証記録](verification.md) に足す。契約違反が 0 であること。
 4. 採用・不採用の理由を、[ADR-0001](decisions/0001-command-recognizer.md)（または新しい ADR）に残す。モデル・ライブラリは、**固定して同梱**し、ライセンスを添える。
 
@@ -241,4 +241,4 @@ scenarios/<name>/
 
 ## リリース
 
-配信の場所・形（PWA・静的ホスティング）・タグ・版は、未決（SPEC §7 #16）。公開・リリースは、利用者の依頼があるときだけ。
+配信は GitHub Pages（[ADR-0029](decisions/0029-pages-from-local-build.md)）・PWA（[ADR-0030](decisions/0030-pwa-with-a-small-service-worker.md)）。タグ・版は、未決。公開・リリースは、利用者の依頼があるときだけ。

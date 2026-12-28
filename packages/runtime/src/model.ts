@@ -1,6 +1,6 @@
 /** 進行の機械が持つ値と、受ける・出す出来事。 */
-import type { CardView, Cue, Role, SoundCue, Story } from "@sound-adv/story";
-import type { VoiceEvent } from "./ports";
+import type { CardView, Cue, Role, SoundCue } from "@sound-adv/story";
+import type { StoryPort, VoiceEvent } from "./ports";
 
 export type ChoiceBy = "key" | "voice";
 
@@ -12,7 +12,7 @@ export type MachineEvent =
   | { type: "SKIP_SCENE" }
   | { type: "PAUSE" }
   | { type: "RESUME" }
-  | { type: "PLAYED" }
+  | { type: "DONE" }
   | { type: "FAILED"; message: string }
   /** 声の窓の出来事は、包まず、そのまま受ける */
   | VoiceEvent;
@@ -56,7 +56,7 @@ export interface MachineContext {
   error: string | null;
 }
 
-export const initialContext = (story: Story): MachineContext => ({
+export const initialContext = (story: StoryPort): MachineContext => ({
   cardId: story.start,
   card: null,
   history: new Set(),

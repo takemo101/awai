@@ -1,0 +1,225 @@
+.panel {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  overflow-y: auto;
+  overflow-x: clip;
+  z-index: 5;
+  background: radial-gradient(ellipse 90% 70% at 50% 46%, rgba(5, 5, 10, 0.75), rgba(5, 5, 10, 0.93) 75%);
+  padding: calc(env(safe-area-inset-top) + 20px) max(24px, env(safe-area-inset-right))
+    calc(env(safe-area-inset-bottom) + 20px) max(24px, env(safe-area-inset-left));
+}
+/* 操作のある画面では、後ろの球を控えめにする */
+.panel:has([data-step]:not([data-step="title"]):not([hidden])) {
+  background: rgba(5, 5, 10, 0.88);
+}
+/* 低い画面でも、上が切れずにスクロールできる中央寄せ */
+.box {
+  width: 100%;
+  max-width: 30rem;
+  margin: auto;
+  text-align: center;
+  overflow-wrap: anywhere;
+  text-shadow: var(--halo);
+}
+.care {
+  font-size: 13px;
+  color: var(--mut);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  padding: 12px 0;
+  margin: 20px 0 24px;
+  text-align: left;
+}
+.step {
+  animation: appear 0.6s var(--ease);
+}
+.steps {
+  display: flex;
+  justify-content: center;
+  gap: 28px;
+  list-style: none;
+  padding: 0;
+  margin: 0 0 24px;
+  font-family: var(--display);
+  font-size: 13px;
+  letter-spacing: 0.2em;
+  color: var(--mut);
+}
+.steps li {
+  padding-bottom: 4px;
+  border-bottom: 1px solid transparent;
+}
+.steps li[aria-current] {
+  color: var(--acc-fg);
+  border-color: var(--acc);
+}
+.meter {
+  height: 2px;
+  width: min(18rem, 70vw);
+  margin: 20px auto;
+  background: var(--line);
+}
+.meter::after {
+  content: "";
+  display: block;
+  height: 100%;
+  background: var(--acc);
+  transform-origin: 50% 50%;
+  transform: scaleX(var(--level, 0));
+  transition: transform 0.08s linear;
+}
+/* 読み込みの棒は、左から伸びる */
+.meter.load {
+  height: 4px;
+}
+.meter.load::after {
+  transform-origin: left;
+}
+.meter.waiting {
+  overflow: hidden;
+}
+.meter.waiting::after {
+  width: 40%;
+  transform: none;
+  animation: slide 1.2s ease-in-out infinite;
+}
+@keyframes slide {
+  from {
+    translate: -100% 0;
+  }
+  to {
+    translate: 250% 0;
+  }
+}
+.meter.heard {
+  background: var(--line-2);
+}
+.choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 20px 0;
+  border: 0;
+  padding: 0;
+}
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 8px;
+  cursor: pointer;
+  background: rgba(16, 14, 18, 0.6);
+  transition:
+    border-color 0.2s var(--ease),
+    background-color 0.2s var(--ease);
+}
+.card:hover {
+  border-color: var(--line-2);
+}
+.card:has(input:checked) {
+  border-color: var(--acc);
+  background: rgba(70, 52, 24, 0.4);
+}
+.card:has(input:focus-visible) {
+  outline: 2px solid var(--acc);
+  outline-offset: 3px;
+}
+.card b {
+  font-family: var(--display);
+  font-size: 16px;
+}
+.card small {
+  color: var(--mut);
+  font-size: 11px;
+  line-height: 1.6;
+  text-wrap: balance;
+}
+/* 見本：球と、文字の出方 */
+.mini {
+  position: relative;
+  width: 100%;
+  height: 56px;
+}
+.mini::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 24px;
+  height: 24px;
+  margin: -13px 0 0 -13px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 30%, #ffe3a0, #ff7a2f 45%, #2f7d5a 95%);
+  box-shadow: 0 0 12px rgba(232, 184, 112, 0.5);
+}
+.mini i {
+  position: absolute;
+  font-style: normal;
+  font-size: 9px;
+  color: var(--fg-2);
+  white-space: nowrap;
+}
+.mini .a {
+  left: 2px;
+  top: 2px;
+}
+.mini .b {
+  right: 2px;
+  bottom: 2px;
+  filter: blur(1px);
+  opacity: 0.7;
+}
+.mini .c {
+  left: 0;
+  right: 0;
+  top: 0;
+  text-align: center;
+}
+#status {
+  color: var(--mut);
+  font-size: 13px;
+  min-height: 3.2em;
+}
+#status.bad {
+  color: var(--bad);
+}
+#ear-result,
+#mic-status {
+  color: var(--fg-2);
+  font-size: 15px;
+  min-height: 3.2em;
+}
+@media (prefers-reduced-motion: reduce) {
+  .step,
+  .meter.waiting::after {
+    animation: none;
+  }
+}
+@media (max-width: 360px) {
+  .choices {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .card {
+    display: grid;
+    grid-template-columns: 72px minmax(0, 1fr);
+    column-gap: 8px;
+    row-gap: 0;
+    text-align: left;
+    align-items: center;
+  }
+  .card .mini {
+    grid-row: span 2;
+    height: 48px;
+  }
+  .mini i {
+    display: none;
+  }
+  .steps {
+    gap: 20px;
+  }
+}

@@ -38,10 +38,10 @@ describe("台本", () => {
   });
 
   test("演出の指示を取り出す。ナレーターは「」がなくても台詞", () => {
-    const begin = lines(all(story, "begin"));
+    const begin = story.clips().filter((c) => c.card === "begin");
     expect(begin[0]).toMatchObject({ role: "N", dir: "" });
     expect(begin[0]?.text.startsWith("昼の二時")).toBe(true);
-    const shy = begin.find((l) => l.role === "ほし" && l.dir.includes("ふるえる"));
+    const shy = begin.find((c) => c.role === "ほし" && c.dir.includes("ふるえる"));
     expect(shy?.text).toContain("はじめまして");
   });
 
@@ -166,6 +166,7 @@ describe("選択による分かれ方", () => {
     };
     walk(story.start, new Set(), []);
     expect([...endings].sort()).toEqual(["end-consumed", "end-mask", "end-room", "end-voice"]);
+    expect(story.cards.filter((id) => story.isEnding(id)).sort()).toEqual([...endings].sort());
     expect(visited).toEqual(new Set(story.cards));
     expect(
       story

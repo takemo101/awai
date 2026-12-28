@@ -1,8 +1,8 @@
-import type { CardView, Story } from "@sound-adv/story";
+import type { CardView } from "@sound-adv/story";
 import { createActor, type SnapshotFrom } from "xstate";
 import { createSessionMachine } from "./machine";
 import { type MachineContext, messageOf, type SessionEvent } from "./model";
-import type { AudioPort, VoicePort } from "./ports";
+import type { AudioPort, StoryPort, VoicePort } from "./ports";
 import { type Prepare, silence } from "./setup";
 
 /** 画面が描く状態。画面は購読して表示し、書き換えない。 */
@@ -35,7 +35,7 @@ export interface SessionView {
 }
 
 export interface Session {
-  /** 始める。from はカード、history はそれまでの選択の鍵（`choiceKey`。確認用）。 */
+  /** 始める。from はカード、history はそれまでの選択の鍵（`choiceKey`。続きから始めるのに使う）。 */
   start(from?: string, history?: Iterable<string>): void;
   choose(index: number): void;
   repeat(): void;
@@ -50,7 +50,7 @@ export interface Session {
 }
 
 interface SessionDeps {
-  story: Story;
+  story: StoryPort;
   audio: AudioPort;
   voice: VoicePort | null;
   /** カードに入る前に、その音をそろえる。先に読み込まないなら省く */

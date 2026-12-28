@@ -5,7 +5,7 @@
 
   let { app }: { app: Controller } = $props();
 
-  const setup = $derived(app.setup);
+  const setup = $derived(app.setup.state);
   const active = $derived(app.screen === "setup" && setup.step === "ear");
   const message = $derived.by(() => {
     if (setup.earAsking !== null) return "最初の音は、どちらから聞こえましたか。";
@@ -23,8 +23,8 @@
   function onkeydown(e: KeyboardEvent): void {
     // 音量のつまみと、開いた設定の中の矢印キーは、そのまま
     if (!active || e.target instanceof HTMLInputElement || (e.target instanceof Element && e.target.closest("dialog"))) return;
-    if (e.key === "ArrowLeft") app.answerEar(-1);
-    if (e.key === "ArrowRight") app.answerEar(1);
+    if (e.key === "ArrowLeft") app.setup.answerEar(-1);
+    if (e.key === "ArrowRight") app.setup.answerEar(1);
   }
 </script>
 
@@ -35,10 +35,10 @@
   <p class="care">この物語には、職場でのハラスメント、ネット上の誹謗中傷、生活への不安を扱う場面があります。つらくなったら、無理をせず、閉じてください。</p>
   <p class="meta"><span>1 周 約 10〜17 分</span><span>ヘッドホン必須</span><span>声で選ぶ</span></p>
   <p>声の遠さと向きで、物語が進みます。音を鳴らして、左右を確かめます。</p>
-  <div class="row"><button type="button" id="ear-play" onclick={() => app.playEarTones()}>音を鳴らす</button></div>
+  <div class="row"><button type="button" id="ear-play" onclick={() => app.setup.playEarTones()}>音を鳴らす</button></div>
   <div class="row">
     {#each sides as [name, side, label] (name)}
-      <button type="button" class="side" data-side={name} disabled={setup.earAsking === null} onclick={() => app.answerEar(side)}>{label}</button>
+      <button type="button" class="side" data-side={name} disabled={setup.earAsking === null} onclick={() => app.setup.answerEar(side)}>{label}</button>
     {/each}
   </div>
   <p id="ear-result" role="status">{message}</p>

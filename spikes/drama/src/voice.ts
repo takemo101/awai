@@ -22,7 +22,6 @@ const FORMS: Record<string, Forms> = {
 
 const AGAIN: Option = {
   id: AGAIN_ID,
-  label: "もう一度",
   spoken: "もう一度",
   vosk: ["もう一度"],
   aliases: ["もういちど", "もう一回", "もういっかい"],
@@ -35,7 +34,7 @@ export function voiceOptions(labels: readonly string[]): Option[] {
   const options = labels.map((label, i): Option => {
     const forms = FORMS[label];
     if (!forms) throw new Error(`声の語彙がない選択肢：「${label}」（src/voice.ts の FORMS に足す）`);
-    return { id: choiceId(i), label, spoken: label, ...forms };
+    return { id: choiceId(i), spoken: label, ...forms };
   });
   return [...options, AGAIN];
 }

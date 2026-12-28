@@ -15,13 +15,13 @@ const PREROLL_MS = 300;
 const MIN_VOICED_MS = 120;
 /** 開始と見なすために、しきい値を超え続ける長さ（ms） */
 const ONSET_MS = 40;
+/** 1 発話の最大の長さ（ms）。超えたら、そこで区切る */
+const MAX_UTTERANCE_MS = 4000;
 
 export interface UtteranceConfig {
   sampleRate: number;
   /** 無音のときの RMS（ノイズフロア）。しきい値は、この 4 倍（下限つき） */
   noiseFloor: number;
-  /** 1 発話の最大の長さ（ms）。超えたら、そこで区切る */
-  maxUtteranceMs?: number;
 }
 
 export type UtteranceEvent =
@@ -41,7 +41,6 @@ const ms = (frame: Float32Array, sampleRate: number): number => (frame.length / 
 export class UtteranceDetector {
   readonly threshold: number;
   private readonly sampleRate: number;
-  private readonly maxUtteranceMs: number;
   private ring: Float32Array[] = [];
   private ringMs = 0;
   private utter: Float32Array[] = [];
@@ -54,7 +53,6 @@ export class UtteranceDetector {
   constructor(config: UtteranceConfig) {
     this.threshold = Math.max(MIN_THRESHOLD, config.noiseFloor * 4);
     this.sampleRate = config.sampleRate;
-    this.maxUtteranceMs = config.maxUtteranceMs ?? 4000;
   }
 
   /** 発声の途中を捨てて、待ちに戻す。 */
@@ -107,7 +105,7 @@ export class UtteranceDetector {
     } else {
       this.quietMs += dur;
     }
-    if (this.quietMs < HANG_MS && this.utterMs < this.maxUtteranceMs) return null;
+    if (this.quietMs < HANG_MS && this.utterMs < MAX_UTTERANCE_MS) return null;
     const enough = this.voicedMs >= MIN_VOICED_MS;
     const total = this.utter.reduce((n, f) => n + f.length, 0);
     const pcm = new Float32Array(total);
