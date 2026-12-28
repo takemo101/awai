@@ -27,7 +27,7 @@
 
 ## 音と時間
 
-- **`AudioContext` は、1 つ**。開始の操作（クリック・キー）のあとに作る・再開する。資源（`MediaStream`・ノード）は、**作る側が、閉じる**（持ち主は [構成説明の状態の所有](architecture.md#状態の所有)）。画面の部品の副作用（`$effect`・`onMount`）で、資源を作らない。
+- **`AudioContext` は、1 つ**。ページの読み込みで作ってよい。音を出すのは、開始の操作（クリック・キー）で `resume` してから。資源（`MediaStream`・ノード）は、**作る側が、閉じる**（持ち主は [構成説明の状態の所有](architecture.md#状態の所有)）。画面の部品の副作用（`$effect`・`onMount`）で、資源を作らない。
 - 時刻は、**`AudioContext` の時間**で予約する。`setTimeout` で、音のタイミングを決めない（遅延が揺れる）。台詞の間は、まだ `runtime` の時計で数えている（[負債](architecture.md#既知の構造上の負債リスク)）。
 - 音量の変化は、**ランプ**（`setTargetAtTime`・`linearRampToValueAtTime`）。ゼロから突然の値にして、クリックノイズを出さない。出力にリミッターを置く。
 - `AudioWorklet` の `process()` の中では、**確保・ログ・例外を出さない**。メッセージは、まとめて送る。
