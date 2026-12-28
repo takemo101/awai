@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Controller } from "../controller.svelte";
+  import { SESSION_FAILURE_TEXT } from "../error-message";
 
   let { app }: { app: Controller } = $props();
 </script>
@@ -9,7 +10,7 @@
     {#if app.screen === "failed"}
       <p class="star" aria-hidden="true">✦</p>
       <h2 class="bad">物語を、続けられませんでした</h2>
-      <p class="meta">{app.failure}</p>
+      <p class="meta">{SESSION_FAILURE_TEXT}</p>
       <div class="row"><button type="button" class="primary" onclick={() => location.reload()}>最初から</button></div>
     {:else}
       <div class="cover">

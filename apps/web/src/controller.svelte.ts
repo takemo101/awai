@@ -3,6 +3,7 @@ import { createMixer, DEFAULT_VOLUME, type Mixer } from "@sound-adv/audio";
 import { createSession, type Session, type SessionView, type VoicePort } from "@sound-adv/runtime";
 import type { Role, Story } from "@sound-adv/story";
 import { type CardLoader, createCardLoader } from "./assets";
+import { loadFailureText } from "./error-message";
 import { keyAction } from "./game/keys";
 import { createStage } from "./game/stage-state.svelte";
 import { listeningHintFor, nextMode, type TextMode } from "./game/text";
@@ -41,12 +42,6 @@ async function keepAwake(): Promise<void> {
     // 省電力の設定などで断られたら、端末の画面の設定のまま遊ぶ
   }
 }
-
-/** 読み込みの失敗の伝え方。音はすべて Ogg Opus なので、読めないブラウザには、直し方の分かる言葉で伝える */
-const loadFailure = (e: unknown): string =>
-  new Audio().canPlayType('audio/ogg; codecs="opus"') === ""
-    ? "このブラウザでは、音を再生できません。iPhone は iOS 18.4 以降、ほかは新しい版の Chrome などで開いてください。"
-    : String(e);
 
 /** 場面の音を待つ間の表示は、これより長くかかるときだけ出す（一瞬の表示で、画面をちらつかせない） */
 const LOADING_SHOW_MS = 400;
@@ -95,7 +90,10 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
     finished(view: SessionView) {
       // 結末まで聞いたら、次は最初から。失敗では残して、続きから入り直せるようにする
       if (view.phase === "ended" && params.from === null) save.clearProgress();
-      if (view.phase === "failed") note(`error:${view.error ?? ""}`);
+      if (view.phase === "failed") {
+        note(`error:${view.error ?? ""}`);
+        console.error(view.error);
+      }
       // 結末の場面で閉じているが、失敗で終わったときは、ここで閉じる
       engine?.voice.close();
     },
@@ -195,12 +193,9 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
     get screen() {
       return screen;
     },
-    get failure() {
-      return stage.view?.error ?? "";
-    },
     get status() {
       if (!guideError || status.error) return status;
-      return { text: `${status.text}・案内の読み上げは使えません（${guideError}）`, error: true };
+      return { text: `${status.text}・案内の読み上げは使えません`, error: true };
     },
     get ready() {
       return ready;
@@ -245,8 +240,9 @@ export function createController({ params, note, reducedMotion }: ControllerDeps
       try {
         await load();
       } catch (e) {
-        status = { text: loadFailure(e), error: true };
+        status = { text: loadFailureText(new Audio().canPlayType('audio/ogg; codecs="opus"') !== ""), error: true };
         note(`error:${String(e)}`);
+        console.error(e);
       }
     },
 
