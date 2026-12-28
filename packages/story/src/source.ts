@@ -32,7 +32,7 @@ export interface Music extends AmbienceLayer {
 }
 
 const MUSIC_STOPS = ["fade", "cut", "tape"] as const;
-export type MusicStop = (typeof MUSIC_STOPS)[number];
+type MusicStop = (typeof MUSIC_STOPS)[number];
 const isOneOf = <T extends string>(values: readonly T[], s: string): s is T =>
   (values as readonly string[]).includes(s); // includes の引数を string に広げるだけ
 
@@ -147,16 +147,20 @@ export function parseFlow(raw: unknown): Flow {
 
 export function parseStage(raw: unknown, flow: Flow): Stage {
   const stage = record(raw, "stage.json");
+  only(stage, ["range", "start", "cards", "oldName", "confirmPrompt"], "stage.json");
   const range = strings(stage.range, "stage.json の range");
   if (new Set(range).size !== range.length) fail("stage.json の range", "カードが重複している");
   const start = string(stage.start, "stage.json の start");
   if (!range.includes(start)) fail("stage.json の start", `「${start}」が range にない`);
 
   const specs = record(stage.cards, "stage.json の cards");
+  for (const key of Object.keys(specs))
+    if (!range.includes(key)) fail("stage.json の cards", `「${key}」が range にない`);
   const cards = range.map((id): StageCard => {
     const title = flow.cards.get(id) ?? fail("stage.json の range", `「${id}」が flow.json にない`);
     const where = `stage.json の cards["${id}"]`;
     const card = record(specs[id], where);
+    only(card, ["scene", "tone", "confirm"], where);
     const scene = number(card.scene, `${where}.scene`);
     if (!Number.isInteger(scene) || scene < 0) fail(`${where}.scene`, "0 以上の整数ではない");
     const confirm = card.confirm === undefined ? [] : strings(card.confirm, `${where}.confirm`);
@@ -252,6 +256,7 @@ export function parseVocabulary(raw: unknown): ReadonlyMap<string, VoiceForms> {
   for (const [label, v] of Object.entries(record(raw, "vocabulary.json"))) {
     const where = `vocabulary.json の「${label}」`;
     const forms = record(v, where);
+    only(forms, ["vosk", "aliases"], where);
     const vosk = strings(forms.vosk, `${where}.vosk`);
     if (vosk.length === 0) fail(`${where}.vosk`, "空");
     out.set(label, { vosk, aliases: strings(forms.aliases, `${where}.aliases`) });

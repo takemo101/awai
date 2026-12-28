@@ -4,7 +4,6 @@ import { commands, sceneOptions } from "./fixtures/commands";
 
 const opt = (id: string, spoken: string, aliases: string[] = []): Option => ({
   id,
-  label: spoken,
   spoken,
   vosk: [],
   aliases,

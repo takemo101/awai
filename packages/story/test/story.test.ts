@@ -169,6 +169,20 @@ describe("書き間違いは、黙って通さない", () => {
     expect(() => loadStory(tiny("", edges, words))).toThrow("1 つに決まらない");
   });
 
+  const stageWith = (change: object): StorySource => {
+    const base = tiny("");
+    return { ...base, stage: { ...(base.stage as object), ...change } };
+  };
+
+  test.each<[string, StorySource, string]>([
+    ["stage.json", stageWith({ confirmPromt: "x" }), "知らないキー「confirmPromt」"],
+    ["stage.json のカード", stageWith({ cards: { a: { scene: 0, confrim: [] } } }), "知らないキー「confrim」"],
+    ["範囲の外のカードの指定", stageWith({ cards: { a: { scene: 0 }, b: { scene: 1 } } }), "「b」が range にない"],
+    ["語彙", tiny("", [], { x: { vosk: ["x"], aliases: [], alias: [] } }), "知らないキー「alias」"],
+  ])("%s", (_, source, message) => {
+    expect(() => loadStory(source)).toThrow(message);
+  });
+
   test("音の指定の知らないキー", () => {
     const sounds = { cards: { a: { ambience: [], musci: { id: "M1", db: 0 } } } };
     expect(() => loadStory(tiny("", [], {}, sounds))).toThrow("知らないキー「musci」");

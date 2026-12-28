@@ -5,22 +5,27 @@
  * 戻ると起こし直されるので、途中の台詞は最初から鳴り直し、待ち時間は数え直す。
  * そのため、値の初期化は entry ではなく遷移に置く（entry は、戻ったときにも実行される）。
  */
-import type { Story } from "@sound-adv/story";
 import { assign, emit } from "xstate";
 import { choiceState } from "./choice";
 import { linesStates } from "./lines";
-import { cardOf, initialContext, log, type SessionEvent } from "./model";
-import type { AudioPort, VoicePort } from "./ports";
+import { cardOf, initialContext, log, type MachineContext, type SessionEvent } from "./model";
+import type { AudioPort, StoryPort, VoicePort } from "./ports";
 import { BLOCKED, createSessionSetup, type Prepare, SKIP_CUE } from "./setup";
 import { CONFIRM_MS, REVEAL_MS, SCENE_LEAD_MS, SCENE_TAIL_MS } from "./timing";
 
-export function createSessionMachine(story: Story, audio: AudioPort, voice: VoicePort | null, prepare?: Prepare) {
+export function createSessionMachine(story: StoryPort, audio: AudioPort, voice: VoicePort | null, prepare?: Prepare) {
   const s = createSessionSetup(audio, voice, prepare);
   /** 台詞が始まる前に場面を飛ばす */
   const skipAll = {
     target: "lines",
     actions: [...SKIP_CUE, { type: "dropRest", params: { from: 0 } }, "toEnd"],
   } as const;
+  /** 次のカード。行き先がないときに呼ぶのは誤りなので、例外 */
+  const nextCardOf = ({ cardId, choice }: MachineContext): string => {
+    const to = story.next(cardId, choice);
+    if (to === null) throw new Error(`次のカードがない：${cardId}`);
+    return to;
+  };
   return s.createMachine({
     id: "session",
     context: initialContext(story),
@@ -46,7 +51,7 @@ export function createSessionMachine(story: Story, audio: AudioPort, voice: Voic
               // カードの音がそろうまで待つ（そろっていれば、そのまま入る）
               load: {
                 invoke: { src: "prepare", input: ({ context }) => ({ card: context.cardId }) },
-                on: { PLAYED: "enter" },
+                on: { DONE: "enter" },
               },
               enter: {
                 entry: [
@@ -126,7 +131,7 @@ export function createSessionMachine(story: Story, audio: AudioPort, voice: Voic
                     {
                       guard: ({ context }) => story.next(context.cardId, context.choice) !== null,
                       target: "load",
-                      actions: assign(({ context }) => ({ cardId: story.next(context.cardId, context.choice) ?? "" })),
+                      actions: assign(({ context }) => ({ cardId: nextCardOf(context) })),
                     },
                     { target: "#ended", actions: ["finishSound", emit(log("end"))] },
                   ],
