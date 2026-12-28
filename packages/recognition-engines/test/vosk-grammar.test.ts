@@ -2,7 +2,7 @@ import type { Option } from "@sound-adv/recognition";
 import { describe, expect, test } from "vitest";
 import { buildGrammar, choiceFromGrammarText } from "../src/vosk-grammar";
 
-const opt = (id: string, vosk: string[]): Option => ({ id, label: id, spoken: id, vosk, aliases: [] });
+const opt = (id: string, vosk: string[]): Option => ({ id, spoken: id, vosk, aliases: [] });
 const options = [opt("water", ["水路 へ", "水路"]), opt("gallery", ["回廊 へ", "回廊"]), opt("cancel", ["取り消し"])];
 const g = buildGrammar(options);
 

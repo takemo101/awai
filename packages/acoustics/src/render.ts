@@ -8,7 +8,7 @@ const SPLIT = [500, 2000] as const;
 const ILD_K = [0.15, 0.45, 0.8] as const;
 const HEAD_RADIUS = 0.0875;
 /** 基準ゲイン: 5m の完全反射壁からの鏡面エコーが振幅 ~0.5 になる */
-export const REF_GAIN = 4;
+const REF_GAIN = 4;
 
 export interface StereoIR {
   sampleRate: number;

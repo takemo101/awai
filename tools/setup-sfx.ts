@@ -2,12 +2,11 @@
 // sfx.json の `pick` の候補（tools/sfx/out/。tools/sfx/generate.py で作る）を写し、心臓の音（S8）は倍音を足して、
 // 耳鳴り（S9）は、ここで合成する。`mix` のある音は、候補を下地にして、ほかの音を時刻を決めて重ねる（重ねる音は、配らない）。
 // 使い方（リポジトリのルートで）: bun tools/setup-sfx.ts
-import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { BITRATE, encodeOpus } from "./encode";
-import { emptyPublicDir, loadScenario, readJson, root } from "./scenario";
-import { thicken } from "./wav";
+import { BITRATE, encodeOpus, ffmpeg } from "./encode";
+import { emptyPublicDir, isObject, loadScenario, readJson, root } from "./scenario";
+import { thicken, toWav } from "./wav";
 
 interface Sound {
   id: string;
@@ -28,7 +27,6 @@ const HEARTBEAT = { id: "S8", drive: 4, peakDb: -6 } as const;
 /** 候補を作らず、ここで合成する音（耳鳴り） */
 const SYNTHESIZED = "S9";
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 const isOptionalNumber = (v: unknown): v is number | undefined => v === undefined || typeof v === "number";
 
 function parseMix(mix: unknown, where: string): Mix {
@@ -74,51 +72,21 @@ function layer(bed: string, mix: Mix, parts: string[], out: string): void {
   filters.push(
     `${labels}amix=inputs=${filters.length}:duration=first:normalize=0,alimiter=limit=0.5:level=false:latency=1`,
   );
-  execFileSync(
-    "ffmpeg",
-    [
-      "-loglevel",
-      "error",
-      "-y",
-      ...[bed, ...parts].flatMap((f) => ["-i", f]),
-      "-filter_complex",
-      filters.join(";"),
-      out,
-    ],
-    { stdio: ["ignore", "ignore", "inherit"] },
-  );
+  ffmpeg([...[bed, ...parts].flatMap((f) => ["-i", f]), "-filter_complex", filters.join(";"), out]);
 }
 
 /** 耳鳴り：高い正弦波を、急に鳴らさず、ゆっくり立ち上げて消す（N5）。 */
-function tinnitus(): Uint8Array {
+function tinnitus(): Buffer {
   const rate = 48000;
   const seconds = 4;
   const fade = 1.5;
   const peak = 10 ** (-20 / 20);
-  const samples = rate * seconds;
-  const wav = new DataView(new ArrayBuffer(44 + samples * 2));
-  const tag = (at: number, text: string) => {
-    for (let i = 0; i < text.length; i++) wav.setUint8(at + i, text.charCodeAt(i));
-  };
-  tag(0, "RIFF");
-  wav.setUint32(4, 36 + samples * 2, true);
-  tag(8, "WAVE");
-  tag(12, "fmt ");
-  wav.setUint32(16, 16, true);
-  wav.setUint16(20, 1, true); // PCM
-  wav.setUint16(22, 1, true); // mono
-  wav.setUint32(24, rate, true);
-  wav.setUint32(28, rate * 2, true);
-  wav.setUint16(32, 2, true);
-  wav.setUint16(34, 16, true);
-  tag(36, "data");
-  wav.setUint32(40, samples * 2, true);
-  for (let i = 0; i < samples; i++) {
+  const samples = Int16Array.from({ length: rate * seconds }, (_, i) => {
     const t = i / rate;
     const envelope = Math.min(1, t / fade, (seconds - t) / fade);
-    wav.setInt16(44 + i * 2, Math.round(Math.sin(2 * Math.PI * 5800 * t) * envelope * peak * 32767), true);
-  }
-  return new Uint8Array(wav.buffer);
+    return Math.round(Math.sin(2 * Math.PI * 5800 * t) * envelope * peak * 32767);
+  });
+  return toWav(samples, rate);
 }
 
 const sounds = parseSounds(readJson("sfx.json"));

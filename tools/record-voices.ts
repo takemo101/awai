@@ -6,15 +6,16 @@
 // ElevenLabs のキー: ~/.config/elevenlabs/elevenlabs.key（または ELEVENLABS_KEY_FILE）
 // VOICEVOX Nemo のエンジン: http://127.0.0.1:50121（または VOICEVOX_NEMO_URL）
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { ffmpeg } from "./encode";
 import { loadScenario } from "./scenario";
-import { loadTakes, loadVoiceConfig, readIndex, type Take, takeFile, takesDir } from "./takes";
+import { isRecorded, loadTakes, loadVoiceConfig, readIndex, type Take, takeFile, takesDir } from "./takes";
 
 const takes = loadTakes(loadScenario());
-const index = await readIndex();
-const todo = [...takes.values()].filter((t) => index[t.id] !== t.source || !existsSync(takeFile(t.id)));
+const index = readIndex();
+const todo = [...takes.values()].filter((t) => !isRecorded(t, index));
 const paid = todo.filter((t) => t.engine === "elevenlabs");
 const local = todo.filter((t) => t.engine === "voicevox");
 const guide = todo.filter((t) => t.engine === "gemini");
@@ -38,9 +39,7 @@ const save = (take: Take, write: (part: string) => void) => {
 const saveWav = (take: Take, write: (wav: string) => void) => {
   const wav = `${takeFile(take.id)}.wav`;
   write(wav);
-  save(take, (part) =>
-    execFileSync("ffmpeg", ["-loglevel", "error", "-y", "-i", wav, "-b:a", "96k", "-f", "mp3", part]),
-  );
+  save(take, (part) => ffmpeg(["-i", wav, "-b:a", "96k", "-f", "mp3", part]));
   rmSync(wav);
 };
 
@@ -59,7 +58,6 @@ const recordLocal = async () => {
   const wanted = loadVoiceConfig().voicevox.version;
   if (version !== wanted) throw new Error(`VOICEVOX Nemo の版が違う（${version}。voices.json は ${wanted}）`);
   for (const take of local) {
-    if (take.engine !== "voicevox") continue;
     const speaker = `speaker=${take.speaker}`;
     const query = await ok(
       await fetch(`${url}/audio_query?${speaker}&text=${encodeURIComponent(take.sent)}`, { method: "POST" }),
@@ -80,7 +78,6 @@ const recordLocal = async () => {
 
 const recordGuide = () => {
   for (const take of guide) {
-    if (take.engine !== "gemini") continue;
     saveWav(take, (wav) =>
       execFileSync(
         "gemini-api",
@@ -111,7 +108,6 @@ const recordPaid = async () => {
   if (!/^[\x21-\x7e]+$/.test(key)) throw new Error(`${keyFile}：鍵 1 つだけが入ったファイルではない`);
   let cost = 0;
   for (const take of paid) {
-    if (take.engine !== "elevenlabs") continue;
     const res = await ok(
       await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${take.voiceId}?output_format=mp3_44100_128`, {
         method: "POST",

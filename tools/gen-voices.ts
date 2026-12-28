@@ -7,10 +7,11 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Role } from "../packages/story/src/index";
-import { BITRATE, encodeOpus } from "./encode";
+import { BITRATE, encodeOpus, ffmpeg } from "./encode";
 import { type Echo, loadEchoes, loadReadings, loadScenario, publicDir } from "./scenario";
-import { loadTakes, readIndex, takeFile } from "./takes";
-import { LEVELING, level, readSamples, toWav } from "./wav";
+import { isRecorded, loadTakes, readIndex, takeFile } from "./takes";
+import { type VoiceRow, voicePage } from "./voice-page";
+import { LEVELING, level, readSamples, toWav, VOICE_RATE } from "./wav";
 
 /** 本番の声がない台詞の、試作の合成音声（公開には使えない）。速さは、声の id に含まれるので story 側が持つ。 */
 const SAY_VOICE: Record<Role, string> = {
@@ -40,14 +41,48 @@ const story = loadScenario();
 const dir = publicDir("voices");
 mkdirSync(dir, { recursive: true });
 
-const run = (cmd: string, args: readonly string[], id: string) => {
-  try {
-    execFileSync(cmd, args, { stdio: ["ignore", "ignore", "pipe"] });
-  } catch (e) {
-    const why = e instanceof Error && "stderr" in e && e.stderr ? String(e.stderr) : String(e);
-    throw new Error(`${cmd} に失敗：${id}\n${why}`);
+const run = (cmd: "say" | "afconvert", args: readonly string[]) =>
+  execFileSync(cmd, args, { stdio: ["ignore", "ignore", "inherit"] });
+
+/** 台詞の元。収録（`mp3`。響きを付けることがある）か、`say` で読む文 */
+type Voice = { mp3: string; echo: Echo | undefined } | { role: Role; rate: number; said: string };
+
+/** 台詞 1 本を作って `out`（ogg）に書き、長さ（秒）を返す */
+function synthesize(id: string, voice: Voice, out: string): number {
+  const wav = join(dir, `${id}.wav`);
+  const toPcm = (from: string, to: string) =>
+    run("afconvert", ["-f", "WAVE", "-d", `LEI16@${VOICE_RATE}`, "-c", "1", from, to]);
+  if ("mp3" in voice) {
+    const raw = join(dir, `${id}.raw.wav`);
+    if (voice.echo)
+      ffmpeg([
+        "-i",
+        voice.mp3,
+        "-af",
+        ECHO[voice.echo],
+        "-ar",
+        String(VOICE_RATE),
+        "-ac",
+        "1",
+        "-c:a",
+        "pcm_s16le",
+        raw,
+      ]);
+    else toPcm(voice.mp3, raw);
+    writeFileSync(wav, toWav(level(readSamples(readFileSync(raw)))));
+    rmSync(raw);
+  } else {
+    const aiff = join(dir, `${id}.aiff`);
+    run("say", ["-v", SAY_VOICE[voice.role], "-r", String(voice.rate), "-o", aiff, "--", voice.said]);
+    toPcm(aiff, wav);
+    rmSync(aiff);
   }
-};
+  // 16bit・mono（ヘッダは 44 バイトを仮定。短すぎる音声の検出にだけ使う）
+  const dur = (readFileSync(wav).byteLength - 44) / 2 / VOICE_RATE;
+  encodeOpus(wav, out, BITRATE.voice);
+  rmSync(wav);
+  return dur;
+}
 
 interface Made {
   role: Role;
@@ -66,18 +101,17 @@ const previous = (existsSync(manifestFile) ? JSON.parse(readFileSync(manifestFil
 const spoken = loadReadings(story);
 const takes = loadTakes(story);
 const echoes = loadEchoes(story);
-const recorded = await readIndex();
+const recorded = readIndex();
 /** 本番の声を使う役なのに、収録が無いか古い台詞 */
 const unrecorded: string[] = [];
 const manifest: Record<string, Made> = {};
-const rows: string[] = [];
-const escapeHtml = (t: string) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+const rows: VoiceRow[] = [];
 let made = 0;
 for (const { id, card, role, text, rate } of story.clips()) {
   const out = join(dir, `${id}.ogg`);
   const said = spoken(text);
   const take = takes.get(id);
-  const mp3 = take && recorded[id] === take.source && existsSync(takeFile(id)) ? takeFile(id) : undefined;
+  const mp3 = take && isRecorded(take, recorded) ? takeFile(id) : undefined;
   if (take && !mp3) unrecorded.push(id);
   const echo = echoes.get(text);
   const source = mp3
@@ -88,65 +122,23 @@ for (const { id, card, role, text, rate } of story.clips()) {
     // 作り直しの途中で止まっても、古い記録で飛ばさないように、先に記録を消しておく
     delete previous[id];
     writeFileSync(manifestFile, JSON.stringify(previous));
-    const wav = join(dir, `${id}.wav`);
-    if (mp3) {
-      const raw = join(dir, `${id}.raw.wav`);
-      if (echo)
-        run(
-          "ffmpeg",
-          [
-            "-loglevel",
-            "error",
-            "-y",
-            "-i",
-            mp3,
-            "-af",
-            ECHO[echo],
-            "-ar",
-            "24000",
-            "-ac",
-            "1",
-            "-c:a",
-            "pcm_s16le",
-            raw,
-          ],
-          id,
-        );
-      else run("afconvert", ["-f", "WAVE", "-d", "LEI16@24000", "-c", "1", mp3, raw], id);
-      writeFileSync(wav, toWav(level(readSamples(readFileSync(raw)))));
-      rmSync(raw);
-    } else {
-      const aiff = join(dir, `${id}.aiff`);
-      run("say", ["-v", SAY_VOICE[role], "-r", String(rate), "-o", aiff, "--", said], id);
-      run("afconvert", ["-f", "WAVE", "-d", "LEI16@24000", "-c", "1", aiff, wav], id);
-      rmSync(aiff);
+    try {
+      dur = synthesize(id, mp3 ? { mp3, echo } : { role, rate, said }, out);
+    } catch (e) {
+      throw new Error(`音声を作れない：${id}`, { cause: e });
     }
-    // 16bit・mono・24 kHz（ヘッダは 44 バイトを仮定。短すぎる音声の検出にだけ使う）
-    dur = (readFileSync(wav).byteLength - 44) / 2 / 24000;
-    encodeOpus(wav, out, BITRATE.voice);
-    rmSync(wav);
     made++;
   }
   if (!(dur > 0.25)) throw new Error(`音声が短すぎる（${dur.toFixed(2)}s）：${id} ${role}「${text}」`);
   manifest[id] = { role, text, source, dur };
   previous[id] = manifest[id];
-  rows.push(
-    `<tr><td>${escapeHtml(card)}</td><td>${escapeHtml(role)}</td><td>${mp3 ? "本番" : "say"}</td><td>${escapeHtml(text)}${said === text ? "" : `<br><small>読み：${escapeHtml(said)}</small>`}</td><td><audio controls preload="none" src="${id}.ogg"></audio></td></tr>`,
-  );
+  rows.push({ id, card, role, recorded: mp3 !== undefined, text, said });
 }
 writeFileSync(manifestFile, JSON.stringify(manifest, null, 1));
 // 台本から消えた台詞の音は、残さない（公開物に入る）
 for (const file of readdirSync(dir))
   if (/^v-[0-9a-f]+\./.test(file) && !(file.endsWith(".ogg") && manifest[file.slice(0, -4)])) rmSync(join(dir, file));
-// 読み違いを聞いて見つけるためのページ（開発サーバーの /voices/index.html）
-writeFileSync(
-  join(dir, "index.html"),
-  `<!doctype html><html lang="ja"><meta charset="utf-8"><title>台詞の読みの確認</title>
-<style>body{font:14px/1.6 sans-serif;margin:24px}td{border-bottom:1px solid #ccc;padding:6px 10px;vertical-align:middle}small{color:#b00}</style>
-<h1>台詞の読みの確認（${rows.length} 本）</h1><p>読み違いは <code>scenarios/streamer/readings.json</code> に足す。本番の声は <code>bun tools/record-voices.ts</code> で録り直し（聞き直したいだけの台詞は、<code>scenarios/streamer/voices/&lt;id&gt;.mp3</code> を消してから）、<code>bun tools/gen-voices.ts</code> で取り込む。</p>
-<table>${rows.join("\n")}</table></html>
-`,
-);
+writeFileSync(join(dir, "index.html"), voicePage(rows));
 const total = Object.values(manifest).reduce((a, c) => a + c.dur, 0);
 console.log(`音声 ${story.clips().length} 本（今回の生成 ${made}）・合計 ${total.toFixed(1)} 秒`);
 if (unrecorded.length > 0) {

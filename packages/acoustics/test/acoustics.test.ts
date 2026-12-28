@@ -121,9 +121,9 @@ describe("再現性と部屋の識別", () => {
     expect(Math.abs(rt(3) / rt(4) - 1)).toBeLessThan(0.1);
   });
 
-  test("最初のエコーは、最も近い壁までの往復時間（2d/c）で、部屋が大きいほど遅い", () => {
-    // 開始位置から最も近い壁までの距離 [m]。幾何で決まる（小部屋 1.5・石室 3・広間 5・大空洞 15）
-    const nearest: Record<string, number> = { closet: 1.5, chamber: 3, hall: 5, cavern: 15 };
+  test("最初のエコーは、最も近い壁までの往復時間（2d/c）で、壁が遠いほど遅い", () => {
+    // 開始位置から最も近い壁までの距離 [m]。幾何で決まる（回廊 1・小部屋 1.5・石室 3・広間 5・大空洞 15）
+    const nearest: Record<string, number> = { corridor: 1, closet: 1.5, chamber: 3, hall: 5, cavern: 15 };
     const first = Object.keys(nearest).map((id) => {
       const r = rooms.find((x) => x.id === id)!;
       const arr = trace(r.world, r.start.x, r.start.y, r.start.facing, { rays: 200 });

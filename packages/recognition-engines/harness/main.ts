@@ -9,7 +9,7 @@ import {
   runConformance,
 } from "@sound-adv/recognition";
 import { commands, sceneOptions } from "../../recognition/test/fixtures/commands";
-import { createRecognizer, type RecognizerKind } from "../src/index";
+import { createRecognizer, type RecognizerConfig } from "../src/index";
 
 // index.html に必ずある要素
 const out = document.getElementById("log") as HTMLElement;
@@ -18,8 +18,11 @@ const log = (s: string) => {
 };
 
 const q = new URLSearchParams(location.search);
-// 手で叩く確認用の URL。知らない名前は createRecognizer が扱えないので、指定する側が守る
-const kinds = (q.get("engines") ?? "vosk,sherpa").split(",") as RecognizerKind[];
+const configs: readonly RecognizerConfig[] = [
+  { kind: "vosk", modelUrl: q.get("voskModelUrl") ?? "/models/vosk-model-small-ja-0.22-grammar.tar.gz" },
+  { kind: "sherpa", baseUrl: q.get("sherpaBaseUrl") ?? "/sherpa/" },
+];
+const engines = (q.get("engines") ?? "vosk,sherpa").split(",");
 const voices = (q.get("voices") ?? "v0,v2,v6").split(",");
 const rates = (q.get("rates") ?? "r200").split(",");
 const PAD_SEC = 0.6;
@@ -69,11 +72,10 @@ async function main() {
     `ケース ${cases.length} 件（選択肢 ${cases.filter((c) => c.expected !== null).length}・独り言 ${cases.filter((c) => c.expected === null).length}）`,
   );
   const reports: Record<string, ConformanceReport & { loadMs: number }> = {};
-  for (const kind of kinds) {
-    const r: CommandRecognizer = createRecognizer(kind, {
-      voskModelUrl: q.get("voskModelUrl") ?? "/models/vosk-model-small-ja-0.22-grammar.tar.gz",
-      sherpaBaseUrl: q.get("sherpaBaseUrl") ?? "/sherpa/",
-    });
+  for (const kind of engines) {
+    const config = configs.find((c) => c.kind === kind);
+    if (!config) throw new Error(`知らないエンジン：${kind}`);
+    const r: CommandRecognizer = createRecognizer(config);
     const t0 = performance.now();
     await r.load(log);
     const loadMs = performance.now() - t0;
@@ -86,6 +88,7 @@ async function main() {
   }
   const res = await fetch("/__save/conformance.json", { method: "POST", body: JSON.stringify({ env, reports }) });
   log(`保存 ${res.status}`);
+  if (!res.ok) throw new Error(`結果を保存できない：${res.status}`);
   document.title = "DONE";
 }
 

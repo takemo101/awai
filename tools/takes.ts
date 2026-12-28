@@ -5,7 +5,8 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { endingText, GUIDE_TEXTS } from "../apps/web/src/guide/messages";
 import type { Story } from "../packages/story/src/index";
-import { loadReadings, readJson, root } from "./scenario";
+import { isObject, loadReadings, readJson, root } from "./scenario";
+import { type Config, parseVoiceConfig } from "./voice-config";
 
 /** 収録した声（mp3）と index.json の置き場。有料の声は作り直すと同じにならないので、git に入れる */
 export const takesDir = join(root, "scenarios/streamer/voices");
@@ -24,21 +25,7 @@ export type Take = {
   | { engine: "gemini"; voice: string; style: string; model: string }
 );
 
-interface Config {
-  model: string;
-  guide: { model: string; voice: string; style: string };
-  voices: Record<string, { id: string }>;
-  roles: Record<string, { voice: string; tag: string }>;
-  directions: Record<string, string>;
-  voicevox: {
-    version: string;
-    roles: Record<string, { speakers: Record<string, number>; speed: number }>;
-    /** 台本で同じ人と分かるコメントは、割り振らずに声を決める（演出の指示が、場面より先） */
-    samePerson: { byCard: Record<string, number>; byDirection: Record<string, number> };
-  };
-}
-
-export const loadVoiceConfig = (): Config => readJson("voices.json") as Config;
+export const loadVoiceConfig = (): Config => parseVoiceConfig(readJson("voices.json"));
 
 export function loadTakes(story: Story): ReadonlyMap<string, Take> {
   const config = loadVoiceConfig();
@@ -98,9 +85,8 @@ export function loadTakes(story: Story): ReadonlyMap<string, Take> {
 export const guideLines = (story: Story): [string, string][] => [
   ...Object.entries(GUIDE_TEXTS),
   ...story.cards
-    .map((id) => story.card(id))
-    .filter((card) => card.title.startsWith("結末："))
-    .map((card): [string, string] => [`ending-${card.id}`, endingText(card.title)]),
+    .filter((id) => story.isEnding(id))
+    .map((id): [string, string] => [`ending-${id}`, endingText(story.card(id).title)]),
 ];
 
 export const guideTakeId = (name: string): string => `guide-${name}`;
@@ -108,7 +94,18 @@ export const guideTakeId = (name: string): string => `guide-${name}`;
 export const takeFile = (id: string): string => join(takesDir, `${id}.mp3`);
 
 /** index.json：収録した声の id → 収録したときの source */
-export const readIndex = async (): Promise<Record<string, string>> => {
-  const file = join(takesDir, "index.json");
-  return existsSync(file) ? ((await import(file, { with: { type: "json" } })).default as Record<string, string>) : {};
-};
+export function readIndex(): Record<string, string> {
+  if (!existsSync(join(takesDir, "index.json"))) return {};
+  const raw = readJson("voices/index.json");
+  if (!isObject(raw)) throw new Error("voices/index.json：オブジェクトではない");
+  return Object.fromEntries(
+    Object.entries(raw).map(([id, source]) => {
+      if (typeof source !== "string") throw new Error(`voices/index.json の「${id}」：文字列ではない`);
+      return [id, source];
+    }),
+  );
+}
+
+/** 収録があって、いまの指定のままか。違えば、録り直す（取り込みでは使わない） */
+export const isRecorded = (take: Take, index: Readonly<Record<string, string>>): boolean =>
+  index[take.id] === take.source && existsSync(takeFile(take.id));

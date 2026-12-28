@@ -42,15 +42,16 @@ describe("UtteranceDetector", () => {
   });
 
   test("続く発声は、最大の長さで区切る", () => {
-    const d = new UtteranceDetector({ ...config, maxUtteranceMs: 1000 });
+    const d = new UtteranceDetector(config);
+    // 10 秒の発声（最大は 4 秒）
     const events = feed(
       d,
-      repeat(120, () => frame(0.2)),
+      repeat(500, () => frame(0.2)),
     );
     const utterances = events.filter((e) => e.type === "utterance");
     expect(utterances.length).toBeGreaterThanOrEqual(2);
     for (const u of utterances)
-      if (u.type === "utterance") expect(u.pcm.length).toBeLessThanOrEqual((1000 / 20 + 1) * FRAME);
+      if (u.type === "utterance") expect(u.pcm.length).toBeLessThanOrEqual((4000 / 20 + 1) * FRAME);
   });
 
   test("ノイズフロアが高いと、しきい値が上がり、小さな声は拾わない", () => {

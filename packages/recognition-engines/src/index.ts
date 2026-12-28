@@ -4,22 +4,20 @@ import { VoskRecognizer } from "./vosk";
 
 export * from "./signal";
 
-export type RecognizerKind = "vosk" | "sherpa";
+/**
+ * 使う実装と、そのモデル・wasm の置き場所（URL）。配布物は、git に入れない：取得手順は README。
+ * `modelUrl` は Vosk のモデル（tar.gz）、`baseUrl` は sherpa-onnx の配布物のディレクトリ（末尾は `/`）
+ */
+export type RecognizerConfig = { kind: "vosk"; modelUrl: string } | { kind: "sherpa"; baseUrl: string };
 
-/** モデル・wasm の置き場所（URL）。配布物は、git に入れない：取得手順は README。 */
-export interface RecognizerAssets {
-  /** Vosk のモデル（tar.gz）の URL */
-  voskModelUrl: string;
-  /** sherpa-onnx の配布物のディレクトリの URL（末尾は `/`） */
-  sherpaBaseUrl: string;
-}
+export type RecognizerKind = RecognizerConfig["kind"];
 
-/** 設定値（kind）から実装を選ぶ唯一の場所。ゲームは、この戻り値の `CommandRecognizer` だけを見る。 */
-export function createRecognizer(kind: RecognizerKind, assets: RecognizerAssets): CommandRecognizer {
-  switch (kind) {
+/** 設定値から実装を選ぶ唯一の場所。ゲームは、この戻り値の `CommandRecognizer` だけを見る。 */
+export function createRecognizer(config: RecognizerConfig): CommandRecognizer {
+  switch (config.kind) {
     case "vosk":
-      return new VoskRecognizer(assets.voskModelUrl);
+      return new VoskRecognizer(config.modelUrl);
     case "sherpa":
-      return fromTranscriber(new SherpaSenseVoice(assets.sherpaBaseUrl));
+      return fromTranscriber(new SherpaSenseVoice(config.baseUrl));
   }
 }

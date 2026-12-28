@@ -16,7 +16,7 @@ export interface IRMetrics {
 }
 
 /** Schroeder 後方積分による減衰曲線 [dB]（先頭=0dB） */
-export function schroeder(ir: Float32Array): Float64Array {
+function schroeder(ir: Float32Array): Float64Array {
   const n = ir.length,
     out = new Float64Array(n);
   let acc = 0;
@@ -86,7 +86,7 @@ export function metrics(ir: StereoIR, arr: Arrivals): IRMetrics {
 }
 
 /** 到来の帯域エネルギーを 2ms ビンに積み、帯域ごとに Schroeder 積分で RT60 を求める */
-export function rtBands(arr: Arrivals): Band3 {
+function rtBands(arr: Arrivals): Band3 {
   const binSr = 500; // 2ms
   let tmax = 0;
   for (let i = 0; i < arr.n; i++) tmax = Math.max(tmax, arr.t[i]!);

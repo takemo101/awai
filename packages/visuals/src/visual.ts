@@ -20,7 +20,7 @@ export interface Visual {
   skip(): void;
   /** 選ぶところで飛ばそうとした合図。斜線の入った印を出し、動きを許す設定では、絵を左右に小さく揺らす */
   blocked(): void;
-  /** フレームの描画の平均（ms）を、直近 1 秒ごとに知らせる */
+  /** フレームの間隔の平均（ms）を、直近 1 秒ごとに知らせる */
   onFrameStats(cb: (avgMs: number) => void): void;
   dispose(): void;
 }
@@ -85,7 +85,7 @@ export function mount(canvas: HTMLCanvasElement, signals: Signals, options: { re
     const moment = timeline.at(now);
     if (!reduceMotion) {
       const to = lookOf(moment.scene).speed;
-      const speed = moment.from === null ? to : mix(lookOf(moment.from).speed, to, moment.k);
+      const speed = moment.transition ? mix(lookOf(moment.transition.from).speed, to, moment.k) : to;
       flow += (Math.min(dt, 100) / 1000) * speed * (0.5 + 2.2 * f.level);
     }
     renderer.draw(moment, f, time, flow);

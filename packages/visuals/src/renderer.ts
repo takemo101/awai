@@ -6,7 +6,7 @@ import { BLEND } from "./shaders/blend";
 import { VERT } from "./shaders/common";
 import { POST } from "./shaders/post";
 import { FRAG } from "./shaders/scene";
-import type { Moment } from "./timeline";
+import type { Moment, Transition } from "./timeline";
 import type { TransitionSpec } from "./transition";
 
 interface Targets {
@@ -126,8 +126,8 @@ export function createRenderer(
 
   /** 前と次の場面を別々に描いて、重ねる */
   const drawTransition = (
-    { k, held }: Readonly<Moment>,
-    spec: TransitionSpec,
+    { spec, held }: Readonly<Transition>,
+    k: number,
     from: Look,
     to: Look,
     f: ReactiveFrame,
@@ -156,9 +156,10 @@ export function createRenderer(
   };
 
   const draw: Renderer["draw"] = (moment, f, time, flow) => {
-    const { scene, spec } = moment;
-    if (moment.held !== requested) {
-      requested = moment.held;
+    const { scene, transition } = moment;
+    const held = transition?.held ?? 0;
+    if (held !== requested) {
+      requested = held;
       if (requested !== 0 && drawn) {
         hold();
         captured = requested;
@@ -168,8 +169,8 @@ export function createRenderer(
     // 1) 場面（切り替えの間は、前と次を描いて、重ねる）
     const to = lookOf(scene);
     gl.viewport(0, 0, rtW, rtH);
-    if (moment.from === null || !spec) drawScene(targets.scene, to, to, f, time, flow);
-    else drawTransition(moment, spec, lookOf(moment.from), to, f, time, flow);
+    if (!transition) drawScene(targets.scene, to, to, f, time, flow);
+    else drawTransition(transition, moment.k, lookOf(transition.from), to, f, time, flow);
     drawn = true;
 
     // 2) 仕上げ
