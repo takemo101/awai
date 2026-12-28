@@ -2,6 +2,8 @@
  * 遊び始める前の準備（タイトル → 耳 → 声 → 文字。F18・F19）の状態遷移。画面（Svelte）から切り離した、純粋な関数。
  * 不変条件：**行き止まりを作らない**。左右を聞き違えても、マイクが使えなくても、声を使わなくても、文字の画面に着ける（F20）。
  */
+import type { Screen } from "../screen";
+
 export type SetupStep = "title" | "ear" | "voice" | "text";
 
 /** 左右（-1 が左、1 が右） */
@@ -49,6 +51,10 @@ export function canProceed(state: SetupState): boolean {
       return false;
   }
 }
+
+/** 「声」の画面で、マイクを試している最中か（大きさの棒と、球の反応は、この間だけ） */
+export const testingMic = (screen: Screen, { step, mic }: SetupState): boolean =>
+  screen === "setup" && step === "voice" && mic === "ready";
 
 const NEXT: Record<SetupStep, SetupStep> = { title: "ear", ear: "voice", voice: "text", text: "text" };
 const BACK: Record<SetupStep, SetupStep> = { title: "title", ear: "title", voice: "ear", text: "voice" };

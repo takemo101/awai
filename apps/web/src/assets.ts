@@ -22,7 +22,7 @@ export interface CardLoader {
 
 export function createCardLoader(
   mixer: Pick<Mixer<Role>, "load" | "loaded" | "keep">,
-  story: Story,
+  story: Pick<Story, "assets" | "card" | "next">,
   recorded: ReadonlySet<string>,
   note: (entry: string) => void,
 ): CardLoader {

@@ -2,7 +2,7 @@
 import { MAX_VOLUME } from "@sound-adv/audio";
 import { choiceKey, type Story } from "@sound-adv/story";
 import { messageOf } from "./error-message";
-import { MODE_LABELS, type TextMode } from "./game/text";
+import { isTextMode, type TextMode } from "./game/text";
 
 /** 続きから始めるのに要るもの：いまの場面と、そこまでの選択の鍵 */
 export interface Progress {
@@ -10,7 +10,7 @@ export interface Progress {
   history: readonly string[];
 }
 
-export interface Preferences {
+interface Preferences {
   mode: TextMode;
   /** 全体の音量（％） */
   volume: number;
@@ -47,7 +47,7 @@ export function createSave(
 
   return {
     /** 続き。ないか、いまの物語に合わなければ null */
-    progress(story: Story): Progress | null {
+    progress(story: Pick<Story, "cards" | "card">): Progress | null {
       const saved = read(PROGRESS_KEY);
       if (typeof saved !== "object" || saved === null || !("card" in saved) || !("history" in saved)) return null;
       const { card, history } = saved;
@@ -57,7 +57,7 @@ export function createSave(
       return { card, history };
     },
     /** 場面に入るたびに残す。最初の場面に何も選ばずにいる間は、続きはない */
-    saveProgress(story: Story, { card, history }: Progress): void {
+    saveProgress(story: Pick<Story, "start">, { card, history }: Progress): void {
       write(PROGRESS_KEY, card === story.start && history.length === 0 ? null : { card, history });
     },
     clearProgress(): void {
@@ -67,8 +67,7 @@ export function createSave(
       const saved = read(PREFERENCES_KEY);
       if (typeof saved !== "object" || saved === null) return {};
       const found: Partial<Preferences> = {};
-      if ("mode" in saved && typeof saved.mode === "string" && Object.hasOwn(MODE_LABELS, saved.mode))
-        found.mode = saved.mode as TextMode;
+      if ("mode" in saved && isTextMode(saved.mode)) found.mode = saved.mode;
       // 大きすぎる値は、使わない（N5）
       if ("volume" in saved && typeof saved.volume === "number" && saved.volume >= MIN_VOLUME_PERCENT)
         found.volume = Math.min(saved.volume, Math.round(MAX_VOLUME * 100));

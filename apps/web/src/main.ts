@@ -2,7 +2,13 @@ import { mount } from "svelte";
 import App from "./App.svelte";
 import { createController } from "./controller.svelte";
 import { readParams } from "./params";
-import "./app.css";
+// 読み込む順が、そのまま CSS の優先の順（後ろほど強い）
+import "./styles/base.css";
+import "./styles/stage.css";
+import "./styles/setup.css";
+import "./styles/settings.css";
+import "./styles/debug.css";
+import "./styles/cover.css";
 
 const target = document.getElementById("app");
 if (!target) throw new Error("#app がない");

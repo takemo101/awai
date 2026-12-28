@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { placeComment, type Rect, type Size } from "../src/game/layout";
+import { placeComment, placeWithRoom, type Rect, type Size } from "../src/game/layout";
 
 /** 決まった順の乱数（端の値を含む）。 */
 const sequence = (values: readonly number[]) => {
@@ -45,6 +45,22 @@ describe("コメントの置き場所", () => {
         top + el.height > view.height / 2 - short * 0.29;
       expect(overlaps).toBe(false);
     }
+  });
+
+  test("空きがなければ、古いものから消す。全部消しても置けなければ、置かない", () => {
+    const view = { width: 360, height: 640 };
+    const el = { width: 120, height: 28 };
+    const all: Rect = { left: 0, top: 0, width: view.width, height: view.height };
+    const small: Rect = { left: 0, top: 0, width: 10, height: 10 };
+    const room = (fixed: Rect[], others: Rect[]) => placeWithRoom(view, el, fixed, others, () => 0.5);
+
+    expect(room([], [small]).dropped).toBe(0);
+    expect(room([], [all, small]).dropped).toBe(1);
+    // ふさいでいるのが新しい方でも、古い方から順に消える
+    const both = room([], [small, all]);
+    expect(both.dropped).toBe(2);
+    expect(both.at).not.toBeNull();
+    expect(room([all], [small, small])).toEqual({ at: null, dropped: 2 });
   });
 
   test("空きがある間は、ほかの文字に重ねない。埋まったら、置かない", () => {
