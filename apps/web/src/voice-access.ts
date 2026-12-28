@@ -1,6 +1,6 @@
 /** 声で選ぶための一式の、ただ 1 つの持ち主：同時に開くのは 1 つだけで、使わなくなったら止める。 */
 import type { VoicePort } from "@sound-adv/runtime";
-import { messageOf } from "./error-message";
+import { messageOf, voiceFailureReason } from "./error-message";
 import type { VoiceReport, VoiceRig } from "./voice";
 
 /** `reason` が null なら、声を使わない指定（`voice=0`） */
@@ -36,11 +36,10 @@ export function createVoiceAccess(
       }
       return { ok: true, port: opened.port };
     } catch (e) {
-      const reason = messageOf(e);
-      note(`voice:off:${reason}`);
+      note(`voice:off:${messageOf(e)}`);
       // 使わないと決めたあとの失敗は、覚えない（次の「使う」で、開き直す）
       if (!wanted) pending = null;
-      return { ok: false, reason };
+      return { ok: false, reason: voiceFailureReason(e) };
     }
   }
 

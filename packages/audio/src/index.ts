@@ -1,5 +1,5 @@
 export { clipSource } from "./clip-source";
-export { decodeUrl, HttpError } from "./decode";
+export { decodeUrl } from "./decode";
 export type { FrameSource } from "./frames";
 export { openMic } from "./mic";
 export { createMixer, type Mixer } from "./mixer";

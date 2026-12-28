@@ -42,16 +42,16 @@ describe("声の一式の持ち主", () => {
     expect(access.level()).toBe(0);
   });
 
-  it("開けなければ、理由を返して記録する", async () => {
+  it("開けなければ、遊ぶ人向けの理由を返し、例外の中身は記録だけに残す", async () => {
     const notes: string[] = [];
     const access = createVoiceAccess(
       async () => {
-        throw new Error("拒否");
+        throw new DOMException("Permission denied", "NotAllowedError");
       },
       (entry) => notes.push(entry),
     );
-    await expect(access.prepare(() => {})).resolves.toEqual({ ok: false, reason: "拒否" });
-    expect(notes).toEqual(["voice:off:拒否"]);
+    await expect(access.prepare(() => {})).resolves.toEqual({ ok: false, reason: "マイクが許可されていません" });
+    expect(notes).toEqual(["voice:off:Permission denied"]);
   });
 
   it("閉じたあとの準備は、開き直す。準備中に閉じてすぐ使うと決めたら、届く一式を使う", async () => {

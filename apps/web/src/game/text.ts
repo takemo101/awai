@@ -53,7 +53,7 @@ export function hintFor(
   current: string,
 ): string {
   if (view.choices === null) return "";
-  if (view.voiceError !== null) return `声の認識でエラー：${view.voiceError}。言葉を押すか、キーで選べます`;
+  if (view.voiceError !== null) return "声を聞き取れませんでした。言葉を押すか、キーで選べます";
   if (view.confirming !== null) return `「${view.choices[view.confirming]}」で決めるなら、もう一度、選んでください`;
   if (view.heard !== null) return `聞き取り：「${view.heard}」`;
   return view.listening ? listeningHint : current;
